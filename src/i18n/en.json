@@ -100,7 +100,12 @@
     "weekSummary_one": "1 deadline this week. You've got this 💪",
     "weekSummary_other": "{{count}} deadlines this week. You've got this 💪",
     "weekClear": "Nothing due this week. A good time to get ahead 🌱",
-    "connectShort": "Institution"
+    "connectShort": "Institution",
+    "courseCount_one": "1 course",
+    "courseCount_other": "{{count}} courses",
+    "disconnect": "Disconnect",
+    "disconnectConfirm": "Disconnect {{site}}? Its courses, deadlines and grades will be removed from this device and the connection deleted. Posts and groups stay. You can reconnect any time.",
+    "disconnected": "Institution disconnected"
   },
   "connect": {
     "title": "Connect an institution",
@@ -387,7 +392,18 @@
     "turnTitle": "TURN server for study rooms (advanced)",
     "turnHint": "Some networks block direct connections between devices. A TURN server relays the encrypted traffic in that case. The password is kept in the encrypted vault.",
     "turnUser": "Username",
-    "turnPass": "Password"
+    "turnPass": "Password",
+    "listen": "Listen to the room",
+    "deafen": "Mute the room for me",
+    "listenHint": "Hear whoever is talking, even without a microphone",
+    "deafenHint": "Hear no one. Others do not know you muted them",
+    "notListening": "You are not hearing the room. Press “Listen to the room” to hear it.",
+    "muteAll": "Mute everyone",
+    "muteAllHint": "Asks every participant to mute their microphone. Anyone can unmute.",
+    "mutedEveryone": "🤫 You asked everyone to mute their microphone",
+    "mutedByOther": "🤫 {{name}} muted everyone. You can unmute with the microphone button.",
+    "mutePeer": "Mute {{name}} for me",
+    "unmutePeer": "Unmute {{name}}"
   },
   "remind": {
     "title": "⏰ {{name}}",

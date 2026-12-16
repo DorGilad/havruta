@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, getKV, setKV } from "../db/db";
 import { INSTITUTIONS } from "../moodle/institutions";
-import { syncAccount } from "../moodle/sync";
+import { removeAccount, syncAccount } from "../moodle/sync";
 import { Alert, Button, Card, formatDate } from "../components/ui";
 import { go } from "../components/hooks";
 import { RoleBadge } from "../components/RoleBadge";
@@ -23,6 +23,8 @@ export function Dashboard() {
   const groups = useLiveQuery(() => db.groups.count(), []);
   const newGradeCourses = useLiveQuery(async () => new Set((await db.grades.filter((g) => !!g.isNew && g.itemtype !== "course" && g.itemtype !== "category").toArray()).map((g) => g.courseId)), []) ?? new Set<string>();
   const name = useLiveQuery(() => getKV<string>("settings.displayName", ""), []);
+  const collapsed = useLiveQuery(() => getKV<string[]>("dash.collapsed", []), []) ?? [];
+  const toggleCollapsed = (id: string) => setKV("dash.collapsed", collapsed.includes(id) ? collapsed.filter((x) => x !== id) : [...collapsed, id]);
   const [due, setDue] = useState<DueItem[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -175,9 +177,19 @@ export function Dashboard() {
             const learning = list.filter((c) => c.role !== "staff");
             return (
               <section key={a.id} className="space-y-3">
-                <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-500"><span aria-hidden>🏛️</span>{instName(a.institutionId)} · {a.fullname}</h2>
+                <div className="flex items-center gap-2">
+                  <button onClick={() => toggleCollapsed(a.id)} aria-expanded={!collapsed.includes(a.id)} className="flex min-w-0 flex-1 items-center gap-2 rounded-lg py-1 text-start text-sm font-semibold text-slate-600 hover:text-brand-700">
+                    <span aria-hidden className={`inline-block text-slate-400 transition ${collapsed.includes(a.id) ? "ltr:-rotate-90 rtl:rotate-90" : ""}`}>⌄</span>
+                    <span aria-hidden>🏛️</span>
+                    <span className="truncate">{instName(a.institutionId).includes(".") ? new URL(a.siteUrl).host : `${instName(a.institutionId)} · ${new URL(a.siteUrl).host.split(".")[0]}`} · {a.fullname}</span>
+                    <span className="rounded-full bg-slate-100 px-2 text-xs font-normal text-slate-500">{t("dash.courseCount", { count: list.length })}</span>
+                  </button>
+                  <button className="rounded-lg px-2 py-1 text-xs text-slate-500 hover:bg-red-50 hover:text-red-700" onClick={async () => {
+                    if (confirm(t("dash.disconnectConfirm", { site: new URL(a.siteUrl).host }))) { await removeAccount(a.id); toast(t("dash.disconnected")); }
+                  }}>{t("dash.disconnect")}</button>
+                </div>
                 {a.status !== "expired" && !!a.partial?.length && <p className="text-xs text-slate-500">⚠️ {t("sync.partial", { parts: a.partial.map((p) => t(`sync.parts.${p}`)).join(", ") })}</p>}
-                {list.length === 0 ? <p className="text-sm text-slate-500">{t("dash.noCourses")}</p> : (
+                {collapsed.includes(a.id) ? null : list.length === 0 ? <p className="text-sm text-slate-500">{t("dash.noCourses")}</p> : (
                   <>
                     {teaching.length > 0 && <div className="space-y-2"><h3 className="text-sm font-medium text-violet-800">🎓 {t("roles.teaching")}</h3>{grid(teaching)}</div>}
                     {learning.length > 0 && <div className="space-y-2">{teaching.length > 0 && <h3 className="text-sm font-medium text-slate-700">📚 {t("roles.learning")}</h3>}{grid(learning)}</div>}

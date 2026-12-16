@@ -45,6 +45,22 @@ export async function connectAccount(institutionId: string, siteUrl: string, cre
   return account;
 }
 
+/**
+ * Disconnect an institution: remove its courses, materials, deadlines and grades from this device and delete
+ * its Moodle token. Posts and study groups stay (they belong to course rooms, not to the account).
+ */
+export async function removeAccount(accountId: string) {
+  const account = await db.accounts.get(accountId);
+  if (!account) return;
+  const prefix = `${accountId}:`;
+  await db.transaction("rw", [db.accounts, db.courses, db.sections, db.assignments, db.deadlines, db.grades], async () => {
+    await db.courses.where("accountId").equals(accountId).delete();
+    for (const t of [db.sections, db.assignments, db.deadlines, db.grades]) await t.where("courseId").startsWith(prefix).delete();
+    await db.accounts.delete(accountId);
+  });
+  await vault.remove(account.tokenRef).catch(() => {});
+}
+
 export async function syncAccount(account: Account, onProgress?: (msg: string) => void) {
   const client = await clientFor(account);
   onProgress?.("courses");

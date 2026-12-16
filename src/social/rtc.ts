@@ -88,7 +88,8 @@ type DataMsg =
   | { t: "state"; notes: NotesState; timer: WireTimer }
   | { t: "chat"; id: string; name: string; text: string; ts: number }
   | { t: "notes"; notes: NotesState }
-  | { t: "timer"; timer: WireTimer };
+  | { t: "timer"; timer: WireTimer }
+  | { t: "muteAll"; by: string; ts: number };
 
 /** Timers cross the wire as "ms left" so clock differences between devices do not matter. */
 interface WireTimer { phase: "focus" | "break"; running: boolean; leftMs: number; ts: number }
@@ -177,6 +178,12 @@ export class StudyRoom {
   timer: TimerState = freshTimer();
   localStream?: MediaStream;
   muted = false;
+  /** Hear the room at all (off until the user listens or joins voice). */
+  listening = false;
+  /** Peers I silenced for myself only. */
+  mutedPeers = new Set<string>();
+  /** Set when someone asked everyone to mute; the UI shows who, once. */
+  mutedBy: { name: string; ts: number } | null = null;
   private listeners = new Set<() => void>();
   private stop?: () => void;
   private tick?: ReturnType<typeof setInterval>;
@@ -260,6 +267,13 @@ export class StudyRoom {
       if (m.t === "state" && m.timer && m.timer.ts > this.timer.ts) this.timer = fromWire(m.timer);
     } else if (m.t === "timer" && m.timer && m.timer.ts > this.timer.ts) {
       this.timer = fromWire(m.timer);
+    } else if (m.t === "muteAll") {
+      // A request, not an order: we mute our own microphone, and the user can unmute.
+      if (this.localStream && !this.muted) {
+        this.muted = true;
+        this.localStream.getAudioTracks().forEach((tr) => (tr.enabled = false));
+      }
+      this.mutedBy = { name: p.name, ts: Date.now() };
     }
     this.emit();
   }
@@ -297,6 +311,7 @@ export class StudyRoom {
     this.localStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
     for (const p of this.peers.values()) for (const t of this.localStream.getTracks()) p.pc.addTrack(t, this.localStream);
     this.muted = false;
+    this.listening = true; // joining the call means hearing it
     this.emit();
   }
 
@@ -307,6 +322,18 @@ export class StudyRoom {
     this.localStream = undefined;
     this.emit();
   }
+
+  /** Hear or silence the whole room, for me only. */
+  toggleListening() { this.listening = !this.listening; this.emit(); }
+
+  /** Silence one participant, for me only. */
+  togglePeerMute(id: string) {
+    if (this.mutedPeers.has(id)) this.mutedPeers.delete(id); else this.mutedPeers.add(id);
+    this.emit();
+  }
+
+  /** Ask everyone to mute their microphone (each device mutes itself; they can unmute). */
+  muteEveryone() { this.broadcast({ t: "muteAll", by: this.me.name, ts: Date.now() }); }
 
   toggleMute() {
     this.muted = !this.muted;

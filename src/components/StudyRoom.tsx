@@ -5,6 +5,7 @@ import { getKV } from "../db/db";
 import { BREAK_MIN, FOCUS_MIN, MESH_LIMIT, StudyRoom, freshTimer, nostrTransport, timeLeft, watchPresence, type PeerView } from "../social/rtc";
 import { saveToCloud } from "../cloud";
 import { Alert, Button, Card, Input, Textarea, errMsg } from "./ui";
+import { toast } from "./fx";
 
 /** Card on the group page: who is in the live room now, and the way in. */
 export function StudyRoomCard({ group, staffName }: { group: Group; staffName?: string }) {
@@ -64,10 +65,14 @@ function RoomView({ room, groupName, onLeave }: { room: StudyRoom; groupName: st
     <Card className="space-y-4 border-brand-600">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="w-full font-semibold sm:w-auto sm:flex-1">🎧 {t("room.title")} <span className="text-sm font-normal text-slate-500">· {groupName}</span></h2>
+        <Button variant={room.listening ? "subtle" : "primary"} onClick={() => room.toggleListening()} aria-pressed={room.listening} title={room.listening ? t("room.deafenHint") : t("room.listenHint")}>
+          {room.listening ? `🎧 ${t("room.deafen")}` : `🔇 ${t("room.listen")}`}
+        </Button>
         {room.localStream ? (
           <>
             <Button variant={room.muted ? "danger" : "subtle"} onClick={() => room.toggleMute()}>{room.muted ? `🔇 ${t("room.unmute")}` : `🎙️ ${t("room.mute")}`}</Button>
             <Button variant="subtle" onClick={() => room.leaveVoice()}>{t("room.leaveVoice")}</Button>
+            {peers.length > 0 && <Button variant="subtle" onClick={() => { room.muteEveryone(); toast(t("room.mutedEveryone")); }} title={t("room.muteAllHint")}>🤫 {t("room.muteAll")}</Button>}
           </>
         ) : (
           <Button variant="subtle" onClick={async () => {
@@ -78,9 +83,11 @@ function RoomView({ room, groupName, onLeave }: { room: StudyRoom; groupName: st
         <Button variant="subtle" className="ms-auto !border-red-200 !text-red-700 hover:!bg-red-50" onClick={onLeave}>🚪 {t("room.leave")}</Button>
       </div>
       {voiceErr && <Alert tone="error">{voiceErr}</Alert>}
+      {!room.listening && peers.length > 0 && <p className="text-xs text-slate-500">🔇 {t("room.notListening")}</p>}
+      <MutedByNotice room={room} />
       {crowded && <Alert tone="warn">{t("room.crowded", { max: MESH_LIMIT })}</Alert>}
 
-      <Participants me={room.me.name} muted={room.muted} voice={!!room.localStream} peers={peers} />
+      <Participants room={room} peers={peers} />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="space-y-4">
@@ -94,8 +101,18 @@ function RoomView({ room, groupName, onLeave }: { room: StudyRoom; groupName: st
   );
 }
 
-function Participants({ me, muted, voice, peers }: { me: string; muted: boolean; voice: boolean; peers: PeerView[] }) {
+function MutedByNotice({ room }: { room: StudyRoom }) {
   const { t } = useTranslation();
+  const seen = useRef(0);
+  useEffect(() => {
+    if (room.mutedBy && room.mutedBy.ts !== seen.current) { seen.current = room.mutedBy.ts; toast(t("room.mutedByOther", { name: room.mutedBy.name })); }
+  });
+  return null;
+}
+
+function Participants({ room, peers }: { room: StudyRoom; peers: PeerView[] }) {
+  const { t } = useTranslation();
+  const me = room.me.name, muted = room.muted, voice = !!room.localStream;
   const dot = (s: PeerView["status"]) => (s === "connected" ? "bg-emerald-500" : s === "failed" ? "bg-red-500" : "bg-amber-400");
   return (
     <div>
@@ -104,9 +121,15 @@ function Participants({ me, muted, voice, peers }: { me: string; muted: boolean;
           <span className="h-2 w-2 rounded-full bg-emerald-500" /> {me} ({t("room.you")}){voice && (muted ? " 🔇" : " 🎙️")}
         </li>
         {peers.map((p) => (
-          <li key={p.id} className="flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1" title={t(`room.status.${p.status}`)}>
+          <li key={p.id} className={`flex items-center gap-1 rounded-full py-1 ps-3 pe-1 ${room.mutedPeers.has(p.id) ? "bg-slate-200 text-slate-500" : "bg-slate-100"}`} title={t(`room.status.${p.status}`)}>
             <span className={`h-2 w-2 rounded-full ${dot(p.status)}`} /> {p.name}{p.stream?.getAudioTracks().length ? " 🔊" : ""}
-            {p.stream && <RemoteAudio stream={p.stream} />}
+            {p.stream && <RemoteAudio stream={p.stream} muted={!room.listening || room.mutedPeers.has(p.id)} />}
+            {p.stream?.getAudioTracks().length ? (
+              <button className="ms-1 rounded-full px-1.5 py-0.5 text-xs hover:bg-white" onClick={() => room.togglePeerMute(p.id)} aria-pressed={room.mutedPeers.has(p.id)}
+                aria-label={room.mutedPeers.has(p.id) ? t("room.unmutePeer", { name: p.name }) : t("room.mutePeer", { name: p.name })} title={room.mutedPeers.has(p.id) ? t("room.unmutePeer", { name: p.name }) : t("room.mutePeer", { name: p.name })}>
+                {room.mutedPeers.has(p.id) ? "🔇" : "🔈"}
+              </button>
+            ) : null}
           </li>
         ))}
       </ul>
@@ -116,10 +139,11 @@ function Participants({ me, muted, voice, peers }: { me: string; muted: boolean;
   );
 }
 
-function RemoteAudio({ stream }: { stream: MediaStream }) {
+function RemoteAudio({ stream, muted }: { stream: MediaStream; muted: boolean }) {
   const ref = useRef<HTMLAudioElement>(null);
   useEffect(() => { if (ref.current && ref.current.srcObject !== stream) ref.current.srcObject = stream; }, [stream]);
-  return <audio ref={ref} autoPlay />;
+  useEffect(() => { if (ref.current) ref.current.muted = muted; }, [muted]);
+  return <audio ref={ref} autoPlay muted={muted} />;
 }
 
 function Timer({ room }: { room: StudyRoom }) {
