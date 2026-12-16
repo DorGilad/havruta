@@ -227,3 +227,42 @@ describe("role detection, wider", () => {
     expect(roleFromAdminOptions([{ name: "badges", available: true }, { name: "reports", available: false }])).toBe("student");
   });
 });
+
+import { canonicalSite } from "../src/moodle/sync";
+describe("canonical Moodle address", () => {
+  it("takes Moodle's own wwwroot when it is the same site", () => {
+    expect(canonicalSite("https://moodle26.technion.ac.il", "https://moodle26.technion.ac.il/")).toBe("https://moodle26.technion.ac.il");
+    expect(canonicalSite("https://Moodle.Example.ac.il", "https://www.moodle.example.ac.il/moodle")).toBe("https://www.moodle.example.ac.il/moodle");
+  });
+  it("never switches site or downgrades to http", () => {
+    expect(canonicalSite("https://a.ac.il", "https://evil.com")).toBe("https://a.ac.il");
+    expect(canonicalSite("https://a.ac.il", "http://a.ac.il")).toBe("https://a.ac.il");
+    expect(canonicalSite("https://a.ac.il", undefined)).toBe("https://a.ac.il");
+  });
+});
+
+// @ts-expect-error plain JS module from the extension
+import { decodeTokenUrl, signedFor, siteVariants } from "../extension/token.js";
+import { createHash } from "node:crypto";
+describe("extension: launch tokens", () => {
+  const md5 = (s: string) => createHash("md5").update(s).digest("hex");
+  const tokenUrl = (scheme: string, wwwroot: string, passport: string, token = "abc123TOKEN") =>
+    `${scheme}://token=${Buffer.from(`${md5(wwwroot + passport)}:::${token}:::priv`).toString("base64")}`;
+  it("accepts a signature made with a slightly different wwwroot", () => {
+    for (const root of ["https://moodle.ac.il", "https://moodle.ac.il/", "http://moodle.ac.il", "https://www.moodle.ac.il", "https://MOODLE.ac.il".toLowerCase()]) {
+      const d = decodeTokenUrl(tokenUrl("moodlemobile", root, "77"));
+      expect(signedFor(d.signature, "https://moodle.ac.il", "77"), root).toBe(true);
+    }
+    expect(siteVariants("https://m.ac.il/moodle/")).toContain("http://www.m.ac.il/moodle");
+  });
+  it("rejects a token signed for another site or passport", () => {
+    const d = decodeTokenUrl(tokenUrl("moodlemobile", "https://other.ac.il", "77"));
+    expect(signedFor(d.signature, "https://moodle.ac.il", "77")).toBe(false);
+    expect(signedFor(decodeTokenUrl(tokenUrl("moodlemobile", "https://moodle.ac.il", "78")).signature, "https://moodle.ac.il", "77")).toBe(false);
+  });
+  it("reads forced custom schemes and refuses malformed tokens", () => {
+    expect(decodeTokenUrl(tokenUrl("technionapp", "https://m.ac.il", "1")).token).toBe("abc123TOKEN");
+    expect(decodeTokenUrl("https://example.com/")).toBeNull();
+    expect(() => decodeTokenUrl(`moodlemobile://token=${Buffer.from("sig:::bad token!").toString("base64")}`)).toThrow("BAD_TOKEN_FORMAT");
+  });
+});

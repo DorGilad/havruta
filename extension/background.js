@@ -11,9 +11,17 @@
  *     We read that redirect with webRequest, verify the signature, and send the token
  *     only to the Havruta tab that asked. Nothing is stored or sent anywhere else.
  *
- * All state lives in chrome.storage.session so the worker can be suspended mid-login.
+ * Moodle hands the token over in one of two ways (admin/tool/mobile/launch.php):
+ *  - an HTTP redirect to <scheme>://token=… (most browsers), caught with webRequest;
+ *  - an HTML page with <a id="launchapp" href="<scheme>://token=…"> clicked by script
+ *    (after a "confirmed" SSO login, or for iOS user agents), read from the page with scripting.
+ * The login may also end in another tab (some identity providers open one): any tab whose token
+ * is signed with a pending request's one-time passport is accepted.
+ *
+ * All state lives in chrome.storage.session so the worker can be suspended mid-login (2FA can take minutes).
  */
-import { md5 } from "./md5.js";
+import { decodeTokenUrl, signedFor } from "./token.js";
+export { parseLaunchRedirect, siteVariants } from "./token.js";
 
 const APP_ORIGINS = ["https://havruta-app.github.io"];
 const isLocal = (u) => ["localhost", "127.0.0.1"].includes(u.hostname);
@@ -41,9 +49,13 @@ const getReq = async (id) => (await store.get(`req:${id}`))[`req:${id}`];
 const setReq = (req) => store.set({ [`req:${req.id}`]: req });
 const delReq = (id) => store.remove(`req:${id}`);
 
-async function findByLaunchTab(tabId) {
+async function pending() {
   const all = await store.get(null);
-  return Object.values(all).find((r) => r && r.launchTabId === tabId);
+  return Object.values(all).filter((r) => r && r.id && r.siteUrl);
+}
+
+async function findByLaunchTab(tabId) {
+  return (await pending()).find((r) => r.launchTabId === tabId);
 }
 
 async function reply(req, payload) {
@@ -61,18 +73,6 @@ async function finish(req, payload, { closeLaunchTab = true } = {}) {
   chrome.tabs.update(req.replyTabId, { active: true }).catch(() => {});
 }
 
-export function parseLaunchRedirect(redirectUrl, siteUrl, passport) {
-  const m = redirectUrl.match(/^moodlemobile:\/\/token=(.+)$/);
-  if (!m) return null;
-  const decoded = atob(decodeURIComponent(m[1]).replace(/-/g, "+").replace(/_/g, "/"));
-  const [signature, token, privateToken] = decoded.split(":::");
-  if (!token) throw new Error("BAD_TOKEN_FORMAT");
-  // wwwroot may differ slightly from what the user typed (trailing slash, http vs https).
-  const variants = new Set([siteUrl, `${siteUrl}/`, siteUrl.replace(/^https:/, "http:"), siteUrl.replace(/^http:/, "https:")]);
-  const verified = [...variants].some((v) => md5(v + passport) === signature);
-  return { token, privateToken: privateToken || undefined, verified };
-}
-
 /** Save which tab is doing the login *before* navigating, so a fast redirect can't be missed. */
 async function startLaunch(req, tabId) {
   req.passport = String(crypto.getRandomValues(new Uint32Array(1))[0]);
@@ -88,6 +88,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       if (!sender.tab || !appAllowed(sender.url)) return sendResponse({ ok: false, error: "NOT_ALLOWED" });
       let siteUrl;
       try { siteUrl = normaliseSite(msg.siteUrl); } catch (e) { return sendResponse({ ok: false, error: e.message }); }
+      for (const old of await pending()) if (Date.now() - old.created > TIMEOUT_MS) await delReq(old.id);
       const id = crypto.randomUUID();
       const req = { id, siteUrl, requestId: msg.requestId, replyTabId: sender.tab.id, created: Date.now() };
       await setReq(req);
@@ -123,24 +124,52 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   return true; // async sendResponse
 });
 
-async function handleRedirect(tabId, redirectUrl) {
-  if (!redirectUrl?.startsWith("moodlemobile://")) return;
-  const req = await findByLaunchTab(tabId);
+async function handleTokenUrl(tabId, url) {
+  let d;
+  try { d = decodeTokenUrl(url); } catch (e) {
+    const req = await findByLaunchTab(tabId);
+    if (req) await finish(req, { ok: false, error: e.message });
+    return;
+  }
+  if (!d) return;
+  const reqs = await pending();
+  // Prefer the request whose one-time passport signed this token, whatever tab the login ended in.
+  let req = reqs.find((r) => signedFor(d.signature, r.siteUrl, r.passport));
+  const verified = !!req;
+  req ??= reqs.find((r) => r.launchTabId === tabId);
   if (!req) return;
   if (Date.now() - req.created > TIMEOUT_MS) return finish(req, { ok: false, error: "TIMEOUT" });
+  if (req.launchTabId !== tabId) chrome.tabs.remove(tabId).catch(() => {});
+  await finish(req, { ok: true, siteUrl: req.siteUrl, token: d.token, verified });
+}
+
+const isLaunchPage = (url) => { try { return new URL(url).pathname.endsWith("/admin/tool/mobile/launch.php"); } catch { return false; } };
+
+/** Read the token link from Moodle's launch page, for logins that end with a page instead of a redirect. */
+async function readLaunchPage(tabId) {
+  if (!(await pending()).length) return;
   try {
-    const parsed = parseLaunchRedirect(redirectUrl, req.siteUrl, req.passport);
-    if (parsed) await finish(req, { ok: true, siteUrl: req.siteUrl, token: parsed.token, verified: parsed.verified });
-  } catch (e) {
-    await finish(req, { ok: false, error: e.message });
+    const [res] = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: () => {
+        const a = document.getElementById("launchapp") || document.querySelector('a[href*="://token="]');
+        return a ? a.getAttribute("href") : null;
+      },
+    });
+    if (res?.result) await handleTokenUrl(tabId, res.result);
+  } catch {
+    // No permission for this host (not a Moodle site we were allowed on): ignore.
   }
 }
 
 // Registered at top level so the suspended worker wakes up for the redirect.
-chrome.webRequest.onBeforeRedirect.addListener((d) => { if (d.tabId >= 0) void handleRedirect(d.tabId, d.redirectUrl); }, { urls: ["<all_urls>"], types: ["main_frame"] });
+chrome.webRequest.onBeforeRedirect.addListener((d) => { if (d.tabId >= 0) void handleTokenUrl(d.tabId, d.redirectUrl); }, { urls: ["<all_urls>"], types: ["main_frame"] });
 
-// Fallback: some setups surface the custom-scheme URL as a navigation of the tab.
-chrome.tabs.onUpdated.addListener((tabId, info) => { if (info.url) void handleRedirect(tabId, info.url); });
+chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
+  // Some setups surface the custom-scheme URL as a navigation of the tab.
+  if (info.url) void handleTokenUrl(tabId, info.url);
+  if (info.status === "complete" && tab?.url && isLaunchPage(tab.url)) void readLaunchPage(tabId);
+});
 
 chrome.tabs.onRemoved.addListener(async (tabId) => {
   const req = await findByLaunchTab(tabId);

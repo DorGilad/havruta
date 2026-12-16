@@ -16,6 +16,21 @@ export async function clientFor(account: Account): Promise<MoodleClient> {
 }
 
 /** Connect an institution: validate the token, store it encrypted, create the namespaced account. */
+/**
+ * The address Moodle itself reports ($CFG->wwwroot), when it is the same site the user typed
+ * (case, "www." and a trailing slash may differ; http is upgraded to https only, never downgraded).
+ */
+export function canonicalSite(typed: string, reported?: string): string {
+  if (!reported) return typed;
+  try {
+    const a = new URL(typed), b = new URL(reported);
+    const bare = (h: string) => h.toLowerCase().replace(/^www\./, "");
+    if (bare(a.hostname) !== bare(b.hostname)) return typed;
+    if (b.protocol === "http:" && a.protocol === "https:") return typed;
+    return `${b.protocol}//${b.host.toLowerCase()}${b.pathname.replace(/\/+$/, "")}`;
+  } catch { return typed; }
+}
+
 export async function connectAccount(institutionId: string, siteUrl: string, cred: { token: string } | { username: string; password: string }): Promise<Account> {
   const proxy = await proxyUrl();
   const token = "token" in cred ? cred.token.trim() : await requestToken(siteUrl, cred.username, cred.password, { proxyUrl: proxy });
@@ -24,7 +39,7 @@ export async function connectAccount(institutionId: string, siteUrl: string, cre
   const id = `${institutionId}:${info.userid}`;
   const tokenRef = `moodle:${id}`;
   await vault.set(tokenRef, token);
-  const account: Account = { id, institutionId, userId: info.userid, fullname: info.fullname, siteUrl, tokenRef, createdAt: Date.now() };
+  const account: Account = { id, institutionId, userId: info.userid, fullname: info.fullname, siteUrl: canonicalSite(siteUrl, info.siteurl), tokenRef, createdAt: Date.now() };
   await db.accounts.put(account);
   return account;
 }

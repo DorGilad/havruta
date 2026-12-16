@@ -73,7 +73,7 @@ export class MoodleClient {
   }
 
   siteInfo() {
-    return this.call<{ userid: number; fullname: string; sitename: string; lang: string; functions: { name: string }[] }>("core_webservice_get_site_info");
+    return this.call<{ userid: number; fullname: string; sitename: string; lang: string; siteurl?: string; functions: { name: string }[] }>("core_webservice_get_site_info");
   }
 
   courses(userid: number) {
