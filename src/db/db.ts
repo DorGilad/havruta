@@ -24,6 +24,8 @@ export interface Course {
   /** My role in this course, detected from Moodle. */
   role?: "staff" | "student" | "unknown";
   roleNames?: string[];
+  /** e.g. "2026-A", from the course start date. */
+  semester?: string;
   lastSync: number;
 }
 
@@ -106,6 +108,33 @@ export interface Deadline {
   url?: string;
 }
 
+/** One row of the Moodle grade report (gradereport_user_get_grade_items). Sensitive: device and encrypted backup only. */
+export interface Grade {
+  id: string; // `${courseId}:${itemId}`
+  courseId: string;
+  itemId: number;
+  name: string;
+  itemtype: string; // course | category | mod | manual
+  itemmodule?: string;
+  iteminstance?: number;
+  categoryid?: number;
+  cmid?: number;
+  weight?: number; // weightraw, share of the parent category (0..1)
+  raw?: number | null; // graderaw
+  min: number;
+  max: number;
+  formatted?: string;
+  percentage?: string;
+  feedback?: string;
+  graded?: number; // unix seconds
+  average?: string;
+  rank?: number;
+  numusers?: number;
+  hidden?: boolean;
+  /** When this grade first appeared or changed; cleared once seen. */
+  isNew?: boolean;
+}
+
 export interface KV {
   key: string;
   value: unknown;
@@ -122,6 +151,7 @@ export class HavrutaDB extends Dexie {
   outbox!: Table<OutboxItem, number>;
   kv!: Table<KV, string>;
   deadlines!: Table<Deadline, string>;
+  grades!: Table<Grade, string>;
 
   constructor(name = "havruta") {
     super(name);
@@ -136,6 +166,7 @@ export class HavrutaDB extends Dexie {
       kv: "key",
     });
     this.version(2).stores({ deadlines: "id, courseId, due" });
+    this.version(3).stores({ grades: "id, courseId" });
   }
 }
 
@@ -157,13 +188,20 @@ export async function setKV(key: string, value: unknown) {
 export const isDeviceLocalKey = (k: string) => /^(vault\.|cloud\.|onedrive\.|votes\.parked\.|vote\.|remind\.sent\.)/.test(k);
 
 /** Export everything except secrets and device-local state. */
+/** Grades and what the user typed about them (credits, manual finals) are never written in plain text. */
+export const isGradeKey = (k: string) => k.startsWith("grades.");
+
 export async function exportSnapshot() {
-  const [accounts, courses, sections, assignments, posts, groups, allKv] = await Promise.all([
+  const [accounts, courses, sections, assignments, posts, groups, allKv, grades] = await Promise.all([
     db.accounts.toArray(), db.courses.toArray(), db.sections.toArray(), db.assignments.toArray(),
-    db.posts.toArray(), db.groups.toArray(), db.kv.toArray(),
+    db.posts.toArray(), db.groups.toArray(), db.kv.toArray(), db.grades.toArray(),
   ]);
-  const kv = allKv.filter((r) => !isDeviceLocalKey(r.key));
-  return { v: 1, exportedAt: Date.now(), accounts, courses, sections, assignments, posts, groups, kv };
+  const kv = allKv.filter((r) => !isDeviceLocalKey(r.key) && !isGradeKey(r.key));
+  const gradeKv = allKv.filter((r) => isGradeKey(r.key));
+  const { vault } = await import("../crypto/vault");
+  // Encrypted with the vault key; left out entirely when the vault is locked.
+  const sealedGrades = vault.isUnlocked() && (grades.length || gradeKv.length) ? await vault.sealJSON({ grades, kv: gradeKv }) : undefined;
+  return { v: 1, exportedAt: Date.now(), accounts, courses, sections, assignments, posts, groups, kv, sealedGrades };
 }
 
 export type Snapshot = Awaited<ReturnType<typeof exportSnapshot>>;
@@ -181,9 +219,21 @@ export async function importSnapshot(s: Snapshot) {
     }
     await db.groups.bulkPut(s.groups);
     for (const row of s.kv) {
-      if (isDeviceLocalKey(row.key)) continue;
+      if (isDeviceLocalKey(row.key) || isGradeKey(row.key)) continue;
       const cur = await db.kv.get(row.key);
       if (!cur || cur.updatedAt < row.updatedAt) await db.kv.put(row);
     }
   });
+  if (s.sealedGrades) {
+    const { vault } = await import("../crypto/vault");
+    const g = await vault.openJSON<{ grades: Grade[]; kv: KV[] }>(s.sealedGrades);
+    if (!g) return; // made with another vault; this device keeps its own and re-reads Moodle
+    await db.transaction("rw", [db.grades, db.kv], async () => {
+      for (const row of g.grades) if (!(await db.grades.get(row.id))) await db.grades.put({ ...row, isNew: false });
+      for (const row of g.kv) {
+        const cur = await db.kv.get(row.key);
+        if (!cur || cur.updatedAt < row.updatedAt) await db.kv.put(row);
+      }
+    });
+  }
 }

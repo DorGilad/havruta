@@ -10,8 +10,9 @@ import { AiPanel } from "../components/AiPanel";
 import { Alert, Button, Card, Field, Input, Tabs, Textarea, errMsg, formatDate } from "../components/ui";
 import { CourseAvatar, MODULE_ICON, courseLook, fileIcon } from "../components/look";
 import { timeLeftText } from "../reminders";
+import { CourseGrades } from "../components/CourseGrades";
 
-type Tab = "materials" | "assignments" | "feed" | "ai";
+type Tab = "materials" | "assignments" | "grades" | "feed" | "ai";
 
 export function stripHtml(html: string) {
   return new DOMParser().parseFromString(html || "", "text/html").body.textContent?.replace(/\s+\n/g, "\n").trim() ?? "";
@@ -24,6 +25,7 @@ export function CoursePage({ courseId }: { courseId: string }) {
   const course = useLiveQuery(() => db.courses.get(courseId), [courseId]);
   const sections = useLiveQuery(() => db.sections.where("courseId").equals(courseId).toArray(), [courseId]);
   const assignments = useLiveQuery(() => db.assignments.where("courseId").equals(courseId).sortBy("duedate"), [courseId]);
+  const grades = useLiveQuery(() => db.grades.where("courseId").equals(courseId).toArray(), [courseId]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [verified, setVerified] = useState(false);
@@ -51,6 +53,7 @@ export function CoursePage({ courseId }: { courseId: string }) {
   const nextDue = course.role !== "staff" ? assignments?.find((a) => a.duedate > nowSec && a.submissionStatus !== "submitted") : undefined;
   const openAssignments = course.role !== "staff" ? assignments?.filter((a) => a.duedate > nowSec && a.submissionStatus !== "submitted").length : 0;
   const isStaff = course.role === "staff";
+  const newGrades = grades?.filter((g) => g.isNew && g.itemtype !== "course" && g.itemtype !== "category").length ?? 0;
   const staffName = isStaff ? account?.fullname : undefined;
   const material = (sections ?? []).map((s) => `## ${s.name}\n${stripHtml(s.summary)}\n${s.modules.map((m) => `- ${m.name} (${m.modname})${m.description ? `: ${stripHtml(m.description)}` : ""}`).join("\n")}`).join("\n\n");
 
@@ -79,6 +82,7 @@ export function CoursePage({ courseId }: { courseId: string }) {
       <Tabs value={tab} onChange={setTab} items={[
         { id: "materials", label: t("course.materials"), icon: "📂" },
         { id: "assignments", label: t("course.assignments"), icon: "📝", badge: openAssignments },
+        ...(course.role !== "staff" ? [{ id: "grades" as const, label: t("course.grades"), icon: "📊", badge: newGrades || undefined }] : []),
         { id: "feed", label: t("course.feed"), icon: "💬" },
         { id: "ai", label: t("course.ai"), icon: "✨" },
       ]} />
@@ -117,6 +121,7 @@ export function CoursePage({ courseId }: { courseId: string }) {
         !assignments?.length ? <EmptyState icon="🎉" text={t("course.noAssignments")} /> :
           <div className="space-y-3">{assignments.map((a) => <AssignmentCard key={a.id} a={a} lang={i18n.language} isStaff={isStaff} />)}</div>
       )}
+      {tab === "grades" && course.role !== "staff" && <CourseGrades courseId={courseId} />}
       {tab === "feed" && <Feed courseHash={course.courseHash} context={`${course.fullname} ${course.shortname}`} staffName={staffName} />}
       {tab === "ai" && (
         <div className="space-y-6">

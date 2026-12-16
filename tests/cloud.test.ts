@@ -135,3 +135,24 @@ describe("cleanAttachments", () => {
     expect(cleanAttachments("nope")).toBeUndefined();
   });
 });
+
+describe("grades in backups", () => {
+  it("never writes grades or credits in plain text, and restores them with the same vault", async () => {
+    const { db, exportSnapshot, importSnapshot, setKV } = await import("../src/db/db");
+    const { vault } = await import("../src/crypto/vault");
+    if (!(await vault.exists())) await vault.create("123456"); else await vault.unlock("123456").catch(() => {});
+    await db.grades.put({ id: "c1:7", courseId: "c1", itemId: 7, name: "Secret exam", itemtype: "mod", raw: 93.5, min: 0, max: 100 });
+    await setKV("grades.meta", { c1: { credits: 4.5, manual: 97 } });
+    const snap = await exportSnapshot();
+    const text = JSON.stringify(snap);
+    expect(text).not.toContain("Secret exam");
+    expect(text).not.toContain("93.5");
+    expect(text).not.toContain("grades.meta");
+    expect(snap.sealedGrades).toBeTruthy();
+    await db.grades.clear();
+    await db.kv.delete("grades.meta");
+    await importSnapshot(snap);
+    expect((await db.grades.get("c1:7"))?.raw).toBe(93.5);
+    expect((await db.kv.get("grades.meta"))?.value).toEqual({ c1: { credits: 4.5, manual: 97 } });
+  });
+});

@@ -109,6 +109,18 @@ export const vault = {
     return Object.keys(await getKV<Record<string, Sealed>>("vault.secrets", {}));
   },
 
+  /** Encrypt any JSON with the session key (used for grades in cloud backups). */
+  async sealJSON(value: unknown): Promise<Sealed> {
+    if (!sessionKey) throw new Error("LOCKED");
+    return seal(sessionKey, JSON.stringify(value));
+  },
+
+  /** Returns null when this vault's key cannot open it (another vault, or locked). */
+  async openJSON<T>(s: Sealed): Promise<T | null> {
+    if (!sessionKey) return null;
+    try { return JSON.parse(await open(sessionKey, s)) as T; } catch { return null; }
+  },
+
   /** Encrypted blob safe to upload to OneDrive (zero-knowledge: useless without the PIN). */
   async exportBlob(): Promise<VaultBlob | null> {
     const meta = await getKV<VaultMeta | null>("vault.meta", null);

@@ -13,6 +13,7 @@ import { Dashboard } from "./pages/Dashboard";
 const Connect = lazy(() => import("./pages/Connect").then((m) => ({ default: m.Connect })));
 const CoursePage = lazy(() => import("./pages/CoursePage").then((m) => ({ default: m.CoursePage })));
 const GroupsPage = lazy(() => import("./pages/GroupsPage").then((m) => ({ default: m.GroupsPage })));
+const GradesPage = lazy(() => import("./pages/GradesPage").then((m) => ({ default: m.GradesPage })));
 const SettingsPage = lazy(() => import("./pages/SettingsPage").then((m) => ({ default: m.SettingsPage })));
 const JoinGroup = lazy(() => import("./pages/JoinGroup").then((m) => ({ default: m.JoinGroup })));
 import { AdSlot } from "./ads/AdSlot";
@@ -37,6 +38,7 @@ export default function App() {
 
   const nav = [
     { id: "", label: t("nav.dashboard"), icon: "🏠" },
+    { id: "grades", label: t("nav.grades"), icon: "📊" },
     { id: "groups", label: t("nav.groups"), icon: "👥" },
     { id: "settings", label: t("nav.settings"), icon: "⚙️" },
   ];
@@ -50,6 +52,7 @@ export default function App() {
   else if (route[0] === "course" && route[1]) page = <CoursePage courseId={decodeURIComponent(route[1])} />;
   else if (route[0] === "groups") page = <GroupsPage groupId={route[1]} />;
   else if (route[0] === "settings") page = <SettingsPage />;
+  else if (route[0] === "grades") page = <GradesPage />;
   else page = <Dashboard />;
 
   return (

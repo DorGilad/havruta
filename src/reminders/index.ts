@@ -74,6 +74,14 @@ export function dueReminder(item: DueItem, offsets: number[], nowSec: number, se
 
 export function notificationsSupported() { return typeof Notification !== "undefined"; }
 
+/** Show a system notification if the user allowed notifications in Havruta. */
+export async function notifyIfAllowed(title: string, body: string, tag: string, url: string) {
+  const s = await reminderSettings();
+  if (!s.enabled || !notificationsSupported() || Notification.permission !== "granted") return false;
+  await show(title, body, tag, url);
+  return true;
+}
+
 async function show(title: string, body: string, tag: string, url: string) {
   const reg = await navigator.serviceWorker?.getRegistration().catch(() => undefined);
   const opts: NotificationOptions = { body, tag, icon: "./favicon.svg", badge: "./favicon.svg", data: { url } };

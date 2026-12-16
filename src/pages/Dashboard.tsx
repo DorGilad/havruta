@@ -19,6 +19,7 @@ export function Dashboard() {
   const accounts = useLiveQuery(() => db.accounts.toArray(), []);
   const courses = useLiveQuery(() => db.courses.toArray(), []);
   const groups = useLiveQuery(() => db.groups.count(), []);
+  const newGradeCourses = useLiveQuery(async () => new Set((await db.grades.filter((g) => !!g.isNew && g.itemtype !== "course" && g.itemtype !== "category").toArray()).map((g) => g.courseId)), []) ?? new Set<string>();
   const name = useLiveQuery(() => getKV<string>("settings.displayName", ""), []);
   const [due, setDue] = useState<DueItem[]>([]);
   const [busy, setBusy] = useState(false);
@@ -100,6 +101,7 @@ export function Dashboard() {
                   <div className="font-semibold leading-snug group-hover:text-brand-700">{c.fullname}</div>
                   <RoleBadge role={c.role} names={c.roleNames} />
                 </div>
+                {newGradeCourses.has(c.id) && <div className="mt-1 inline-flex animate-pop items-center gap-1 rounded-full bg-amber-400 px-2 py-0.5 text-[11px] font-bold text-brand-800">📊 {t("grades.newOnCard")}</div>}
                 <div className="mt-0.5 text-xs text-slate-500"><bdi>{c.shortname}</bdi></div>
                 {next ? (
                   <div className={`mt-2 inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-xs ${next.due - nowSec < 86400 ? "bg-red-50 text-red-700" : next.due - nowSec < 3 * 86400 ? "bg-amber-50 text-amber-800" : "bg-slate-100 text-slate-600"}`}>

@@ -1,4 +1,4 @@
-import { db, type Account } from "../db/db";
+import { db, type Grade, type Account } from "../db/db";
 import { vault } from "../crypto/vault";
 import { courseHash, semesterFromStart } from "../crypto/hash";
 import { MoodleClient, requestToken } from "./client";
@@ -43,6 +43,7 @@ export async function syncAccount(account: Account, onProgress?: (msg: string) =
       id, accountId: account.id, moodleId: c.id, shortname: c.shortname, fullname: c.fullname,
       courseHash: await courseHash(account.institutionId, c.shortname, semesterFromStart(c.startdate)),
       role: r?.role ?? prev?.role ?? "unknown", roleNames: r?.names ?? prev?.roleNames,
+      semester: semesterFromStart(c.startdate),
       lastSync: Date.now(),
     });
   }
@@ -75,7 +76,57 @@ export async function syncAccount(account: Account, onProgress?: (msg: string) =
       console.warn("calendar unavailable", e);
     }
   }
+  onProgress?.("grades");
+  await syncGrades(account).catch((e) => console.warn("grades unavailable", e));
   return courses.length;
+}
+
+/**
+ * Pull the grade report of every course the user takes. A grade that appears or changes is marked new,
+ * and the user gets one notification for it (never the grade itself: lock screens are public).
+ * The first time a course is read nothing is announced, so connecting does not flood.
+ */
+export async function syncGrades(account: Account) {
+  const client = await clientFor(account);
+  const courses = (await db.courses.where("accountId").equals(account.id).toArray()).filter((c) => c.role !== "staff");
+  const announced: { course: string; item: string; courseId: string }[] = [];
+  await Promise.all(courses.map(async (c) => {
+    let items;
+    try { items = (await client.gradeItems(c.moodleId, account.userId)).usergrades[0]?.gradeitems ?? []; }
+    catch (e) { console.warn("grade report unavailable", c.fullname, e); return; }
+    const before = new Map((await db.grades.where("courseId").equals(c.id).toArray()).map((g) => [g.itemId, g]));
+    const firstRead = before.size === 0;
+    const rows: Grade[] = items.map((it) => {
+      const prev = before.get(it.id);
+      const raw = it.gradeishidden ? null : it.graderaw ?? null;
+      const changed = raw !== null && raw !== undefined && prev?.raw !== raw;
+      const isNew = changed && !firstRead ? true : prev?.isNew ?? false;
+      if (changed && !firstRead && it.itemtype !== "course" && it.itemtype !== "category") announced.push({ course: c.fullname, item: it.itemname || "", courseId: c.id });
+      return {
+        id: `${c.id}:${it.id}`, courseId: c.id, itemId: it.id, name: it.itemname || "", itemtype: it.itemtype,
+        itemmodule: it.itemmodule ?? undefined, iteminstance: it.iteminstance, categoryid: it.categoryid ?? undefined, cmid: it.cmid,
+        weight: typeof it.weightraw === "number" ? it.weightraw : undefined, raw, min: it.grademin ?? 0, max: it.grademax ?? 100,
+        formatted: it.gradeformatted, percentage: it.percentageformatted, feedback: it.feedback || undefined,
+        graded: it.gradedategraded ?? undefined, average: it.averageformatted || undefined, rank: it.rank, numusers: it.numusers,
+        hidden: !!(it.gradeishidden || it.gradehiddenbydate), isNew,
+      };
+    });
+    await db.transaction("rw", db.grades, async () => {
+      await db.grades.where("courseId").equals(c.id).delete();
+      await db.grades.bulkPut(rows);
+    });
+  }));
+  if (announced.length && (await getKV<boolean>("grades.notify", true))) {
+    const { notifyIfAllowed } = await import("../reminders");
+    const { default: i18n } = await import("../i18n");
+    const one = announced.length === 1 ? announced[0] : null;
+    await notifyIfAllowed(
+      i18n.t("grades.notifyTitle"),
+      one ? i18n.t("grades.notifyOne", { item: one.item, course: one.course }) : i18n.t("grades.notifyMany", { count: announced.length }),
+      "havruta-grades", one ? `#/course/${encodeURIComponent(one.courseId)}?tab=grades` : "#/grades",
+    );
+  }
+  return announced.length;
 }
 
 export async function syncCourseContents(courseId: string) {

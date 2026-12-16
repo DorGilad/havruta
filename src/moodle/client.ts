@@ -120,6 +120,16 @@ export class MoodleClient {
     throw lastErr;
   }
 
+  /** The user's grade report for one course: every item with weight, range, grade and feedback. */
+  gradeItems(courseid: number, userid: number) {
+    type Item = {
+      id: number; itemname?: string | null; itemtype: string; itemmodule?: string | null; iteminstance?: number; categoryid?: number | null; cmid?: number;
+      weightraw?: number; graderaw?: number | null; grademin?: number; grademax?: number; gradeformatted?: string; percentageformatted?: string;
+      feedback?: string; gradedategraded?: number | null; averageformatted?: string; rank?: number; numusers?: number; gradeishidden?: boolean; gradehiddenbydate?: boolean;
+    };
+    return this.call<{ usergrades: { courseid: number; userid: number; gradeitems: Item[] }[] }>("gradereport_user_get_grade_items", { courseid, userid });
+  }
+
   submissionStatus(assignid: number) {
     return this.call<{ lastattempt?: { submission?: { status: string } } }>("mod_assign_get_submission_status", { assignid });
   }
