@@ -6,6 +6,7 @@
 import { db, type Account } from "../db/db";
 import { clientFor } from "./sync";
 import type { MoodleClient } from "./client";
+import { classifyRoles, roleFromAdminOptions } from "./roles";
 
 export interface CheckResult { id: string; fn: string; ok: boolean; listed?: boolean; detail: string; ms: number }
 
@@ -58,6 +59,28 @@ export async function diagnose(account: Account, onStep?: (r: CheckResult) => vo
     await run("enrolled", "core_enrol_get_enrolled_users", () => client.enrolledUsers(first), (v) => `${v.length} participants, roles ${v.some((u: { roles?: unknown[] }) => u.roles?.length) ? "visible" : "hidden"}`);
     await run("profiles", "core_user_get_course_user_profiles", () => client.myCourseProfiles(info.value!.userid, [first]), (v) => `${v.length} profile, roles ${v[0]?.roles?.length ? "visible" : "hidden"}`);
     await run("admin", "core_course_get_user_administration_options", () => client.administrationOptions([first]), (v) => `${v.courses?.[0]?.options?.filter((o: { available: boolean }) => o.available).length ?? 0} options`);
+  }
+  // Roles per course, as Moodle reports them, and how Havruta classifies them. Courses appear as #1, #2…, without names.
+  if (ids.length) {
+    const t0 = performance.now();
+    try {
+      const perms = listed.has("core_course_get_user_administration_options") ? await client.administrationOptions(ids.slice(0, 12)).catch(() => null) : null;
+      const lines: string[] = [];
+      let staff = 0;
+      for (const [i, id] of ids.slice(0, 12).entries()) {
+        const [p] = await client.myCourseProfiles(info.value!.userid, [id]).catch(() => [undefined]);
+        const labels = (p?.roles ?? []).map((r) => r.shortname + (r.name && r.name !== r.shortname ? `/${r.name}` : "")).join("+") || "none";
+        const byName = classifyRoles(p?.roles ?? []);
+        const opts = perms?.courses.find((c) => c.id === id)?.options.filter((o) => o.available).map((o) => o.name) ?? [];
+        const byPerm = perms ? roleFromAdminOptions(perms.courses.find((c) => c.id === id)?.options ?? []) : "?";
+        const final = byName === "staff" || byPerm === "staff" ? "staff" : byName;
+        if (final === "staff") staff++;
+        lines.push(`#${i + 1} ${labels} → ${final}${opts.length ? ` [${opts.join(",")}]` : ""}`);
+      }
+      push({ id: "roles", fn: "course roles", ok: true, listed: true, detail: `${staff} staff of ${Math.min(ids.length, 12)} · ${lines.join(" | ")}`, ms: Math.round(performance.now() - t0) });
+    } catch (e) {
+      push({ id: "roles", fn: "course roles", ok: false, listed: true, detail: String((e as Error).message), ms: Math.round(performance.now() - t0) });
+    }
   }
   await run("assign", "mod_assign_get_assignments", () => client.assignments(ids), (v) => `${v.courses.reduce((n: number, c: { assignments: unknown[] }) => n + c.assignments.length, 0)} assignments`);
   const now = Math.floor(Date.now() / 1000);

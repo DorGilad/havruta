@@ -105,14 +105,18 @@ export async function detectRoles(client: Awaited<ReturnType<typeof clientFor>>,
       console.warn("course profile unavailable", courseId, e);
     }
   }));
-  const missing = courseIds.filter((id) => !out.has(id) || out.get(id)!.role === "unknown");
-  if (missing.length) {
-    try {
-      const admin = await client.administrationOptions(missing);
-      for (const c of admin.courses) out.set(c.id, { role: roleFromAdminOptions(c.options), names: out.get(c.id)?.names ?? [] });
-    } catch (e) {
-      console.warn("administration options unavailable", e);
+  // Permissions are checked for every course: a custom role name we do not recognise must not hide a TA.
+  try {
+    const admin = await client.administrationOptions(courseIds);
+    for (const c of admin.courses) {
+      const fromPerms = roleFromAdminOptions(c.options);
+      const prev = out.get(c.id);
+      if (!prev || prev.role === "unknown" || (prev.role === "student" && fromPerms === "staff")) {
+        out.set(c.id, { role: fromPerms, names: prev?.names ?? [] });
+      }
     }
+  } catch (e) {
+    console.warn("administration options unavailable", e);
   }
   return out;
 }

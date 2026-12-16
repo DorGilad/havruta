@@ -213,3 +213,17 @@ describe("relay list", () => {
     expect(await relays()).toEqual(DEFAULT_RELAYS);
   });
 });
+
+describe("role detection, wider", () => {
+  it("recognises custom TA roles", () => {
+    for (const r of [{ shortname: "teacher_ne", name: "" }, { shortname: "assistantteacher" }, { shortname: "ta", name: "TA" }, { shortname: "x", name: "מדריך/ה" }, { shortname: "checker", name: "Checker" }, { shortname: "y", name: "אחראי/ת תרגול" }]) {
+      expect(classifyRoles([r]), JSON.stringify(r)).toBe("staff");
+    }
+    expect(classifyRoles([{ shortname: "student_tech", name: "סטודנט/ית" }])).toBe("student");
+    expect(classifyRoles([{ shortname: "data", name: "Data entry" }])).toBe("unknown");
+  });
+  it("treats course report access as staff (non-editing teachers keep it, students never have it)", () => {
+    expect(roleFromAdminOptions([{ name: "reports", available: true }, { name: "update", available: false }])).toBe("staff");
+    expect(roleFromAdminOptions([{ name: "badges", available: true }, { name: "reports", available: false }])).toBe("student");
+  });
+});
