@@ -58,7 +58,7 @@ export function HeroBackdrop() {
       <div className="blob" style={{ width: 300, height: 300, background: "#fbbf24", top: 80, insetInlineEnd: "6%", animationDelay: "-6s", opacity: 0.3 }} />
       <div className="blob" style={{ width: 260, height: 260, background: "#a78bfa", top: 260, insetInlineStart: "40%", animationDelay: "-12s", opacity: 0.25 }} />
       {emoji.map((e, i) => (
-        <span key={e} className="drift text-2xl sm:text-3xl" style={{ insetInlineStart: `${6 + i * 12}%`, animationDuration: `${16 + (i % 4) * 4}s`, animationDelay: `${-i * 2.7}s` }}>{e}</span>
+        <span key={e} className="drift hidden text-3xl sm:inline" style={{ insetInlineStart: `${6 + i * 12}%`, animationDuration: `${16 + (i % 4) * 4}s`, animationDelay: `${-i * 2.7}s` }}>{e}</span>
       ))}
     </div>
   );

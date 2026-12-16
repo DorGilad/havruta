@@ -63,7 +63,7 @@ function RoomView({ room, groupName, onLeave }: { room: StudyRoom; groupName: st
   return (
     <Card className="space-y-4 border-brand-600">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="flex-1 font-semibold">🎧 {t("room.title")} · {groupName}</h2>
+        <h2 className="w-full font-semibold sm:w-auto sm:flex-1">🎧 {t("room.title")} <span className="text-sm font-normal text-slate-500">· {groupName}</span></h2>
         {room.localStream ? (
           <>
             <Button variant={room.muted ? "danger" : "subtle"} onClick={() => room.toggleMute()}>{room.muted ? `🔇 ${t("room.unmute")}` : `🎙️ ${t("room.mute")}`}</Button>
@@ -75,7 +75,7 @@ function RoomView({ room, groupName, onLeave }: { room: StudyRoom; groupName: st
             try { await room.joinVoice(); } catch (e) { setVoiceErr(errMsg(e).includes("Permission") || errMsg(e).includes("NotAllowed") ? t("room.micDenied") : errMsg(e)); }
           }}>🎙️ {t("room.joinVoice")}</Button>
         )}
-        <Button variant="danger" onClick={onLeave}>{t("room.leave")}</Button>
+        <Button variant="subtle" className="ms-auto !border-red-200 !text-red-700 hover:!bg-red-50" onClick={onLeave}>🚪 {t("room.leave")}</Button>
       </div>
       {voiceErr && <Alert tone="error">{voiceErr}</Alert>}
       {crowded && <Alert tone="warn">{t("room.crowded", { max: MESH_LIMIT })}</Alert>}
