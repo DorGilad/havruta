@@ -8,7 +8,7 @@ import {
 } from "../reminders";
 import { Alert, Button, Card, formatDate } from "./ui";
 
-const KIND_ICON: Record<string, string> = { assign: "📝", quiz: "❓", forum: "💬", workshop: "🛠️", lesson: "📖", choice: "☑️", feedback: "📋" };
+const KIND_ICON: Record<string, string> = { assign: "📝", quiz: "❓", forum: "💬", groupselect: "👥", scheduler: "🗓️", h5pactivity: "🎯", data: "🗃️", workshop: "🛠️", lesson: "📖", choice: "☑️", feedback: "📋" };
 
 function useSettings() {
   return useLiveQuery(() => reminderSettings(), []) ?? { enabled: false, offsets: DEFAULT_OFFSETS };
