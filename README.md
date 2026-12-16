@@ -19,6 +19,7 @@ Course-centric social learning that runs entirely in the browser. It works with 
 | OneDrive approot backup, two-way merge with ETag, zero-knowledge vault backup | ✅ (needs your Microsoft client ID) |
 | Ads: on-device contextual matching, "Sponsored" label, lazy loading, collapses when offline, static JSON manifest | ✅ |
 | PWA with offline app shell | ✅ |
+| **Browser extension**: one-click Moodle token, SSO included (`extension/`) | ✅ (tested end to end with a fake SSO Moodle) |
 
 ## Run
 
@@ -36,9 +37,23 @@ npm run build      # static site in dist/
 3. **AI key**: each user pastes their own key in Settings. The key is encrypted with their PIN and sent only to the provider.
 4. **Optional Moodle proxy**: `tools/moodle-proxy-worker.js` is a Cloudflare Worker with a host allowlist, for sites whose CORS blocks the browser.
 
+## Browser extension (Moodle token in one click)
+
+`extension/` is a Chrome/Edge extension (Manifest V3). In Havruta → Connect → "Paste a token", the user clicks **Get token automatically**:
+
+1. The extension opens an approval page that shows the Moodle address. The user clicks Allow, and Chrome asks for permission for that one site only.
+2. The tab opens Moodle's own mobile-login page (`/admin/tool/mobile/launch.php`), the same page the official Moodle app uses. The user logs in there as usual, SSO included.
+3. Moodle answers with `moodlemobile://token=…`. The extension checks Moodle's signature (`md5(wwwroot + passport)`), closes the tab, and passes the token **only** to the Havruta tab that asked.
+
+The extension stores nothing, sends nothing anywhere else, and runs its bridge script only on Havruta pages.
+
+**Install (until it's on the Chrome Web Store):** download `havruta-extension.zip` from the site's Connect page → unzip → `chrome://extensions` → turn on Developer mode → **Load unpacked** → choose the folder.
+
+If you host Havruta somewhere else, add that address to `content_scripts.matches` in `extension/manifest.json` and to `APP_ORIGINS` in `extension/background.js`.
+
 ## Known limits
 
-- **SSO universities** (most in Israel): the password login does not work there. Users paste a token from Moodle → Preferences → Security keys. Some sites hide that page; a browser-extension bridge is the planned fix.
+- **SSO universities** (most in Israel): the password login does not work there. Use the browser extension, or paste a token from Moodle → Preferences → Security keys. An institution can turn off mobile access entirely; then no method works.
 - **Moodle CORS**: `webservice/rest/server.php` allows browser calls. `login/token.php` and `webservice/upload.php` may not on older sites. In that case use the proxy.
 - **Nostr relays** are public. Course rooms are only as private as the course hash. Group posts are encrypted, and public course posts are not.
 - Institution URLs marked "not verified" in `src/moodle/institutions.ts` are guesses. Confirm each one before launch.
@@ -55,6 +70,6 @@ npm run build      # static site in dist/
 **הגדרה חד-פעמית:** צריך לרשום אפליקציה ב-Microsoft Entra כדי לקבל מזהה (Client ID) עבור OneDrive, ולפרסם את האתר ב-GitHub Pages. את הפרטים המלאים אפשר למצוא בחלק האנגלי.
 
 **מגבלות שכדאי להכיר:**
-- באוניברסיטאות שמתחברות דרך מערכת ההזדהות של המוסד (SSO) צריך להדביק טוקן ידנית.
+- באוניברסיטאות שמתחברות דרך מערכת ההזדהות של המוסד (SSO): תוסף הדפדפן שבתיקייה `extension/` מביא את הטוקן בלחיצה אחת.
 - כתובות המוסדות שמסומנות "לא אומתו" דורשות בדיקה.
 - הפוסטים הציבוריים בפיד לא מוצפנים. הפוסטים בקבוצות כן מוצפנים.

@@ -1,7 +1,32 @@
 {
-  "app": { "name": "Havruta", "tagline": "Learn together. Your data stays yours." },
-  "nav": { "dashboard": "Dashboard", "groups": "Groups", "settings": "Settings", "lock": "Lock", "offline": "Offline", "online": "Online" },
-  "common": { "save": "Save", "cancel": "Cancel", "back": "Back", "loading": "Loading…", "error": "Error", "copy": "Copy", "copied": "Copied!", "delete": "Delete", "sync": "Sync", "syncing": "Syncing…", "done": "Done", "unverified": "Address not verified — check it", "optional": "optional", "close": "Close" },
+  "app": {
+    "name": "Havruta",
+    "tagline": "Learn together. Your data stays yours."
+  },
+  "nav": {
+    "dashboard": "Dashboard",
+    "groups": "Groups",
+    "settings": "Settings",
+    "lock": "Lock",
+    "offline": "Offline",
+    "online": "Online"
+  },
+  "common": {
+    "save": "Save",
+    "cancel": "Cancel",
+    "back": "Back",
+    "loading": "Loading…",
+    "error": "Error",
+    "copy": "Copy",
+    "copied": "Copied!",
+    "delete": "Delete",
+    "sync": "Sync",
+    "syncing": "Syncing…",
+    "done": "Done",
+    "unverified": "Address not verified — check it",
+    "optional": "optional",
+    "close": "Close"
+  },
   "lock": {
     "createTitle": "Create your vault",
     "createBody": "Your Moodle tokens and AI keys are encrypted on this device with a PIN only you know. We can't recover it.",
@@ -45,7 +70,16 @@
     "ssoTitle": "Does your institution use single sign-on (SSO)?",
     "ssoBody": "Then a password won't work here. Get a token instead: in Moodle open Preferences → Security keys and copy the \"Moodle mobile web service\" key. If you don't see it, your institution may have disabled it — try the optional proxy in Settings.",
     "cors": "Your browser couldn't reach this Moodle (blocked by the site's CORS policy or network). Try pasting a token, or set a personal proxy in Settings.",
-    "success": "Connected as {{name}}"
+    "success": "Connected as {{name}}",
+    "auto": "Get token automatically",
+    "autoHint": "Uses the Havruta browser extension: you log in to Moodle in a new tab (SSO works) and the token comes back here.",
+    "autoWaiting": "Waiting for you to approve and log in to Moodle in the new tab…",
+    "installExt": "Install the Havruta browser extension to get the token in one click (works with SSO).",
+    "installSteps": "Download, unzip, open chrome://extensions, turn on Developer mode, click \"Load unpacked\" and choose the folder.",
+    "download": "Download extension",
+    "extCancelled": "Cancelled.",
+    "extUnverified": "Token received, but Moodle's signature didn't match this address exactly. Checking it with Moodle…",
+    "extError": "The extension couldn't get a token ({{code}})."
   },
   "course": {
     "materials": "Materials",
@@ -76,7 +110,13 @@
   },
   "feed": {
     "composer": "Share with the course",
-    "kind": { "summary": "Summary", "question": "Question", "answer": "Answer", "solution": "Solution", "discussion": "Discussion" },
+    "kind": {
+      "summary": "Summary",
+      "question": "Question",
+      "answer": "Answer",
+      "solution": "Solution",
+      "discussion": "Discussion"
+    },
     "titlePh": "Title (optional)",
     "bodyPh": "Write something helpful…",
     "unitPh": "Unit / assignment tag (optional)",
@@ -153,5 +193,8 @@
     "about": "About",
     "aboutBody": "Havruta runs entirely in your browser. No Havruta server stores your data."
   },
-  "ads": { "sponsored": "Sponsored", "tip": "Tip" }
+  "ads": {
+    "sponsored": "Sponsored",
+    "tip": "Tip"
+  }
 }

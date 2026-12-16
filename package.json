@@ -5,10 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "npm run ext:zip && tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "ext:zip": "cd extension && rm -f ../public/havruta-extension.zip && zip -qr ../public/havruta-extension.zip . -x \"*.DS_Store\""
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",

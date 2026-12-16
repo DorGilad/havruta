@@ -1,0 +1,16 @@
+body { font-family: system-ui, "Segoe UI", Arial, sans-serif; background: #f8fafc; color: #0f172a; margin: 0; }
+.card { max-width: 440px; margin: 48px auto; background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 24px; box-shadow: 0 1px 3px #0001; }
+.logo { width: 48px; height: 48px; }
+h1 { font-size: 20px; color: #1e3a5f; margin: 12px 0 8px; }
+.site { font-family: ui-monospace, monospace; background: #eef4fb; border-radius: 8px; padding: 8px 10px; word-break: break-all; }
+ul { padding-inline-start: 20px; color: #475569; font-size: 14px; }
+.row { display: flex; gap: 8px; margin-top: 16px; }
+button { font: inherit; border-radius: 8px; padding: 8px 14px; border: 1px solid #cbd5e1; background: #fff; cursor: pointer; }
+button.primary { background: #1e3a5f; color: #fff; border-color: #1e3a5f; }
+button:disabled { opacity: .5; cursor: default; }
+.error { color: #b91c1c; font-size: 14px; }
+.popup { width: 280px; padding: 14px; }
+.popup h1 { font-size: 16px; }
+.popup p { font-size: 13px; color: #475569; }
+.popup a { color: #1e3a5f; font-weight: 600; font-size: 14px; }
+.logo-sm { width: 32px; height: 32px; }

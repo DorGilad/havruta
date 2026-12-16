@@ -1,8 +1,9 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { INSTITUTIONS, resolveBaseUrl } from "../moodle/institutions";
 import { connectAccount, syncAccount } from "../moodle/sync";
 import { MoodleError } from "../moodle/client";
+import { detectExtension, ExtensionTokenError, requestTokenViaExtension } from "../moodle/extension";
 import { Alert, Button, Card, Field, Input, Select, Tabs, errMsg } from "../components/ui";
 import { go } from "../components/hooks";
 
@@ -17,7 +18,9 @@ export function Connect() {
   const [password, setPassword] = useState("");
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ tone: "error" | "success"; text: string } | null>(null);
+  const [msg, setMsg] = useState<{ tone: "error" | "success" | "info"; text: string } | null>(null);
+  const [hasExt, setHasExt] = useState(false);
+  useEffect(() => { detectExtension().then(setHasExt); }, []);
 
   const byCountry = useMemo(() => {
     const m = new Map<string, typeof INSTITUTIONS>();
@@ -34,11 +37,30 @@ export function Connect() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    await connect(method === "token" ? { token } : { username, password });
+  }
+
+  async function viaExtension() {
+    setBusy(true);
+    setMsg({ tone: "info", text: t("connect.autoWaiting") });
+    try {
+      const res = await requestTokenViaExtension(siteUrl.trim().replace(/\/+$/, ""));
+      setToken(res.token);
+      if (!res.verified) setMsg({ tone: "info", text: t("connect.extUnverified") });
+      await connect({ token: res.token });
+    } catch (e) {
+      setBusy(false);
+      const code = e instanceof ExtensionTokenError ? e.code : errMsg(e);
+      setMsg({ tone: "error", text: code === "CANCELLED" ? t("connect.extCancelled") : t("connect.extError", { code }) });
+    }
+  }
+
+  async function connect(cred: { token: string } | { username: string; password: string }) {
     setBusy(true); setMsg(null);
     try {
       const url = siteUrl.trim().replace(/\/+$/, "");
       const id = inst?.id ?? `custom-${new URL(url).hostname}`;
-      const acc = await connectAccount(id, url, method === "token" ? { token } : { username, password });
+      const acc = await connectAccount(id, url, cred);
       setPassword("");
       setMsg({ tone: "success", text: t("connect.success", { name: acc.fullname }) });
       await syncAccount(acc);
@@ -77,7 +99,21 @@ export function Connect() {
             <Field label={t("connect.passwordField")} hint={t("connect.passwordNote")}><Input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
           </>
         ) : (
-          <Field label={t("connect.tokenField")}><Input dir="ltr" required value={token} onChange={(e) => setToken(e.target.value)} /></Field>
+          <>
+            {hasExt ? (
+              <div className="space-y-1 rounded-lg border border-brand-100 bg-brand-50 p-3">
+                <Button type="button" onClick={viaExtension} disabled={busy}>🔑 {t("connect.auto")}</Button>
+                <p className="text-xs text-slate-600">{t("connect.autoHint")}</p>
+              </div>
+            ) : (
+              <div className="space-y-1 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
+                <p>{t("connect.installExt")}</p>
+                <p className="text-xs text-slate-500">{t("connect.installSteps")}</p>
+                <a href="./havruta-extension.zip" download className="text-sm font-medium text-brand-700 hover:underline">⬇ {t("connect.download")}</a>
+              </div>
+            )}
+            <Field label={t("connect.tokenField")}><Input dir="ltr" required value={token} onChange={(e) => setToken(e.target.value)} /></Field>
+          </>
         )}
         <Alert tone="info"><b>{t("connect.ssoTitle")}</b> {t("connect.ssoBody")}</Alert>
         {msg && <Alert tone={msg.tone}>{msg.text}</Alert>}

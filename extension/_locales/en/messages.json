@@ -1,0 +1,4 @@
+{
+  "name": { "message": "Havruta – Moodle connector" },
+  "description": { "message": "Gets your Moodle mobile token after you log in (SSO included) and hands it only to Havruta." }
+}
