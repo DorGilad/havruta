@@ -144,6 +144,11 @@ export class MoodleClient {
     return this.call<{ usergrades: { courseid: number; userid: number; gradeitems: Item[] }[] }>("gradereport_user_get_grade_items", { courseid, userid });
   }
 
+  /** The user's permanent calendar export key (fails when the site turned calendar export off). */
+  calendarExportToken() {
+    return this.call<{ token: string }>("core_calendar_get_calendar_export_token");
+  }
+
   submissionStatus(assignid: number) {
     return this.call<{ lastattempt?: { submission?: { status: string } } }>("mod_assign_get_submission_status", { assignid });
   }

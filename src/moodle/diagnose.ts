@@ -95,6 +95,8 @@ export async function diagnose(account: Account, onStep?: (r: CheckResult) => vo
       return `${leaves.length} items, ${leaves.filter((i) => i.graderaw !== null && i.graderaw !== undefined).length} graded, weights ${leaves.some((i) => typeof i.weightraw === "number") ? "shown" : "hidden"}, categories ${items.filter((i) => i.itemtype === "category").length}`;
     });
   }
+  // Live calendar: whether the site allows export (the key itself is never reported).
+  await run("calexport", "core_calendar_get_calendar_export_token", () => client.calendarExportToken(), (v) => (v?.token ? "export allowed" : "no key returned"));
   await run("assign", "mod_assign_get_assignments", () => client.assignments(ids), (v) => `${v.courses.reduce((n: number, c: { assignments: unknown[] }) => n + c.assignments.length, 0)} assignments`);
   const now = Math.floor(Date.now() / 1000);
   await run("calendar", "core_calendar_get_action_events_by_timesort", () => client.actionEvents(now - 86400, now + 120 * 86400), (v) => {

@@ -94,3 +94,13 @@ describe("calendar as the source of truth", () => {
     expect(mergeDeadlines([open, done], [], [c], 0, 10_000, false).map((i) => i.name)).toEqual(["HW5", "HW6"]);
   });
 });
+
+import { calendarFeedUrl, googleSubscribeUrl, webcalUrl } from "../src/moodle/calendarFeed";
+describe("live calendar subscription", () => {
+  it("builds Moodle's export address and the subscribe links", () => {
+    const feed = calendarFeedUrl("https://moodle26.technion.ac.il/", 42, "abc123");
+    expect(feed).toBe("https://moodle26.technion.ac.il/calendar/export_execute.php?userid=42&authtoken=abc123&preset_what=all&preset_time=recentupcoming");
+    expect(webcalUrl(feed).startsWith("webcal://moodle26.technion.ac.il/calendar/export_execute.php?")).toBe(true);
+    expect(googleSubscribeUrl(feed)).toContain("cid=webcal%3A%2F%2Fmoodle26.technion.ac.il");
+  });
+});

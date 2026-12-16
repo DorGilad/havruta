@@ -68,9 +68,12 @@ export function UpcomingCard() {
               );
             })}
           </ul>
-          <Button variant="ghost" className="mt-2 w-full !py-1 text-xs" onClick={() => downloadIcs(buildIcs(items, s.offsets, siteUrl(), { prefix }))}>
-            📥 {t("remind.exportAll")}
-          </Button>
+          <div className="mt-2 grid gap-1">
+            <a href="#/settings" onClick={() => sessionStorage.setItem("havruta.scrollTo", "set-reminders")} className="rounded-lg bg-brand-50 px-3 py-2 text-center text-xs font-semibold text-brand-700 transition hover:bg-brand-100">📅 {t("livecal.cta")}</a>
+            <Button variant="ghost" className="w-full !py-1 text-xs" onClick={() => downloadIcs(buildIcs(items, s.offsets, siteUrl(), { prefix }))}>
+              📥 {t("remind.exportAll")}
+            </Button>
+          </div>
         </>
       )}
     </Card>

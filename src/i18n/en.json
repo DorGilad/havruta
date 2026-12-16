@@ -445,7 +445,8 @@
       "mod_assign_submit_for_grading": "Submit for grading",
       "file": "Download course files",
       "roles": "My role in each course (staff or student)",
-      "grades": "Grade report"
+      "grades": "Grade report",
+      "calexport": "Calendar export (live calendar)"
     }
   },
   "net": {
@@ -666,5 +667,18 @@
       "grades": "grades",
       "roles": "course roles"
     }
+  },
+  "livecal": {
+    "title": "Live calendar on your phone",
+    "intro": "Havruta connects your phone's calendar directly to Moodle. Every assignment, quiz and forum shows up there and updates by itself, and your calendar reminds you even when Havruta is closed. No Havruta server is involved: your calendar reads Moodle directly.",
+    "create": "Create calendar link",
+    "apple": "iPhone / Mac",
+    "copy": "Copy the link (for any other calendar)",
+    "alertsGoogle": "In Google Calendar: Settings → the calendar → \"Event notifications\" → add, for example, \"1 day before\".",
+    "alertsApple": "On iPhone and Mac: in the subscribe window turn off \"Remove alerts\", so alerts come through.",
+    "refresh": "The calendar updates by itself: Google checks a few times a day, and on iPhone you choose how often.",
+    "privacy": "This link is personal. Anyone who has it can see your deadlines, so don't share it. It stops working when you change your Moodle password.",
+    "disabled": "Your institution turned off calendar export in Moodle, so a live calendar is not possible. You can still download the deadlines as a calendar file (.ics) from the \"Upcoming deadlines\" card.",
+    "cta": "Reminders even when the site is closed: live calendar"
   }
 }

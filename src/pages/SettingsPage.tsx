@@ -6,6 +6,7 @@ import { vault } from "../crypto/vault";
 import { DEFAULT_LLM, MODELS, getLlmSettings, keyName, monthSpend, type LlmSettings, type Provider } from "../llm/client";
 import { CloudSettings } from "../components/CloudSettings";
 import { ReminderSettings } from "../components/Reminders";
+import { LiveCalendar } from "../components/LiveCalendar";
 import { MoodleCheck } from "../components/MoodleCheck";
 import { NetworkCheck } from "../components/NetworkCheck";
 import { AnimatedLogo } from "../components/fx";
@@ -19,6 +20,12 @@ const SECTIONS = [
 
 export function SettingsPage() {
   const { t, i18n } = useTranslation();
+  useEffect(() => {
+    const id = sessionStorage.getItem("havruta.scrollTo");
+    if (!id) return;
+    sessionStorage.removeItem("havruta.scrollTo");
+    setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }), 250);
+  }, []);
   return (
     <div className="mx-auto max-w-2xl space-y-4">
       <h1 className="text-2xl font-extrabold text-brand-800">⚙️ {t("settings.title")}</h1>
@@ -41,7 +48,7 @@ export function SettingsPage() {
           </Field>
         </Card>
       </div>
-      <div id="set-reminders" className="scroll-mt-28"><ReminderSettings /></div>
+      <div id="set-reminders" className="scroll-mt-28 space-y-4"><LiveCalendar /><ReminderSettings /></div>
       <div id="set-cloud" className="scroll-mt-28"><CloudSettings /></div>
       <div id="set-ai" className="scroll-mt-28"><AiSettings /></div>
       <div id="set-checks" className="scroll-mt-28 space-y-4"><MoodleCheck /><NetworkCheck /></div>
