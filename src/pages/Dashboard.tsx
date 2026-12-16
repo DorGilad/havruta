@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLiveQuery } from "dexie-react-hooks";
-import { db, getKV } from "../db/db";
+import { db, getKV, setKV } from "../db/db";
 import { INSTITUTIONS } from "../moodle/institutions";
 import { syncAccount } from "../moodle/sync";
 import { Alert, Button, Card, errMsg, formatDate } from "../components/ui";
@@ -26,15 +26,30 @@ export function Dashboard() {
   const stamp = courses?.map((c) => c.lastSync).join();
   useEffect(() => { void upcoming(30).then(setDue); }, [stamp]);
 
-  async function syncAll() {
+  async function syncAll(quiet = false) {
     setBusy(true); setErr("");
     try {
       let n = 0;
       for (const a of accounts ?? []) n += await syncAccount(a);
-      toast(t("dash.synced", { count: n }));
-    } catch (e) { setErr(errMsg(e)); }
+      await setKV("app.syncedVersion", __APP_VERSION__);
+      if (!quiet) toast(t("dash.synced", { count: n }));
+    } catch (e) { if (!quiet) setErr(errMsg(e)); }
     finally { setBusy(false); }
   }
+
+  // Sync on its own when it matters: roles never detected, a new version of Havruta, or data older than 6 hours.
+  const autoRan = useRef(false);
+  useEffect(() => {
+    if (autoRan.current || !accounts?.length || !courses || !navigator.onLine) return;
+    autoRan.current = true;
+    void (async () => {
+      const undetected = courses.some((c) => !c.role || c.role === "unknown");
+      const stale = courses.length === 0 || courses.every((c) => Date.now() - c.lastSync > 6 * 3600_000);
+      const newVersion = (await getKV<string>("app.syncedVersion", "")) !== __APP_VERSION__;
+      if (undetected || stale || newVersion) await syncAll(true);
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accounts, courses]);
 
   if (!accounts) return null;
   const hello = name ? t(`dash.greeting.${greetingKey()}`, { name }) : t(`dash.greetingNoName.${greetingKey()}`);
@@ -111,7 +126,7 @@ export function Dashboard() {
         </div>
         <div className="grid grid-cols-2 gap-2 sm:flex">
           <Button variant="subtle" onClick={() => go("connect")}>＋ {t("dash.connectShort")}</Button>
-          <Button onClick={syncAll} disabled={busy}>
+          <Button onClick={() => syncAll()} disabled={busy}>
             <span aria-hidden className={busy ? "inline-block animate-spin" : ""}>🔄</span>{busy ? t("common.syncing") : t("dash.syncAll")}
           </Button>
         </div>

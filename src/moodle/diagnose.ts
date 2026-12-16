@@ -77,7 +77,11 @@ export async function diagnose(account: Account, onStep?: (r: CheckResult) => vo
         if (final === "staff") staff++;
         lines.push(`#${i + 1} ${labels} → ${final}${opts.length ? ` [${opts.join(",")}]` : ""}`);
       }
-      push({ id: "roles", fn: "course roles", ok: true, listed: true, detail: `${staff} staff of ${Math.min(ids.length, 12)} · ${lines.join(" | ")}`, ms: Math.round(performance.now() - t0) });
+      // What Havruta has saved (the dashboard uses this), to spot a sync that never stored the roles.
+      const saved = await db.courses.where("accountId").equals(account.id).toArray();
+      const savedLine = ids.slice(0, 12).map((id, i) => `#${i + 1} ${saved.find((c) => c.moodleId === id)?.role ?? "not saved"}`).join(" | ");
+      const mismatch = ids.slice(0, 12).some((id, i) => (saved.find((c) => c.moodleId === id)?.role === "staff") !== lines[i].includes("→ staff"));
+      push({ id: "roles", fn: "course roles", ok: !mismatch, listed: true, detail: `${staff} staff of ${Math.min(ids.length, 12)} · ${lines.join(" | ")} · saved in Havruta: ${savedLine}${mismatch ? " · MISMATCH: sync again" : ""}`, ms: Math.round(performance.now() - t0) });
     } catch (e) {
       push({ id: "roles", fn: "course roles", ok: false, listed: true, detail: String((e as Error).message), ms: Math.round(performance.now() - t0) });
     }
