@@ -140,6 +140,21 @@ export interface Grade {
   isNew?: boolean;
 }
 
+/** A weekly class in the timetable (lecture, tutorial…). Typed by the student or imported from an .ics file. */
+export interface ClassSlot {
+  id: string;
+  courseId?: string; // a Moodle course, when matched
+  title: string;
+  day: number; // 0 = Sunday … 6 = Saturday
+  start: string; // "HH:MM"
+  end: string;
+  kind: "lecture" | "tutorial" | "lab" | "other";
+  location?: string;
+  source: "manual" | "ics";
+  updatedAt: number;
+  deleted?: boolean; // kept as a marker so a cloud backup does not bring it back
+}
+
 export interface KV {
   key: string;
   value: unknown;
@@ -157,6 +172,7 @@ export class HavrutaDB extends Dexie {
   kv!: Table<KV, string>;
   deadlines!: Table<Deadline, string>;
   grades!: Table<Grade, string>;
+  classes!: Table<ClassSlot, string>;
 
   constructor(name = "havruta") {
     super(name);
@@ -172,6 +188,7 @@ export class HavrutaDB extends Dexie {
     });
     this.version(2).stores({ deadlines: "id, courseId, due" });
     this.version(3).stores({ grades: "id, courseId" });
+    this.version(4).stores({ classes: "id, courseId, day" });
   }
 }
 
@@ -197,23 +214,28 @@ export const isDeviceLocalKey = (k: string) => /^(vault\.|cloud\.|onedrive\.|vot
 export const isGradeKey = (k: string) => k.startsWith("grades.");
 
 export async function exportSnapshot() {
-  const [accounts, courses, sections, assignments, posts, groups, allKv, grades] = await Promise.all([
+  const [accounts, courses, sections, assignments, posts, groups, allKv, grades, classes] = await Promise.all([
     db.accounts.toArray(), db.courses.toArray(), db.sections.toArray(), db.assignments.toArray(),
-    db.posts.toArray(), db.groups.toArray(), db.kv.toArray(), db.grades.toArray(),
+    db.posts.toArray(), db.groups.toArray(), db.kv.toArray(), db.grades.toArray(), db.classes.toArray(),
   ]);
   const kv = allKv.filter((r) => !isDeviceLocalKey(r.key) && !isGradeKey(r.key));
   const gradeKv = allKv.filter((r) => isGradeKey(r.key));
   const { vault } = await import("../crypto/vault");
   // Encrypted with the vault key; left out entirely when the vault is locked.
   const sealedGrades = vault.isUnlocked() && (grades.length || gradeKv.length) ? await vault.sealJSON({ grades, kv: gradeKv }) : undefined;
-  return { v: 1, exportedAt: Date.now(), accounts, courses, sections, assignments, posts, groups, kv, sealedGrades };
+  return { v: 1, exportedAt: Date.now(), accounts, courses, sections, assignments, posts, groups, kv, classes, sealedGrades };
 }
 
 export type Snapshot = Awaited<ReturnType<typeof exportSnapshot>>;
 
 /** Field-level last-writer-wins merge on import (by updatedAt for kv, by id otherwise). */
 export async function importSnapshot(s: Snapshot) {
-  await db.transaction("rw", [db.accounts, db.courses, db.sections, db.assignments, db.posts, db.groups, db.kv], async () => {
+  await db.transaction("rw", [db.accounts, db.courses, db.sections, db.assignments, db.posts, db.groups, db.kv, db.classes], async () => {
+    // Older backups have no timetable.
+    for (const c of s.classes ?? []) {
+      const cur = await db.classes.get(c.id);
+      if (!cur || cur.updatedAt < c.updatedAt) await db.classes.put(c);
+    }
     await db.accounts.bulkPut(s.accounts);
     await db.courses.bulkPut(s.courses);
     await db.sections.bulkPut(s.sections);

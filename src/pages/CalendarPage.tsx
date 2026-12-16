@@ -1,0 +1,256 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useLiveQuery } from "dexie-react-hooks";
+import { db, type ClassSlot, type Course } from "../db/db";
+import { dueBetween, type DueItem } from "../reminders";
+import { MODULE_ICON, courseLook } from "../components/look";
+import { Alert, Button, Card, Field, Input, Select } from "../components/ui";
+import { addDays, fromMin, hourRange, layoutDay, parseIcs, slotId, toMin, weekStart } from "../calendar/timetable";
+import { toast } from "../components/fx";
+
+const HOUR_PX = 52;
+const KIND_ICON: Record<ClassSlot["kind"], string> = { lecture: "🎤", tutorial: "✏️", lab: "🧪", other: "📌" };
+
+type Draft = Omit<ClassSlot, "id" | "updatedAt" | "source"> & { id?: string; days: number[] };
+
+function lookFor(slot: Pick<ClassSlot, "title" | "courseId">, courses: Course[]) {
+  const c = slot.courseId ? courses.find((x) => x.id === slot.courseId) : undefined;
+  return courseLook(c ?? { fullname: slot.title, shortname: "", courseHash: slot.title });
+}
+
+export function CalendarPage() {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language;
+  const [anchor, setAnchor] = useState(() => weekStart(new Date()));
+  const [day, setDay] = useState(() => new Date().getDay());
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [now, setNow] = useState(() => new Date());
+  const fileRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { const i = setInterval(() => setNow(new Date()), 60_000); return () => clearInterval(i); }, []);
+
+  const classes = (useLiveQuery(() => db.classes.toArray(), []) ?? []).filter((c) => !c.deleted);
+  const courses = useLiveQuery(() => db.courses.toArray(), []) ?? [];
+  const stamp = useLiveQuery(async () => `${await db.deadlines.count()}:${await db.assignments.count()}`, []);
+  const [due, setDue] = useState<DueItem[]>([]);
+  const weekEnd = addDays(anchor, 7);
+  useEffect(() => { void dueBetween(anchor.getTime() / 1000, weekEnd.getTime() / 1000).then(setDue); }, [anchor.getTime(), stamp]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const dueByDay = (d: number) => due.filter((x) => new Date(x.due * 1000).getDay() === d).sort((a, b) => a.due - b.due);
+  const classesByDay = (d: number) => classes.filter((c) => c.day === d);
+  // Sunday–Thursday always; Friday and Saturday only when something is on them.
+  const days = [0, 1, 2, 3, 4, 5, 6].filter((d) => d <= 4 || classesByDay(d).length || dueByDay(d).length);
+  const range = hourRange(classes);
+  const hours = Array.from({ length: range.to - range.from }, (_, i) => range.from + i);
+  const isThisWeek = weekStart(now).getTime() === anchor.getTime();
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+
+  const dayName = (d: number, style: "long" | "short" = "short") => addDays(anchor, d).toLocaleDateString(lang, { weekday: style });
+  const dayDate = (d: number) => addDays(anchor, d).toLocaleDateString(lang, { day: "numeric", month: "numeric" });
+  const timeOf = (sec: number) => new Date(sec * 1000).toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" });
+  const weekLabel = `${anchor.toLocaleDateString(lang, { day: "numeric", month: "short" })} – ${addDays(anchor, 6).toLocaleDateString(lang, { day: "numeric", month: "short", year: "numeric" })}`;
+
+  const newDraft = (d = day, start = "10:00"): Draft => ({ title: "", day: d, days: [d], start, end: fromMin(Math.min(toMin(start) + 120, 23 * 60 + 59)), kind: "lecture", location: "" });
+
+  async function importFile(f: File) {
+    const slots = parseIcs(await f.text(), courses);
+    if (!slots.length) { toast(t("cal.importNone")); return; }
+    const at = Date.now();
+    await db.classes.bulkPut(slots.map((s) => ({ ...s, id: slotId(s), source: "ics" as const, updatedAt: at })));
+    toast(t("cal.imported", { count: slots.length }));
+  }
+
+  const DueChip = ({ x }: { x: DueItem }) => {
+    const late = x.due * 1000 < now.getTime();
+    return (
+      <a href={x.url} title={`${x.courseName} · ${x.name} · ${timeOf(x.due)}`}
+        className={`block truncate rounded-md border px-1.5 py-0.5 text-[11px] leading-tight transition hover:shadow ${late ? "border-slate-200 bg-slate-50 text-slate-400 line-through" : "border-amber-300 bg-amber-50 text-amber-900"}`}>
+        <span aria-hidden>{MODULE_ICON[x.kind] ?? "📝"}</span> {timeOf(x.due)} · {x.name}
+      </a>
+    );
+  };
+
+  const ClassBlock = ({ c, style }: { c: ClassSlot; style?: React.CSSProperties }) => {
+    const l = lookFor(c, courses);
+    return (
+      <button type="button" onClick={() => setDraft({ ...c, days: [c.day], location: c.location ?? "" })} style={{ background: l.soft, borderColor: l.ring, color: l.strong, ...style }}
+        className="overflow-hidden rounded-lg border p-1.5 text-start text-xs leading-tight shadow-sm transition hover:z-10 hover:shadow-md">
+        <div className="font-semibold"><span aria-hidden>{KIND_ICON[c.kind]}</span> {c.title}</div>
+        <div className="opacity-80">{c.start}–{c.end}</div>
+        {c.location && <div className="truncate opacity-80">📍 {c.location}</div>}
+      </button>
+    );
+  };
+
+  return (
+    <div className="space-y-4 pb-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <h1 className="me-auto text-2xl font-bold">📅 {t("cal.title")}</h1>
+        <Button variant="subtle" onClick={() => fileRef.current?.click()}>📥 {t("cal.import")}</Button>
+        <Button onClick={() => setDraft(newDraft())}>＋ {t("cal.add")}</Button>
+        <input ref={fileRef} type="file" accept=".ics,text/calendar" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void importFile(f); }} />
+      </div>
+
+      <div className="flex items-center gap-2">
+        <Button variant="subtle" className="!px-2.5" aria-label={t("cal.prev")} onClick={() => setAnchor(addDays(anchor, -7))}>{lang === "he" ? "→" : "←"}</Button>
+        <Button variant="subtle" disabled={isThisWeek} onClick={() => { setAnchor(weekStart(new Date())); setDay(new Date().getDay()); }}>{t("cal.today")}</Button>
+        <Button variant="subtle" className="!px-2.5" aria-label={t("cal.next")} onClick={() => setAnchor(addDays(anchor, 7))}>{lang === "he" ? "←" : "→"}</Button>
+        <span className="ms-2 text-sm font-medium text-slate-600">{weekLabel}</span>
+      </div>
+
+      {!classes.length && (
+        <Alert tone="info">
+          <p className="font-medium">{t("cal.emptyTitle")}</p>
+          <p className="mt-1 text-sm">{t("cal.emptyBody")}</p>
+        </Alert>
+      )}
+
+      {/* Phone: one day at a time */}
+      <div className="sm:hidden">
+        <div className="mb-3 grid grid-cols-7 gap-1">
+          {[0, 1, 2, 3, 4, 5, 6].map((d) => {
+            const today = isThisWeek && d === now.getDay();
+            const busy = classesByDay(d).length + dueByDay(d).length;
+            return (
+              <button key={d} type="button" onClick={() => setDay(d)} aria-pressed={day === d}
+                className={`flex flex-col items-center rounded-xl py-1.5 text-xs transition ${day === d ? "bg-brand-700 text-white shadow" : today ? "bg-brand-50 text-brand-800" : "bg-white text-slate-600"}`}>
+                <span>{dayName(d, "short")}</span>
+                <span className="font-semibold">{addDays(anchor, d).getDate()}</span>
+                <span className={`mt-0.5 h-1.5 w-1.5 rounded-full ${busy ? (day === d ? "bg-white" : "bg-brand-500") : "bg-transparent"}`} aria-hidden />
+              </button>
+            );
+          })}
+        </div>
+        <Card className="!p-3">
+          <h2 className="mb-2 font-semibold">{dayName(day, "long")} · {dayDate(day)}</h2>
+          {dueByDay(day).length > 0 && <div className="mb-3 space-y-1">{dueByDay(day).map((x) => <DueChip key={x.id} x={x} />)}</div>}
+          <div className="space-y-2">
+            {[...classesByDay(day)].sort((a, b) => toMin(a.start) - toMin(b.start)).map((c) => <ClassBlock key={c.id} c={c} style={{ width: "100%" }} />)}
+          </div>
+          {!classesByDay(day).length && !dueByDay(day).length && <p className="py-4 text-center text-sm text-slate-500">{t("cal.freeDay")}</p>}
+          <Button variant="ghost" className="mt-2 w-full" onClick={() => setDraft(newDraft(day))}>＋ {t("cal.addOn", { day: dayName(day, "long") })}</Button>
+        </Card>
+      </div>
+
+      {/* Computer: the whole week */}
+      <Card className="hidden overflow-x-auto !p-0 sm:block">
+        <div className="grid min-w-[640px]" style={{ gridTemplateColumns: `3.5rem repeat(${days.length}, minmax(0, 1fr))` }}>
+          <div className="border-b border-slate-200" />
+          {days.map((d) => {
+            const today = isThisWeek && d === now.getDay();
+            return (
+              <div key={d} className={`border-b border-s border-slate-200 p-2 text-center ${today ? "bg-brand-50" : ""}`}>
+                <div className={`text-sm font-semibold ${today ? "text-brand-800" : ""}`}>{dayName(d, "long")}</div>
+                <div className="text-xs text-slate-500">{dayDate(d)}</div>
+                <div className="mt-1 space-y-0.5 text-start">{dueByDay(d).map((x) => <DueChip key={x.id} x={x} />)}</div>
+              </div>
+            );
+          })}
+          <div className="relative" style={{ height: hours.length * HOUR_PX }}>
+            {hours.map((h, i) => <div key={h} className="absolute inset-x-0 -translate-y-2 pe-1 text-end text-[11px] text-slate-400" style={{ top: i * HOUR_PX }}>{i ? `${h}:00` : ""}</div>)}
+          </div>
+          {days.map((d) => {
+            const today = isThisWeek && d === now.getDay();
+            return (
+              <div key={d} className={`group relative border-s border-slate-200 ${today ? "bg-brand-50/40" : ""}`} style={{ height: hours.length * HOUR_PX }}
+                onDoubleClick={(e) => {
+                  const y = e.clientY - e.currentTarget.getBoundingClientRect().top;
+                  const m = range.from * 60 + Math.floor((y / HOUR_PX) * 2) * 30;
+                  setDraft(newDraft(d, fromMin(m)));
+                }}>
+                {hours.map((h, i) => <div key={h} className="absolute inset-x-0 border-t border-slate-100" style={{ top: i * HOUR_PX }} />)}
+                {layoutDay(classesByDay(d)).map(({ slot, col, cols }) => {
+                  const top = ((toMin(slot.start) - range.from * 60) / 60) * HOUR_PX;
+                  const height = Math.max(22, ((toMin(slot.end) - toMin(slot.start)) / 60) * HOUR_PX - 2);
+                  return <ClassBlock key={slot.id} c={slot} style={{ position: "absolute", top, height, insetInlineStart: `calc(${(col / cols) * 100}% + 2px)`, width: `calc(${100 / cols}% - 4px)` }} />;
+                })}
+                {today && nowMin >= range.from * 60 && nowMin <= range.to * 60 && (
+                  <div className="pointer-events-none absolute inset-x-0 z-20 border-t-2 border-red-500" style={{ top: ((nowMin - range.from * 60) / 60) * HOUR_PX }}>
+                    <span className="absolute -top-1.5 -start-1 h-2.5 w-2.5 rounded-full bg-red-500" />
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </Card>
+      <p className="hidden text-xs text-slate-500 sm:block">{t("cal.hint")}</p>
+
+      {draft && <ClassDialog draft={draft} courses={courses} onClose={() => setDraft(null)} />}
+    </div>
+  );
+}
+
+function ClassDialog({ draft, courses, onClose }: { draft: Draft; courses: Course[]; onClose: () => void }) {
+  const { t, i18n } = useTranslation();
+  const [d, setD] = useState<Draft>(draft);
+  const editing = !!draft.id;
+  const valid = d.title.trim() && toMin(d.end) > toMin(d.start) && d.days.length > 0;
+  const set = (p: Partial<Draft>) => setD((x) => ({ ...x, ...p }));
+  const anchor = useMemo(() => weekStart(new Date()), []);
+  const dayLabel = (n: number) => addDays(anchor, n).toLocaleDateString(i18n.language, { weekday: "short" });
+
+  async function save() {
+    const at = Date.now();
+    const base = { courseId: d.courseId || undefined, title: d.title.trim(), start: d.start, end: d.end, kind: d.kind, location: d.location?.trim() || undefined, updatedAt: at };
+    if (editing) await db.classes.put({ ...base, id: d.id!, day: d.days[0], source: "manual" });
+    else await db.classes.bulkPut(d.days.map((day) => ({ ...base, day, id: `cls:${crypto.randomUUID()}`, source: "manual" as const })));
+    onClose();
+  }
+  async function remove() {
+    const cur = await db.classes.get(d.id!);
+    if (cur) await db.classes.put({ ...cur, deleted: true, updatedAt: Date.now() });
+    onClose();
+  }
+
+  return (
+    <div className="fixed inset-0 z-40 flex items-end justify-center bg-slate-900/40 p-0 backdrop-blur-sm sm:items-center sm:p-4" onClick={onClose}>
+      <div role="dialog" aria-modal aria-label={editing ? t("cal.edit") : t("cal.add")} onClick={(e) => e.stopPropagation()}
+        className="max-h-[92dvh] w-full max-w-md animate-fade-up overflow-y-auto rounded-t-2xl bg-white p-5 shadow-xl sm:rounded-2xl">
+        <h2 className="mb-4 text-lg font-semibold">{editing ? t("cal.edit") : t("cal.add")}</h2>
+        <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (valid) void save(); }}>
+          <Field label={t("cal.course")}>
+            <Select value={d.courseId ?? ""} onChange={(e) => {
+              const c = courses.find((x) => x.id === e.target.value);
+              set({ courseId: c?.id, title: c ? c.fullname : d.title });
+            }}>
+              <option value="">{t("cal.noCourse")}</option>
+              {courses.map((c) => <option key={c.id} value={c.id}>{c.fullname}</option>)}
+            </Select>
+          </Field>
+          <Field label={t("cal.name")}><Input required value={d.title} onChange={(e) => set({ title: e.target.value })} placeholder={t("cal.namePh")} /></Field>
+          <Field label={t("cal.kind")}>
+            <div className="flex flex-wrap gap-1.5">
+              {(["lecture", "tutorial", "lab", "other"] as const).map((k) => (
+                <button key={k} type="button" aria-pressed={d.kind === k} onClick={() => set({ kind: k })}
+                  className={`rounded-full border px-3 py-1 text-sm transition ${d.kind === k ? "border-brand-700 bg-brand-700 text-white" : "border-slate-300 bg-white"}`}>{KIND_ICON[k]} {t(`cal.kinds.${k}`)}</button>
+              ))}
+            </div>
+          </Field>
+          <Field label={editing ? t("cal.day") : t("cal.days")}>
+            <div className="flex flex-wrap gap-1.5">
+              {[0, 1, 2, 3, 4, 5, 6].map((n) => {
+                const on = d.days.includes(n);
+                return (
+                  <button key={n} type="button" aria-pressed={on}
+                    onClick={() => set({ days: editing ? [n] : on ? d.days.filter((x) => x !== n) : [...d.days, n].sort() })}
+                    className={`min-w-11 rounded-lg border px-2 py-1 text-sm transition ${on ? "border-brand-700 bg-brand-700 text-white" : "border-slate-300 bg-white"}`}>{dayLabel(n)}</button>
+                );
+              })}
+            </div>
+          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label={t("cal.start")}><Input type="time" required value={d.start} onChange={(e) => set({ start: e.target.value })} /></Field>
+            <Field label={t("cal.end")}><Input type="time" required value={d.end} onChange={(e) => set({ end: e.target.value })} /></Field>
+          </div>
+          {toMin(d.end) <= toMin(d.start) && <p className="text-sm text-red-600">{t("cal.endAfterStart")}</p>}
+          <Field label={t("cal.location")}><Input value={d.location ?? ""} onChange={(e) => set({ location: e.target.value })} placeholder={t("cal.locationPh")} /></Field>
+          <div className="flex gap-2 pt-2">
+            <Button type="submit" disabled={!valid} className="flex-1">{t("common.save")}</Button>
+            <Button type="button" variant="subtle" onClick={onClose}>{t("common.cancel")}</Button>
+            {editing && <Button type="button" variant="danger" onClick={() => void remove()}>{t("cal.delete")}</Button>}
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

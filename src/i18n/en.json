@@ -11,7 +11,8 @@
     "offline": "Offline",
     "online": "Online",
     "main": "Main navigation",
-    "grades": "Grades"
+    "grades": "Grades",
+    "calendar": "Calendar"
   },
   "common": {
     "save": "Save",
@@ -797,5 +798,40 @@
     "done": "📲 Phone connected! {{count}} institutions, {{courses}} courses",
     "connectHint": "Already connected on a computer?",
     "connectHintLink": "Connect your phone with a QR scan →"
+  },
+  "cal": {
+    "title": "Calendar",
+    "import": "Import .ics",
+    "add": "Add class",
+    "edit": "Edit class",
+    "addOn": "Add a class on {{day}}",
+    "prev": "Previous week",
+    "next": "Next week",
+    "today": "This week",
+    "emptyTitle": "Build your timetable",
+    "emptyBody": "Moodle doesn't know when your courses meet, so add the hours once: with \"Add class\" (you can pick several days at once), or import an .ics file from your university's catalog or schedule planner. Moodle deadlines already show here in yellow.",
+    "freeDay": "Free day 🌿",
+    "hint": "Double-click an empty slot to add a class at that time. Click a class to edit it.",
+    "importNone": "No weekly classes found in the file",
+    "imported": "Added {{count}} classes to your timetable 🎉",
+    "course": "Course",
+    "noCourse": "Other (not from Moodle)",
+    "name": "Name",
+    "namePh": "e.g. Data Structures",
+    "kind": "Type",
+    "kinds": {
+      "lecture": "Lecture",
+      "tutorial": "Tutorial",
+      "lab": "Lab",
+      "other": "Other"
+    },
+    "day": "Day",
+    "days": "Days",
+    "start": "Start",
+    "end": "End",
+    "endAfterStart": "The end time must be after the start",
+    "location": "Location",
+    "locationPh": "e.g. Taub 2",
+    "delete": "Delete"
   }
 }

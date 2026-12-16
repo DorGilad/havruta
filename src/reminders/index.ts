@@ -89,7 +89,11 @@ export function mergeDeadlines(assignments: Assignment[], events: Deadline[], co
 
 export async function upcoming(days = 14, now = Date.now()): Promise<DueItem[]> {
   const from = Math.floor(now / 1000);
-  const to = from + days * 86400;
+  return dueBetween(from, from + days * 86400);
+}
+
+/** Every deadline between two times (unix seconds), past ones included: the calendar shows whole weeks. */
+export async function dueBetween(from: number, to: number): Promise<DueItem[]> {
   const [assignments, events, courses] = await Promise.all([
     db.assignments.where("duedate").between(from, to, true, true).toArray(),
     db.deadlines.where("due").between(from, to, true, true).toArray(),
