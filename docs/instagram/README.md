@@ -163,7 +163,7 @@
 > #סטודנטים #תקופתמבחנים #מבחנים #אוניברסיטה #מודל #סטודנטיםבישראל #studytok
 
 **לסטורי:** אפשר להשתמש ב-`docs/launch/story.png` (1080×1920). הוסיפו מדבקת קישור לאתר:
-https://dorgilad.github.io/havruta/
+https://havruta-app.github.io/
 
 ---
 
@@ -221,7 +221,7 @@ https://dorgilad.github.io/havruta/
 |---|---|---|
 | `01-poll.png` | **סקר** (Poll) | "0–1 🥳" / "2–3 😅" / "4+ 😱" (אפשר עד 4 אפשרויות) |
 | `02-quiz.png` | **חידון** (Quiz) | "😴 לישון" (התשובה הנכונה) / "☕ לילה לבן". בסטורי הבא מספרים למה: בשינה הזיכרון מתקבע |
-| `03-link.png` | **קישור** (Link), מתחת לטלפון | https://dorgilad.github.io/havruta/ עם הטקסט "לנסות בחינם" |
+| `03-link.png` | **קישור** (Link), מתחת לטלפון | https://havruta-app.github.io/ עם הטקסט "לנסות בחינם" |
 | `04-countdown.png` | **ספירה לאחור** (Countdown) | "תקופת המבחנים" ותאריך תחילת המבחנים |
 
 אפשר להשתמש גם ב-`docs/launch/story.png` עם מדבקת קישור.

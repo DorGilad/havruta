@@ -15,7 +15,7 @@
  */
 import { md5 } from "./md5.js";
 
-const APP_ORIGINS = ["https://dorgilad.github.io"];
+const APP_ORIGINS = ["https://havruta-app.github.io"];
 const isLocal = (u) => ["localhost", "127.0.0.1"].includes(u.hostname);
 const TIMEOUT_MS = 10 * 60 * 1000;
 

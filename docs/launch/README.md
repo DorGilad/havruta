@@ -1,6 +1,6 @@
 # ערכת השקה · חברותא
 
-קישור לאתר: **https://dorgilad.github.io/havruta/**
+קישור לאתר: **https://havruta-app.github.io/**
 
 כשמשתפים את הקישור ב-WhatsApp, בפייסבוק או בלינקדאין, מופיעה תמונת תצוגה (`public/og-image.png`).
 
@@ -59,14 +59,14 @@
 > בלי הרשמה ובלי מייל, ואין שרת. הכול נשמר אצלכם בדפדפן, מוצפן.
 >
 > אשמח לפידבק, במיוחד על מה שלא עובד:
-> https://dorgilad.github.io/havruta/
+> https://havruta-app.github.io/
 
 ---
 
 ## הודעה לקבוצת WhatsApp של קורס
 
 > מי שרוצה מקום אחד לשאלות על התרגילים: פתחתי פיד לקורס בחברותא (חינם, מתחבר ל-Moodle). שאלה שהמתרגל מאשר את התשובה עליה מסומנת בירוק ✅
-> https://dorgilad.github.io/havruta/
+> https://havruta-app.github.io/
 
 כשפותחים קבוצת לימוד באתר, אפשר להוסיף להודעה את קישור ההזמנה לקבוצה.
 
@@ -85,7 +85,7 @@
 >
 > הוא עובד היום מול Moodle של הטכניון, תל אביב, העברית ובן-גוריון, בעברית ובאנגלית.
 > אשמח לפידבק 🙏
-> https://dorgilad.github.io/havruta/
+> https://havruta-app.github.io/
 >
 > #EdTech #WebDev #Privacy #React #WebRTC
 
