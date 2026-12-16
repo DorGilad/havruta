@@ -5,6 +5,7 @@ import QRCode from "qrcode";
 import { db, type Group } from "../db/db";
 import { createGroup, inviteLink } from "../social/groups";
 import { Feed } from "../components/Feed";
+import { StudyRoomCard } from "../components/StudyRoom";
 import { Button, Card, Field, Input, Select } from "../components/ui";
 import { go } from "../components/hooks";
 
@@ -71,6 +72,7 @@ function GroupView({ g, courseName }: { g: Group; courseName: string }) {
         <a href="#/groups" className="text-sm text-brand-700 hover:underline">← {t("common.back")}</a>
         <h1 className="text-xl font-bold">{g.name}</h1>
         <p className="text-xs text-slate-500">{courseName}</p>
+        <StudyRoomCard group={g} staffName={staffName} />
         <Feed courseHash={g.courseHash} groupId={g.id} context={courseName} showAds={false} staffName={staffName} />
       </div>
       <Card className="h-fit space-y-3">

@@ -14,7 +14,7 @@ const KIND = 1; // text note; app + room tags keep it scoped
 const APP_TAG = "havruta-v1";
 
 let pool: SimplePool | null = null;
-const getPool = () => (pool ??= new SimplePool());
+export const getPool = () => (pool ??= new SimplePool());
 
 export async function relays(): Promise<string[]> { return getKV<string[]>("settings.relays", DEFAULT_RELAYS); }
 

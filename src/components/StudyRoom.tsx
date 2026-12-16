@@ -1,0 +1,227 @@
+import { useEffect, useReducer, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { Group } from "../db/db";
+import { getKV } from "../db/db";
+import { BREAK_MIN, FOCUS_MIN, MESH_LIMIT, StudyRoom, freshTimer, nostrTransport, timeLeft, watchPresence, type PeerView } from "../social/rtc";
+import { saveToCloud } from "../cloud";
+import { Alert, Button, Card, Input, Textarea, errMsg } from "./ui";
+
+/** Card on the group page: who is in the live room now, and the way in. */
+export function StudyRoomCard({ group, staffName }: { group: Group; staffName?: string }) {
+  const { t } = useTranslation();
+  const [room, setRoom] = useState<StudyRoom | null>(null);
+  const [present, setPresent] = useState<string[]>([]);
+  const [err, setErr] = useState("");
+
+  useEffect(() => {
+    if (room) return;
+    let stop: (() => void) | undefined;
+    watchPresence(group, setPresent).then((s) => (stop = s)).catch(() => {});
+    return () => stop?.();
+  }, [group, room]);
+
+  useEffect(() => () => { void room?.leave(); }, [room]);
+
+  async function join() {
+    setErr("");
+    try {
+      const name = staffName || (await getKV<string>("settings.displayName", "")) || t("feed.anonymous");
+      const r = new StudyRoom(await nostrTransport(group), name);
+      await r.start();
+      setRoom(r);
+    } catch (e) { setErr(errMsg(e)); }
+  }
+
+  if (room) return <RoomView room={room} groupName={group.name} onLeave={async () => { await room.leave(); setRoom(null); }} />;
+
+  return (
+    <Card className="flex flex-wrap items-center gap-3">
+      <div className="flex-1">
+        <h2 className="font-semibold">🎧 {t("room.title")}</h2>
+        <p className="text-xs text-slate-500">
+          {present.length ? t("room.presentNow", { count: present.length, names: present.join(", ") }) : t("room.emptyNow")}
+        </p>
+      </div>
+      <Button onClick={join}>{t("room.join")}</Button>
+      {err && <Alert tone="error">{err}</Alert>}
+    </Card>
+  );
+}
+
+function useRoom(room: StudyRoom) {
+  const [, force] = useReducer((x: number) => x + 1, 0);
+  useEffect(() => room.subscribe(force), [room]);
+}
+
+function RoomView({ room, groupName, onLeave }: { room: StudyRoom; groupName: string; onLeave: () => void }) {
+  const { t } = useTranslation();
+  useRoom(room);
+  const peers = room.view();
+  const [voiceErr, setVoiceErr] = useState("");
+  const crowded = peers.length + 1 > MESH_LIMIT;
+
+  return (
+    <Card className="space-y-4 border-brand-600">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="flex-1 font-semibold">🎧 {t("room.title")} · {groupName}</h2>
+        {room.localStream ? (
+          <>
+            <Button variant={room.muted ? "danger" : "subtle"} onClick={() => room.toggleMute()}>{room.muted ? `🔇 ${t("room.unmute")}` : `🎙️ ${t("room.mute")}`}</Button>
+            <Button variant="subtle" onClick={() => room.leaveVoice()}>{t("room.leaveVoice")}</Button>
+          </>
+        ) : (
+          <Button variant="subtle" onClick={async () => {
+            setVoiceErr("");
+            try { await room.joinVoice(); } catch (e) { setVoiceErr(errMsg(e).includes("Permission") || errMsg(e).includes("NotAllowed") ? t("room.micDenied") : errMsg(e)); }
+          }}>🎙️ {t("room.joinVoice")}</Button>
+        )}
+        <Button variant="danger" onClick={onLeave}>{t("room.leave")}</Button>
+      </div>
+      {voiceErr && <Alert tone="error">{voiceErr}</Alert>}
+      {crowded && <Alert tone="warn">{t("room.crowded", { max: MESH_LIMIT })}</Alert>}
+
+      <Participants me={room.me.name} muted={room.muted} voice={!!room.localStream} peers={peers} />
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <div className="space-y-4">
+          <Timer room={room} />
+          <Notes room={room} />
+        </div>
+        <Chat room={room} />
+      </div>
+      <p className="text-xs text-slate-500">{t("room.privacy")}</p>
+    </Card>
+  );
+}
+
+function Participants({ me, muted, voice, peers }: { me: string; muted: boolean; voice: boolean; peers: PeerView[] }) {
+  const { t } = useTranslation();
+  const dot = (s: PeerView["status"]) => (s === "connected" ? "bg-emerald-500" : s === "failed" ? "bg-red-500" : "bg-amber-400");
+  return (
+    <div>
+      <ul className="flex flex-wrap gap-2 text-sm" aria-label={t("room.participants")}>
+        <li className="flex items-center gap-1 rounded-full bg-brand-50 px-3 py-1 text-brand-700">
+          <span className="h-2 w-2 rounded-full bg-emerald-500" /> {me} ({t("room.you")}){voice && (muted ? " 🔇" : " 🎙️")}
+        </li>
+        {peers.map((p) => (
+          <li key={p.id} className="flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1" title={t(`room.status.${p.status}`)}>
+            <span className={`h-2 w-2 rounded-full ${dot(p.status)}`} /> {p.name}{p.stream?.getAudioTracks().length ? " 🔊" : ""}
+            {p.stream && <RemoteAudio stream={p.stream} />}
+          </li>
+        ))}
+      </ul>
+      {peers.length === 0 && <p className="mt-2 text-xs text-slate-500">{t("room.waiting")}</p>}
+      {peers.some((p) => p.status === "failed") && <p className="mt-2 text-xs text-red-700">{t("room.failedHint")}</p>}
+    </div>
+  );
+}
+
+function RemoteAudio({ stream }: { stream: MediaStream }) {
+  const ref = useRef<HTMLAudioElement>(null);
+  useEffect(() => { if (ref.current && ref.current.srcObject !== stream) ref.current.srcObject = stream; }, [stream]);
+  return <audio ref={ref} autoPlay />;
+}
+
+function Timer({ room }: { room: StudyRoom }) {
+  const { t } = useTranslation();
+  const [, tick] = useReducer((x: number) => x + 1, 0);
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (room.advanceTimerIfDone()) chime();
+      tick();
+    }, 500);
+    return () => clearInterval(id);
+  }, [room]);
+  const s = room.timer;
+  const left = timeLeft(s);
+  const mm = String(Math.floor(left / 60_000)).padStart(2, "0");
+  const ss = String(Math.floor((left % 60_000) / 1000)).padStart(2, "0");
+  const start = () => room.setTimer({ phase: s.phase, running: true, remainingMs: left, endsAt: Date.now() + left });
+  const pause = () => room.setTimer({ phase: s.phase, running: false, remainingMs: left, endsAt: 0 });
+  const reset = (phase: "focus" | "break") => { const f = freshTimer(phase); room.setTimer({ phase, running: false, remainingMs: f.remainingMs, endsAt: 0 }); };
+  return (
+    <section className="rounded-xl bg-slate-50 p-4 text-center" aria-label={t("room.timer")}>
+      <div className="text-xs font-medium text-slate-500">{s.phase === "focus" ? t("room.focus", { min: FOCUS_MIN }) : t("room.break", { min: BREAK_MIN })}</div>
+      <div className={`font-mono text-4xl font-bold tabular-nums ${s.phase === "focus" ? "text-brand-700" : "text-emerald-700"}`} dir="ltr" role="timer">{mm}:{ss}</div>
+      <div className="mt-2 flex flex-wrap justify-center gap-2">
+        {s.running ? <Button variant="subtle" onClick={pause}>⏸ {t("room.pause")}</Button> : <Button onClick={start}>▶ {t("room.start")}</Button>}
+        <Button variant="ghost" onClick={() => reset("focus")}>{t("room.resetFocus")}</Button>
+        <Button variant="ghost" onClick={() => reset("break")}>{t("room.resetBreak")}</Button>
+      </div>
+      <p className="mt-1 text-xs text-slate-500">{t("room.timerShared")}</p>
+    </section>
+  );
+}
+
+function chime() {
+  try {
+    const ctx = new AudioContext();
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.frequency.value = 880;
+    g.gain.setValueAtTime(0.15, ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.8);
+    o.connect(g).connect(ctx.destination);
+    o.start();
+    o.stop(ctx.currentTime + 0.8);
+  } catch { /* audio not available */ }
+}
+
+function Notes({ room }: { room: StudyRoom }) {
+  const { t } = useTranslation();
+  const [text, setText] = useState(room.notes.text);
+  const [info, setInfo] = useState("");
+  const typing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const editing = useRef(false);
+  // Take incoming edits unless I am in the middle of typing.
+  useEffect(() => { if (!editing.current) setText(room.notes.text); }, [room.notes]);
+  function change(v: string) {
+    setText(v);
+    editing.current = true;
+    clearTimeout(typing.current);
+    typing.current = setTimeout(() => { room.setNotes(v); editing.current = false; }, 400);
+  }
+  return (
+    <section className="space-y-2" aria-label={t("room.notes")}>
+      <div className="flex items-center gap-2">
+        <h3 className="flex-1 text-sm font-semibold">📝 {t("room.notes")}</h3>
+        {room.notes.by && <span className="text-xs text-slate-500">{t("room.lastEdit", { name: room.notes.by })}</span>}
+      </div>
+      <Textarea rows={8} value={text} onChange={(e) => change(e.target.value)} placeholder={t("room.notesPh")} />
+      <div className="flex items-center gap-2">
+        <Button variant="ghost" className="!px-2 !py-1 text-xs" disabled={!text.trim()} onClick={async () => {
+          try { setInfo(t("cloud.savedTo", { name: await saveToCloud(`${t("room.notes")} ${new Date().toISOString().slice(0, 10)}`, text) })); }
+          catch (e) { setInfo(errMsg(e) === "NO_CLOUD" ? t("cloud.noCloud") : errMsg(e)); }
+        }}>{t("cloud.save")}</Button>
+        {info && <span className="text-xs text-slate-600">{info}</span>}
+      </div>
+    </section>
+  );
+}
+
+function Chat({ room }: { room: StudyRoom }) {
+  const { t } = useTranslation();
+  const [text, setText] = useState("");
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [room.chat.length]);
+  return (
+    <section className="flex h-80 flex-col rounded-xl border border-slate-200 lg:h-auto" aria-label={t("room.chat")}>
+      <h3 className="border-b border-slate-200 px-3 py-2 text-sm font-semibold">💬 {t("room.chat")}</h3>
+      <div className="flex-1 space-y-1 overflow-y-auto p-3 text-sm" aria-live="polite">
+        {room.chat.length === 0 && <p className="text-xs text-slate-500">{t("room.chatEmpty")}</p>}
+        {room.chat.map((c) => (
+          <div key={c.id} className={c.mine ? "text-end" : ""}>
+            <span className={`inline-block max-w-[85%] rounded-lg px-2 py-1 ${c.mine ? "bg-brand-700 text-white" : "bg-slate-100"}`}>
+              {!c.mine && <b className="me-1 text-xs">{c.name}:</b>}{c.text}
+            </span>
+          </div>
+        ))}
+        <div ref={end} />
+      </div>
+      <form className="flex gap-2 border-t border-slate-200 p-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) { room.sendChat(text.trim()); setText(""); } }}>
+        <Input value={text} onChange={(e) => setText(e.target.value)} placeholder={t("room.chatPh")} className="flex-1" />
+        <Button type="submit" disabled={!text.trim()}>{t("room.send")}</Button>
+      </form>
+    </section>
+  );
+}

@@ -27,6 +27,7 @@ export function SettingsPage() {
         <h2 className="font-semibold">{t("settings.network")}</h2>
         <RelaysInput />
         <KVInput k="settings.proxyUrl" label={t("settings.proxy")} ltr hint={t("common.optional")} />
+        <TurnInput />
         <KVInput k="settings.adManifestUrl" label={t("settings.ads")} ltr hint="./ads/manifest.json" />
       </Card>
       <DataSettings />
@@ -39,6 +40,31 @@ function KVInput({ k, label, ltr, hint }: { k: string; label: string; ltr?: bool
   const [v, setV] = useState("");
   useEffect(() => { getKV<string>(k, "").then(setV); }, [k]);
   return <Field label={label} hint={hint}><Input dir={ltr ? "ltr" : undefined} value={v} onChange={(e) => setV(e.target.value)} onBlur={() => setKV(k, v.trim())} /></Field>;
+}
+
+/** Optional TURN server for live study rooms on networks that block direct peer connections. */
+function TurnInput() {
+  const { t } = useTranslation();
+  const [v, setV] = useState({ urls: "", username: "", credential: "" });
+  const [saved, setSaved] = useState(false);
+  useEffect(() => { vault.get("turn").then((s) => { if (s) setV(JSON.parse(s)); }).catch(() => {}); }, []);
+  return (
+    <details className="rounded-lg border border-slate-200 p-3">
+      <summary className="cursor-pointer text-sm font-medium">{t("room.turnTitle")}</summary>
+      <p className="my-2 text-xs text-slate-500">{t("room.turnHint")}</p>
+      <form className="grid gap-2 sm:grid-cols-3" onSubmit={async (e) => {
+        e.preventDefault();
+        if (v.urls.trim()) await vault.set("turn", JSON.stringify({ ...v, urls: v.urls.trim() }));
+        else await vault.remove("turn");
+        setSaved(true);
+      }}>
+        <Input dir="ltr" placeholder="turns:turn.example.com:443" value={v.urls} onChange={(e) => { setV({ ...v, urls: e.target.value }); setSaved(false); }} aria-label="TURN URL" />
+        <Input dir="ltr" placeholder={t("room.turnUser")} value={v.username} onChange={(e) => { setV({ ...v, username: e.target.value }); setSaved(false); }} />
+        <Input dir="ltr" type="password" placeholder={t("room.turnPass")} value={v.credential} onChange={(e) => { setV({ ...v, credential: e.target.value }); setSaved(false); }} />
+        <div className="sm:col-span-3"><Button type="submit" variant="subtle">{saved ? t("common.saved") : t("cloud.save")}</Button></div>
+      </form>
+    </details>
+  );
 }
 
 function RelaysInput() {

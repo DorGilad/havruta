@@ -25,7 +25,8 @@
     "done": "Done",
     "unverified": "Address not verified — check it",
     "optional": "optional",
-    "close": "Close"
+    "close": "Close",
+    "saved": "Saved"
   },
   "lock": {
     "createTitle": "Create your vault",
@@ -267,5 +268,48 @@
     "savedTo": "Saved to {{name}}",
     "noCloud": "Choose a cloud in Settings first.",
     "onedriveFolderTip": "No direct OneDrive connection yet? If the OneDrive app is installed on your computer, choose \"Folder on this computer\" and pick a folder inside OneDrive. The backup syncs to OneDrive through the app."
+  },
+  "room": {
+    "title": "Live study room",
+    "join": "Join the room",
+    "leave": "Leave the room",
+    "emptyNow": "Nobody's in the room right now. Go in, and whoever joins next connects to you directly.",
+    "presentNow_one": "In the room now: {{names}}",
+    "presentNow_other": "{{count}} in the room now: {{names}}",
+    "joinVoice": "Join voice",
+    "leaveVoice": "Leave voice",
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "micDenied": "No microphone access. Allow the microphone in your browser settings (the lock icon next to the address) and try again.",
+    "crowded": "More than {{max}} people are in the room. Everyone connects to everyone, so voice may get heavy. Consider splitting into two rooms.",
+    "participants": "Participants",
+    "you": "you",
+    "waiting": "Waiting for other group members to join…",
+    "status": {
+      "connecting": "Connecting…",
+      "connected": "Connected",
+      "failed": "Connection failed"
+    },
+    "failedHint": "The direct connection was blocked, probably by the network (common on university networks). Try another network or a phone hotspot, or set a TURN server under Settings → Network.",
+    "timer": "Pomodoro timer",
+    "focus": "Focus · {{min}} min",
+    "break": "Break · {{min}} min",
+    "start": "Start",
+    "pause": "Pause",
+    "resetFocus": "New focus",
+    "resetBreak": "Break",
+    "timerShared": "The timer is shared: when someone starts or pauses it, it changes for everyone.",
+    "notes": "Shared notes",
+    "notesPh": "Write here together: key points, practice questions, what to review…",
+    "lastEdit": "Last edit: {{name}}",
+    "chat": "Chat",
+    "chatPh": "Message the room…",
+    "send": "Send",
+    "chatEmpty": "Messages go directly between participants and are not stored on any server.",
+    "privacy": "Only people with the group invite link can enter. Voice, chat and notes go directly between devices, encrypted. Anything you did not save is gone when you leave.",
+    "turnTitle": "TURN server for study rooms (advanced)",
+    "turnHint": "Some networks block direct connections between devices. A TURN server relays the encrypted traffic in that case. The password is kept in the encrypted vault.",
+    "turnUser": "Username",
+    "turnPass": "Password"
   }
 }
