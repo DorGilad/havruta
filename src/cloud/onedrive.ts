@@ -54,7 +54,8 @@ export const onedrive: CloudProvider = {
   async disconnect() {
     const a = await app();
     const account = a.getAllAccounts()[0];
-    if (account) await a.logoutPopup({ account });
+    // Forget the account in this app only; signing out of Microsoft everywhere is not ours to do.
+    if (account) await a.clearCache({ account });
   },
   async silentReady() {
     try { await token(false); return true; } catch { return false; }

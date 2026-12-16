@@ -8,9 +8,12 @@ import { startOutbox } from "./sync/outbox";
 import "./social/nostr"; // registers the outbox handler
 import { handleOAuthReturn } from "./cloud/pkce";
 import { startAutoSync } from "./cloud";
+import { isMsalReturn } from "./cloud/msalReturn";
 
-// An OAuth popup that just came back (Dropbox): pass the code to the opener and close.
-if (!handleOAuthReturn()) {
+// An OAuth popup that just came back: hand the result to the main window and close.
+if (isMsalReturn()) {
+  import("@azure/msal-browser/redirect-bridge").then((m) => m.broadcastResponseToMainFrame()).catch((e) => console.error(e));
+} else if (!handleOAuthReturn()) {
   registerSW({ immediate: true });
   startOutbox();
   startAutoSync();

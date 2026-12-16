@@ -104,3 +104,17 @@ describe("dropbox provider", () => {
     expect(calls.filter((c) => c.url.endsWith("/oauth2/token")).length).toBe(1); // access token cached
   });
 });
+
+import { isMsalReturn } from "../src/cloud/msalReturn";
+describe("isMsalReturn", () => {
+  const b64u = (o: unknown) => btoa(JSON.stringify(o)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  it("spots an MSAL popup response in the hash or query", () => {
+    const state = `${b64u({ id: "abc", meta: { interactionType: "popup" } })}|x`;
+    expect(isMsalReturn({ hash: `#code=1&state=${encodeURIComponent(state)}`, search: "" })).toBe(true);
+    expect(isMsalReturn({ hash: "", search: `?code=1&state=${encodeURIComponent(state)}` })).toBe(true);
+  });
+  it("leaves Dropbox responses and normal routes alone", () => {
+    expect(isMsalReturn({ hash: "", search: "?code=1&state=6f1c2d3e-aaaa-bbbb-cccc-1234567890ab" })).toBe(false);
+    expect(isMsalReturn({ hash: "#/settings", search: "" })).toBe(false);
+  });
+});
