@@ -89,7 +89,7 @@ export function Connect() {
             <option value="custom">{t("connect.custom")}</option>
           </Select>
         </Field>
-        <Field label={t("connect.siteUrl")} hint={inst && !inst.verified ? `⚠ ${t("common.unverified")}` : inst?.notes}>
+        <Field label={t("connect.siteUrl")} hint={inst && !inst.verified ? `⚠ ${t("common.unverified")}` : inst?.notes ? t(`inst.${inst.notes}`, { defaultValue: inst.notes }) : undefined}>
           <Input dir="ltr" type="url" required value={siteUrl} onChange={(e) => setSiteUrl(e.target.value)} />
         </Field>
         {hasExt && (

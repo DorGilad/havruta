@@ -567,5 +567,10 @@
     "bigbluebuttonbn": "Online class",
     "kalvidres": "Video",
     "groupselect": "Group selection"
+  },
+  "inst": {
+    "yearly": "Each academic year has a new site (moodle25, moodle26…). Havruta picks the current year for you.",
+    "hujiYearly": "The address moves to the current year after Rosh HaShana.",
+    "demo": "Public demo site that resets hourly. Try student / sandbox."
   }
 }
