@@ -1,0 +1,123 @@
+/**
+ * Decentralised course feed over public Nostr relays (Schnorr-signed events).
+ * Rooms are addressed by the deterministic course hash, so only students who can
+ * compute it (same institution + course code + semester) find each other.
+ * Group posts are AES-GCM encrypted with the group key before they leave the device.
+ */
+import { SimplePool, finalizeEvent, generateSecretKey, getPublicKey, verifyEvent, type Event } from "nostr-tools";
+import { db, getKV, setKV, type Post, type PostKind } from "../db/db";
+import { b64, vault } from "../crypto/vault";
+import { enqueue, registerOutboxHandler } from "../sync/outbox";
+
+export const DEFAULT_RELAYS = ["wss://relay.damus.io", "wss://nos.lol", "wss://relay.nostr.band"];
+const KIND = 1; // text note; app + room tags keep it scoped
+const APP_TAG = "havruta-v1";
+
+let pool: SimplePool | null = null;
+const getPool = () => (pool ??= new SimplePool());
+
+export async function relays(): Promise<string[]> { return getKV<string[]>("settings.relays", DEFAULT_RELAYS); }
+
+/** Nostr identity: secret key kept in the encrypted vault. */
+export async function identity(): Promise<{ sk: Uint8Array; pk: string }> {
+  let hex = await vault.get("nostr:sk");
+  if (!hex) {
+    const sk = generateSecretKey();
+    hex = [...sk].map((b) => b.toString(16).padStart(2, "0")).join("");
+    await vault.set("nostr:sk", hex);
+  }
+  const sk = new Uint8Array(hex.match(/../g)!.map((h) => parseInt(h, 16)));
+  return { sk, pk: getPublicKey(sk) };
+}
+
+async function groupKey(rawB64: string) {
+  return crypto.subtle.importKey("raw", b64.decode(rawB64), "AES-GCM", false, ["encrypt", "decrypt"]);
+}
+
+export async function encryptForGroup(rawB64: string, text: string) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await groupKey(rawB64), new TextEncoder().encode(text));
+  return `${b64.encode(iv)}.${b64.encode(ct)}`;
+}
+
+export async function decryptForGroup(rawB64: string, payload: string) {
+  const [iv, ct] = payload.split(".");
+  const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64.decode(iv) }, await groupKey(rawB64), b64.decode(ct));
+  return new TextDecoder().decode(pt);
+}
+
+interface Draft { courseHash: string; kind: PostKind; title?: string; body: string; tags: string[]; authorName?: string; groupId?: string }
+
+export async function createPost(d: Draft): Promise<Post> {
+  const { sk, pk } = await identity();
+  let content = JSON.stringify({ title: d.title, body: d.body, kind: d.kind, name: d.authorName });
+  const tags: string[][] = [["t", APP_TAG], ["r", d.courseHash], ...d.tags.map((t) => ["unit", t])];
+  if (d.groupId) {
+    const g = await db.groups.get(d.groupId);
+    if (!g) throw new Error("NO_GROUP");
+    content = await encryptForGroup(g.key, content);
+    tags.push(["g", d.groupId]);
+  }
+  const ev = finalizeEvent({ kind: KIND, created_at: Math.floor(Date.now() / 1000), tags, content }, sk);
+  const post: Post = { id: ev.id, courseHash: d.courseHash, kind: d.kind, author: pk, authorName: d.authorName, title: d.title, body: d.body, tags: d.tags, createdAt: ev.created_at, upvotes: 0, pending: true, groupId: d.groupId };
+  await db.posts.put(post);
+  await enqueue("nostr-publish", ev);
+  return post;
+}
+
+registerOutboxHandler("nostr-publish", async (ev: Event) => {
+  const results = await Promise.allSettled(getPool().publish(await relays(), ev));
+  if (!results.some((r) => r.status === "fulfilled")) throw new Error("No relay accepted the event");
+  if (ev.kind === KIND) await db.posts.update(ev.id, { pending: false });
+});
+
+/** Upvote = NIP-25 reaction ("+") referencing the post. */
+export async function upvote(post: Post) {
+  if (post.votedByMe) return;
+  const { sk } = await identity();
+  const ev = finalizeEvent({ kind: 7, created_at: Math.floor(Date.now() / 1000), tags: [["e", post.id], ["p", post.author], ["t", APP_TAG], ["r", post.courseHash]], content: "+" }, sk);
+  await db.posts.update(post.id, { upvotes: post.upvotes + 1, votedByMe: true });
+  await enqueue("nostr-publish", ev);
+}
+
+async function ingest(ev: Event, myPk: string) {
+  if (!verifyEvent(ev)) return;
+  const courseHash = ev.tags.find((t) => t[0] === "r")?.[1];
+  if (!courseHash) return;
+  if (ev.kind === 7) {
+    const target = ev.tags.find((t) => t[0] === "e")?.[1];
+    const seenKey = `vote.${ev.id}`;
+    if (!target || (await getKV(seenKey, false))) return;
+    await setKV(seenKey, true);
+    const p = await db.posts.get(target);
+    if (p) await db.posts.update(target, { upvotes: p.upvotes + 1, votedByMe: p.votedByMe || ev.pubkey === myPk });
+    return;
+  }
+  if (await db.posts.get(ev.id)) return;
+  const groupId = ev.tags.find((t) => t[0] === "g")?.[1];
+  let raw = ev.content;
+  if (groupId) {
+    const g = await db.groups.get(groupId);
+    if (!g) return; // not a member: cannot read
+    try { raw = await decryptForGroup(g.key, raw); } catch { return; }
+  }
+  let parsed: { title?: string; body?: string; kind?: PostKind; name?: string };
+  try { parsed = JSON.parse(raw); } catch { return; }
+  if (!parsed.body) return;
+  const blocked = await getKV<string[]>("moderation.blockedAuthors", []);
+  await db.posts.put({
+    id: ev.id, courseHash, kind: parsed.kind ?? "discussion", author: ev.pubkey, authorName: parsed.name?.slice(0, 60),
+    title: parsed.title?.slice(0, 200), body: parsed.body.slice(0, 20_000), tags: ev.tags.filter((t) => t[0] === "unit").map((t) => t[1]),
+    createdAt: ev.created_at, upvotes: 0, groupId, hidden: blocked.includes(ev.pubkey),
+  });
+}
+
+/** Live subscription to one course room. Returns an unsubscribe function. */
+export async function subscribeCourse(courseHash: string): Promise<() => void> {
+  const { pk } = await identity();
+  const since = Math.floor(Date.now() / 1000) - 60 * 60 * 24 * 120;
+  const sub = getPool().subscribeMany(await relays(), { kinds: [KIND, 7], "#r": [courseHash], since, limit: 500 }, {
+    onevent: (ev) => { void ingest(ev, pk); },
+  });
+  return () => sub.close();
+}

@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "updated": "2026-12-16",
+  "campaigns": [
+    {
+      "id": "tip-byok",
+      "kind": "house",
+      "topics": ["*"],
+      "lang": ["he", "en"],
+      "title": { "he": "טיפ: חברו מפתח AI משלכם", "en": "Tip: connect your own AI key" },
+      "body": { "he": "סיכומי קורס חכמים ישירות מהחומר שב-Moodle — בהגדרות.", "en": "Smart course summaries straight from your Moodle material — in Settings." },
+      "url": "#/settings",
+      "cta": { "he": "להגדרות", "en": "Open settings" }
+    },
+    {
+      "id": "sample-dev-tools",
+      "kind": "sponsored",
+      "topics": ["cs", "math", "engineering"],
+      "lang": ["he", "en"],
+      "sponsor": "Example Sponsor",
+      "title": { "he": "חבילת כלי פיתוח לסטודנטים", "en": "Developer tools pack for students" },
+      "body": { "he": "קמפיין לדוגמה — החליפו בשותפות אמיתית בקובץ ה-manifest.", "en": "Sample campaign — replace with a real partnership in the manifest." },
+      "url": "https://example.com/",
+      "cta": { "he": "לפרטים", "en": "Learn more" }
+    },
+    {
+      "id": "sample-academic",
+      "kind": "sponsored",
+      "topics": ["law", "humanities", "social", "business", "*"],
+      "lang": ["he", "en"],
+      "sponsor": "Example Sponsor",
+      "title": { "he": "סדנת כתיבה אקדמית", "en": "Academic writing workshop" },
+      "body": { "he": "קמפיין לדוגמה — התאמה לפי תחום הקורס, בלי מידע אישי.", "en": "Sample campaign — matched to course topic, no personal data." },
+      "url": "https://example.com/",
+      "cta": { "he": "לפרטים", "en": "Learn more" }
+    }
+  ]
+}

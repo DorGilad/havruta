@@ -1,0 +1,131 @@
+/**
+ * Minimal Moodle Web Services REST client that runs in the browser.
+ * webservice/rest/server.php sends `Access-Control-Allow-Origin: *`, so direct calls work.
+ * login/token.php may lack CORS on older sites — then the user pastes a token
+ * (Moodle: Preferences → Security keys) or uses an optional personal proxy.
+ */
+export class MoodleError extends Error {
+  constructor(message: string, public code?: string) { super(message); }
+}
+
+export interface MoodleClientOptions {
+  siteUrl: string;
+  token: string;
+  /** Optional personal proxy (e.g. user's Cloudflare Worker) that forwards to siteUrl. */
+  proxyUrl?: string;
+  fetchImpl?: typeof fetch;
+}
+
+export const MOBILE_SERVICE = "moodle_mobile_app";
+
+function base(siteUrl: string, proxyUrl?: string) {
+  return proxyUrl ? `${proxyUrl.replace(/\/+$/, "")}/?target=${encodeURIComponent(siteUrl)}&path=` : `${siteUrl}`;
+}
+
+/** Flattens nested params into Moodle's `a[0][b]=c` form encoding. */
+export function encodeParams(params: Record<string, unknown>, prefix = "", out = new URLSearchParams()): URLSearchParams {
+  for (const [k, v] of Object.entries(params)) {
+    const key = prefix ? `${prefix}[${k}]` : k;
+    if (v === undefined || v === null) continue;
+    if (Array.isArray(v)) v.forEach((item, i) => {
+      if (typeof item === "object" && item !== null) encodeParams(item as Record<string, unknown>, `${key}[${i}]`, out);
+      else out.append(`${key}[${i}]`, String(item));
+    });
+    else if (typeof v === "object") encodeParams(v as Record<string, unknown>, key, out);
+    else out.append(key, typeof v === "boolean" ? (v ? "1" : "0") : String(v));
+  }
+  return out;
+}
+
+export async function requestToken(siteUrl: string, username: string, password: string, opts: { proxyUrl?: string; fetchImpl?: typeof fetch } = {}): Promise<string> {
+  const f = opts.fetchImpl ?? fetch;
+  const body = new URLSearchParams({ username, password, service: MOBILE_SERVICE });
+  let res: Response;
+  try {
+    res = await f(`${base(siteUrl, opts.proxyUrl)}/login/token.php`, { method: "POST", body });
+  } catch {
+    throw new MoodleError("CORS_OR_NETWORK", "cors");
+  }
+  const json = await res.json();
+  if (json.error || !json.token) throw new MoodleError(json.error ?? "No token", json.errorcode);
+  return json.token as string;
+}
+
+export class MoodleClient {
+  constructor(private o: MoodleClientOptions) {}
+
+  get siteUrl() { return this.o.siteUrl; }
+
+  async call<T = any>(wsfunction: string, params: Record<string, unknown> = {}): Promise<T> {
+    const f = this.o.fetchImpl ?? fetch;
+    const body = encodeParams({ ...params, wstoken: this.o.token, wsfunction, moodlewsrestformat: "json" });
+    let res: Response;
+    try {
+      res = await f(`${base(this.o.siteUrl, this.o.proxyUrl)}/webservice/rest/server.php`, { method: "POST", body });
+    } catch {
+      throw new MoodleError("CORS_OR_NETWORK", "cors");
+    }
+    if (!res.ok) throw new MoodleError(`HTTP ${res.status}`);
+    const json = await res.json();
+    if (json && typeof json === "object" && "exception" in json) throw new MoodleError(json.message, json.errorcode);
+    return json as T;
+  }
+
+  siteInfo() {
+    return this.call<{ userid: number; fullname: string; sitename: string; lang: string; functions: { name: string }[] }>("core_webservice_get_site_info");
+  }
+
+  courses(userid: number) {
+    return this.call<{ id: number; shortname: string; fullname: string; startdate?: number; category?: number }[]>("core_enrol_get_users_courses", { userid });
+  }
+
+  contents(courseid: number) {
+    return this.call<{ id: number; name: string; summary: string; modules: { id: number; name: string; modname: string; url?: string; description?: string; contents?: { filename: string; fileurl: string; mimetype?: string }[] }[] }[]>("core_course_get_contents", { courseid });
+  }
+
+  assignments(courseids: number[]) {
+    return this.call<{ courses: { id: number; assignments: { id: number; cmid: number; name: string; intro: string; duedate: number }[] }[] }>("mod_assign_get_assignments", { courseids });
+  }
+
+  submissionStatus(assignid: number) {
+    return this.call<{ lastattempt?: { submission?: { status: string } } }>("mod_assign_get_submission_status", { assignid });
+  }
+
+  enrolledUsers(courseid: number) {
+    return this.call<{ id: number; fullname: string }[]>("core_enrol_get_enrolled_users", { courseid, options: [{ name: "userfields", value: "id,fullname" }] });
+  }
+
+  /** Append the token so the browser can download pluginfile.php resources. */
+  fileUrl(fileurl: string) {
+    const u = new URL(fileurl);
+    u.searchParams.set("token", this.o.token);
+    return u.toString();
+  }
+
+  /** Upload a file into the user's draft area. Returns the draft itemid. */
+  async uploadDraft(file: File, itemid = 0): Promise<number> {
+    const f = this.o.fetchImpl ?? fetch;
+    const fd = new FormData();
+    fd.append("token", this.o.token);
+    fd.append("filearea", "draft");
+    fd.append("itemid", String(itemid));
+    fd.append("file_1", file, file.name);
+    const res = await f(`${base(this.o.siteUrl, this.o.proxyUrl)}/webservice/upload.php`, { method: "POST", body: fd });
+    const json = await res.json();
+    if (!Array.isArray(json) || !json[0]?.itemid) throw new MoodleError(json?.error ?? "Upload failed");
+    return json[0].itemid as number;
+  }
+
+  /** Save a draft submission (online text and/or files). Does NOT submit for grading. */
+  saveSubmission(assignmentid: number, opts: { text?: string; draftItemId?: number }) {
+    const plugindata: Record<string, unknown> = {};
+    if (opts.text !== undefined) plugindata.onlinetext_editor = { text: opts.text, format: 1, itemid: 0 };
+    if (opts.draftItemId) plugindata.files_filemanager = opts.draftItemId;
+    return this.call("mod_assign_save_submission", { assignmentid, plugindata });
+  }
+
+  /** Final step — only ever called after explicit user confirmation in the UI. */
+  submitForGrading(assignmentid: number, acceptsubmissionstatement = true) {
+    return this.call("mod_assign_submit_for_grading", { assignmentid, acceptsubmissionstatement });
+  }
+}

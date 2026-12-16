@@ -1,0 +1,30 @@
+import { db, type Group } from "../db/db";
+import { b64 } from "../crypto/vault";
+
+/** Create a study group with a fresh 256-bit shared key. */
+export async function createGroup(name: string, courseHash: string): Promise<Group> {
+  const key = b64.encode(crypto.getRandomValues(new Uint8Array(32)));
+  const g: Group = { id: crypto.randomUUID(), name, courseHash, key, createdAt: Date.now() };
+  await db.groups.put(g);
+  return g;
+}
+
+/** The key travels in the URL fragment (#...), which browsers never send to any server. */
+export function inviteLink(g: Group, origin = `${location.origin}${location.pathname}`): string {
+  const payload = b64.encode(new TextEncoder().encode(JSON.stringify({ i: g.id, n: g.name, c: g.courseHash, k: g.key })));
+  return `${origin}#join=${encodeURIComponent(payload)}`;
+}
+
+export function parseInvite(hash: string): Group | null {
+  const m = hash.match(/join=([^&]+)/);
+  if (!m) return null;
+  try {
+    const j = JSON.parse(new TextDecoder().decode(b64.decode(decodeURIComponent(m[1]))));
+    if (!j.i || !j.k || !j.c) return null;
+    return { id: j.i, name: j.n ?? "Group", courseHash: j.c, key: j.k, createdAt: Date.now() };
+  } catch {
+    return null;
+  }
+}
+
+export async function joinGroup(g: Group) { await db.groups.put(g); }

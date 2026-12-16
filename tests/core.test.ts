@@ -1,0 +1,134 @@
+import "fake-indexeddb/auto";
+import { describe, expect, it } from "vitest";
+import { vault, deriveKey, seal, open, b64 } from "../src/crypto/vault";
+import { courseHash, semesterFromStart } from "../src/crypto/hash";
+import { encodeParams, MoodleClient, requestToken } from "../src/moodle/client";
+import { resolveBaseUrl, academicYY } from "../src/moodle/institutions";
+import { inviteLink, parseInvite, createGroup } from "../src/social/groups";
+import { encryptForGroup, decryptForGroup } from "../src/social/nostr";
+import { pickCampaign, topicsFor, type Campaign } from "../src/ads/manifest";
+import { db, exportSnapshot, importSnapshot, setKV, getKV } from "../src/db/db";
+
+describe("vault", () => {
+  it("round-trips AES-GCM with a PBKDF2 key", async () => {
+    const key = await deriveKey("123456", crypto.getRandomValues(new Uint8Array(16)), 1000);
+    const s = await seal(key, "secret-token");
+    expect(s.ct).not.toContain("secret");
+    expect(await open(key, s)).toBe("secret-token");
+  });
+
+  it("creates, locks, rejects a wrong PIN and unlocks", async () => {
+    await vault.wipe();
+    await vault.create("correct-pin");
+    await vault.set("llm:anthropic", "sk-ant-xyz");
+    const stored = JSON.stringify(await getKV("vault.secrets", {}));
+    expect(stored).not.toContain("sk-ant-xyz");
+    vault.lock();
+    await expect(vault.get("llm:anthropic")).rejects.toThrow("LOCKED");
+    await expect(vault.unlock("wrong-pin")).rejects.toThrow("BAD_PIN");
+    await vault.unlock("correct-pin");
+    expect(await vault.get("llm:anthropic")).toBe("sk-ant-xyz");
+  }, 20000);
+
+  it("rejects short PINs", async () => {
+    await expect(vault.create("123")).rejects.toThrow("PIN_TOO_SHORT");
+  });
+});
+
+describe("course hash", () => {
+  it("is deterministic and normalises case/whitespace", async () => {
+    const a = await courseHash("il-tau", "  0368-2157 ", "2026A");
+    const b = await courseHash("il-tau", "0368-2157", "2026a");
+    const c = await courseHash("il-huji", "0368-2157", "2026A");
+    expect(a).toBe(b);
+    expect(a).not.toBe(c);
+    expect(a).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("maps start dates to semesters", () => {
+    expect(semesterFromStart(Date.UTC(2026, 9, 18) / 1000)).toBe("2026A");
+    expect(semesterFromStart(Date.UTC(2027, 2, 1) / 1000)).toBe("2026B");
+    expect(semesterFromStart(Date.UTC(2027, 6, 1) / 1000)).toBe("2026S");
+    expect(semesterFromStart(0)).toBe("unknown");
+  });
+});
+
+describe("moodle client", () => {
+  it("encodes nested params Moodle-style", () => {
+    const p = encodeParams({ courseids: [1, 2], options: [{ name: "a", value: "b" }], flag: true });
+    expect(p.toString()).toBe("courseids%5B0%5D=1&courseids%5B1%5D=2&options%5B0%5D%5Bname%5D=a&options%5B0%5D%5Bvalue%5D=b&flag=1");
+  });
+
+  it("calls server.php with the token and surfaces Moodle exceptions", async () => {
+    const calls: { url: string; body: string }[] = [];
+    const fake = (async (url: string, init: RequestInit) => {
+      calls.push({ url, body: String(init.body) });
+      const fn = new URLSearchParams(String(init.body)).get("wsfunction");
+      if (fn === "core_webservice_get_site_info") return new Response(JSON.stringify({ userid: 7, fullname: "Dana", sitename: "X", lang: "he", functions: [] }));
+      return new Response(JSON.stringify({ exception: "moodle_exception", errorcode: "invalidtoken", message: "Invalid token" }));
+    }) as typeof fetch;
+    const c = new MoodleClient({ siteUrl: "https://moodle.example.ac.il", token: "T0K", fetchImpl: fake });
+    expect((await c.siteInfo()).userid).toBe(7);
+    expect(calls[0].url).toBe("https://moodle.example.ac.il/webservice/rest/server.php");
+    expect(calls[0].body).toContain("wstoken=T0K");
+    await expect(c.courses(7)).rejects.toThrow("Invalid token");
+  });
+
+  it("reports CORS/network failures distinctly", async () => {
+    const failing = (async () => { throw new TypeError("Failed to fetch"); }) as typeof fetch;
+    await expect(requestToken("https://x", "u", "p", { fetchImpl: failing })).rejects.toMatchObject({ code: "cors" });
+  });
+
+  it("resolves yearly-rotating base URLs", () => {
+    expect(resolveBaseUrl({ baseUrl: "https://moodle{yy}.technion.ac.il" }, "26")).toBe("https://moodle26.technion.ac.il");
+    expect(academicYY(new Date(2026, 11, 16))).toBe("26");
+    expect(academicYY(new Date(2027, 2, 1))).toBe("26");
+  });
+});
+
+describe("groups", () => {
+  it("invite links round-trip and keep the key in the fragment", async () => {
+    const g = await createGroup("Calculus crew", "abc123");
+    const link = inviteLink(g, "https://havruta.app/");
+    expect(link.startsWith("https://havruta.app/#join=")).toBe(true);
+    const parsed = parseInvite(new URL(link).hash)!;
+    expect(parsed).toMatchObject({ id: g.id, name: g.name, courseHash: "abc123", key: g.key });
+    expect(parseInvite("#join=garbage")).toBeNull();
+  });
+
+  it("encrypts group posts so only key holders can read", async () => {
+    const g = await createGroup("G", "h");
+    const other = await createGroup("H", "h");
+    const ct = await encryptForGroup(g.key, "hello group");
+    expect(ct).not.toContain("hello");
+    expect(await decryptForGroup(g.key, ct)).toBe("hello group");
+    await expect(decryptForGroup(other.key, ct)).rejects.toBeTruthy();
+    expect(b64.decode(g.key).length).toBe(32);
+  });
+});
+
+describe("ads", () => {
+  const all: Campaign[] = [
+    { id: "house", kind: "house", topics: ["*"], lang: ["he", "en"], title: {}, body: {}, url: "#", cta: {} },
+    { id: "dev", kind: "sponsored", topics: ["cs"], lang: ["en"], title: {}, body: {}, url: "#", cta: {} },
+  ];
+  it("matches by course topic on-device and falls back to house tips", () => {
+    expect(topicsFor("מבוא למדעי המחשב")).toContain("cs");
+    expect(pickCampaign(all, "Intro to Computer Science", "en", 0)?.id).toBe("dev");
+    expect(pickCampaign(all, "Medieval history", "en", 0)?.id).toBe("house");
+    expect(pickCampaign(all, "Intro to Computer Science", "he", 0)?.id).toBe("house");
+  });
+});
+
+describe("snapshot merge", () => {
+  it("is last-writer-wins for settings and keeps the max vote count", async () => {
+    await db.posts.put({ id: "p1", courseHash: "h", kind: "question", author: "a", body: "x", tags: [], createdAt: 1, upvotes: 5 });
+    await setKV("settings.displayName", "new");
+    const snap = await exportSnapshot();
+    snap.posts[0].upvotes = 2;
+    snap.kv = snap.kv.map((r) => (r.key === "settings.displayName" ? { ...r, value: "old", updatedAt: 1 } : r));
+    await importSnapshot(snap);
+    expect((await db.posts.get("p1"))!.upvotes).toBe(5);
+    expect(await getKV("settings.displayName", "")).toBe("new");
+  });
+});
