@@ -4,7 +4,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { db, getKV, setKV, type Post, type PostKind } from "../db/db";
 import { createPost, subscribeCourse, upvote, verifyAsStaff } from "../social/nostr";
 import { normaliseName } from "../moodle/roles";
-import { saveTextFile } from "../onedrive/graph";
+import { saveToCloud } from "../cloud";
 import { AdSlot } from "../ads/AdSlot";
 import { Alert, Button, Input, Select, Textarea, errMsg, formatDate } from "./ui";
 
@@ -125,9 +125,9 @@ function PostCard({ post, lang, onInfo, isStaff, myStaffName }: { post: Post; la
           <Button variant="subtle" className="!px-2 !py-1 text-xs" onClick={() => verifyAsStaff(post, myStaffName)}>✓ {t("roles.markVerified")}</Button>
         )}
         <Button variant="ghost" className="!px-2 !py-1 text-xs" onClick={async () => {
-          try { await saveTextFile(post.title ?? post.id.slice(0, 8), `# ${post.title ?? ""}\n\n${post.body}`); onInfo(t("feed.saved")); }
-          catch (e) { onInfo(errMsg(e)); }
-        }}>{t("feed.saveOneDrive")}</Button>
+          try { const where = await saveToCloud(post.title ?? post.id.slice(0, 8), `# ${post.title ?? ""}\n\n${post.body}`); onInfo(t("cloud.savedTo", { name: where })); }
+          catch (e) { onInfo(errMsg(e) === "NO_CLOUD" ? t("cloud.noCloud") : errMsg(e)); }
+        }}>{t("cloud.save")}</Button>
         <Button variant="ghost" className="!px-2 !py-1 text-xs" onClick={() => db.posts.update(post.id, { hidden: true })}>{t("feed.hide")}</Button>
         <Button variant="ghost" className="!px-2 !py-1 text-xs" onClick={async () => {
           const list = await getKV<string[]>("moderation.blockedAuthors", []);

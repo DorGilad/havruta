@@ -80,7 +80,7 @@ export interface Group {
 
 export interface OutboxItem {
   id?: number;
-  kind: "nostr-publish" | "onedrive-backup";
+  kind: "nostr-publish" | "cloud-backup";
   payload: unknown;
   createdAt: number;
   attempts: number;
@@ -129,12 +129,19 @@ export async function setKV(key: string, value: unknown) {
   await db.kv.put({ key, value, updatedAt: Date.now() });
 }
 
-/** Export everything except secrets for backup (secrets travel only as the encrypted vault blob). */
+/**
+ * Keys that belong to this device only and never go into a backup:
+ * the vault (travels separately, and only if the user allows it), cloud handles/tokens, usage counters.
+ */
+export const isDeviceLocalKey = (k: string) => /^(vault\.|cloud\.|onedrive\.)/.test(k);
+
+/** Export everything except secrets and device-local state. */
 export async function exportSnapshot() {
-  const [accounts, courses, sections, assignments, posts, groups, kv] = await Promise.all([
+  const [accounts, courses, sections, assignments, posts, groups, allKv] = await Promise.all([
     db.accounts.toArray(), db.courses.toArray(), db.sections.toArray(), db.assignments.toArray(),
     db.posts.toArray(), db.groups.toArray(), db.kv.toArray(),
   ]);
+  const kv = allKv.filter((r) => !isDeviceLocalKey(r.key));
   return { v: 1, exportedAt: Date.now(), accounts, courses, sections, assignments, posts, groups, kv };
 }
 
@@ -153,6 +160,7 @@ export async function importSnapshot(s: Snapshot) {
     }
     await db.groups.bulkPut(s.groups);
     for (const row of s.kv) {
+      if (isDeviceLocalKey(row.key)) continue;
       const cur = await db.kv.get(row.key);
       if (!cur || cur.updatedAt < row.updatedAt) await db.kv.put(row);
     }

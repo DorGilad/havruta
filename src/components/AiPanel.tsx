@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { LlmError, prompts, streamCompletion, type Usage } from "../llm/client";
-import { saveTextFile } from "../onedrive/graph";
+import { saveToCloud } from "../cloud";
 import { createPost } from "../social/nostr";
 import { getKV } from "../db/db";
 import { Alert, Button, errMsg } from "./ui";
@@ -47,8 +47,9 @@ export function AiPanel({ buildPrompt, label, title, courseHash, disabledReason 
             setInfo(t("common.done"));
           }}>{t("ai.share")}</Button>}
           <Button variant="subtle" onClick={async () => {
-            try { await saveTextFile(title, text); setInfo(t("feed.saved")); } catch (e) { setErr(errMsg(e)); }
-          }}>{t("ai.save")}</Button>
+            try { const where = await saveToCloud(title, text); setInfo(t("cloud.savedTo", { name: where })); }
+            catch (e) { setErr(errMsg(e) === "NO_CLOUD" ? t("cloud.noCloud") : errMsg(e)); }
+          }}>{t("cloud.save")}</Button>
         </div>
       )}
       {info && <Alert tone="success">{info}</Alert>}

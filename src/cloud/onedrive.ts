@@ -1,0 +1,87 @@
+/** OneDrive via Microsoft Graph + MSAL (auth code + PKCE). Data lives in the app folder (approot). */
+import { InteractionRequiredAuthError, PublicClientApplication } from "@azure/msal-browser";
+import { getKV } from "../db/db";
+import { CloudConflict, CloudNotConfigured, safeFileName, type CloudFile, type CloudProvider } from "./types";
+
+const SCOPES = ["Files.ReadWrite.AppFolder", "User.Read"];
+const GRAPH = "https://graph.microsoft.com/v1.0";
+let pca: PublicClientApplication | null = null;
+
+export async function msalClientId(): Promise<string> {
+  return (await getKV<string>("settings.msalClientId", "")) || import.meta.env.VITE_MSAL_CLIENT_ID || "";
+}
+
+async function app(): Promise<PublicClientApplication> {
+  if (pca) return pca;
+  const clientId = await msalClientId();
+  if (!clientId) throw new CloudNotConfigured("onedrive");
+  pca = new PublicClientApplication({
+    auth: { clientId, authority: "https://login.microsoftonline.com/common", redirectUri: `${location.origin}${location.pathname}` },
+    cache: { cacheLocation: "localStorage" },
+  });
+  await pca.initialize();
+  await pca.handleRedirectPromise().catch(() => null);
+  return pca;
+}
+
+async function token(interactive: boolean): Promise<string> {
+  const a = await app();
+  const account = a.getAllAccounts()[0];
+  if (!account) throw new Error("NOT_SIGNED_IN");
+  try {
+    return (await a.acquireTokenSilent({ scopes: SCOPES, account })).accessToken;
+  } catch (e) {
+    if (interactive && e instanceof InteractionRequiredAuthError) return (await a.acquireTokenPopup({ scopes: SCOPES, account })).accessToken;
+    throw e;
+  }
+}
+
+async function graph(path: string, init: RequestInit = {}) {
+  return fetch(`${GRAPH}${path}`, { ...init, headers: { ...(init.headers ?? {}), authorization: `Bearer ${await token(true)}` } });
+}
+
+export const onedrive: CloudProvider = {
+  id: "onedrive",
+  name: "OneDrive",
+  available: async () => !!(await msalClientId()),
+  async connected() {
+    try { const acc = (await app()).getAllAccounts()[0]; return acc ? acc.username || acc.name || "OneDrive" : null; } catch { return null; }
+  },
+  async connect() {
+    const res = await (await app()).loginPopup({ scopes: SCOPES, prompt: "select_account" });
+    return res.account.username || res.account.name || "OneDrive";
+  },
+  async disconnect() {
+    const a = await app();
+    const account = a.getAllAccounts()[0];
+    if (account) await a.logoutPopup({ account });
+  },
+  async silentReady() {
+    try { await token(false); return true; } catch { return false; }
+  },
+  async read<T>(name: string): Promise<CloudFile<T> | null> {
+    const meta = await graph(`/me/drive/special/approot:/${encodeURIComponent(name)}`);
+    if (meta.status === 404) return null;
+    if (!meta.ok) throw new Error(`OneDrive ${meta.status}`);
+    const item = await meta.json();
+    const res = await fetch(item["@microsoft.graph.downloadUrl"]);
+    return { data: (await res.json()) as T, etag: item.eTag as string };
+  },
+  async write(name, data, etag) {
+    const res = await graph(`/me/drive/special/approot:/${encodeURIComponent(name)}:/content`, {
+      method: "PUT",
+      headers: { "content-type": "application/json", ...(etag ? { "if-match": etag } : {}) },
+      body: JSON.stringify(data),
+    });
+    if (res.status === 412) throw new CloudConflict();
+    if (!res.ok) throw new Error(`OneDrive ${res.status}`);
+  },
+  async saveText(fileName, text) {
+    const res = await graph(`/me/drive/special/approot:/summaries/${encodeURIComponent(safeFileName(fileName))}.md:/content`, {
+      method: "PUT", headers: { "content-type": "text/markdown" }, body: text,
+    });
+    if (!res.ok) throw new Error(`OneDrive ${res.status}`);
+  },
+};
+
+export function resetOneDrive() { pca = null; }

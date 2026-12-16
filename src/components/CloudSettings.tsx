@@ -1,0 +1,131 @@
+import { useCallback, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
+import { getKV, setKV } from "../db/db";
+import { PROVIDERS, activeProvider, restoreVault, setActiveProvider, syncNow, type CloudProvider, type ProviderId } from "../cloud";
+import { resetOneDrive } from "../cloud/onedrive";
+import { Alert, Button, Card, Field, Input, errMsg, formatDate } from "./ui";
+
+const ICONS: Record<ProviderId, string> = { gdrive: "🟢", onedrive: "🔷", dropbox: "📦", folder: "📁" };
+const CONFIG_KEYS: Partial<Record<ProviderId, string>> = { onedrive: "settings.msalClientId", gdrive: "settings.googleClientId", dropbox: "settings.dropboxAppKey" };
+
+export function providerLabel(p: CloudProvider, t: TFunction) {
+  return `${ICONS[p.id]} ${p.id === "folder" ? t("cloud.folderName") : p.name}`;
+}
+
+interface State { available: boolean; account: string | null }
+
+export function CloudSettings() {
+  const { t, i18n } = useTranslation();
+  const [states, setStates] = useState<Record<string, State>>({});
+  const [selected, setSelected] = useState<ProviderId | null>(null);
+  const [last, setLast] = useState(0);
+  const [syncVault, setSyncVault] = useState(true);
+  const [autoSync, setAutoSync] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ tone: "error" | "success" | "info"; text: string } | null>(null);
+
+  const refresh = useCallback(async () => {
+    const entries = await Promise.all(PROVIDERS.map(async (p) => [p.id, { available: await p.available(), account: await p.connected() }] as const));
+    setStates(Object.fromEntries(entries));
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+    activeProvider().then((p) => setSelected(p?.id ?? null));
+    getKV<number>("cloud.lastSync", 0).then(setLast);
+    getKV<boolean>("settings.syncVault", true).then(setSyncVault);
+    getKV<boolean>("settings.autoSync", true).then(setAutoSync);
+  }, [refresh]);
+
+  const p = PROVIDERS.find((x) => x.id === selected) ?? null;
+  const st = p ? states[p.id] : undefined;
+
+  const run = async (fn: () => Promise<void>) => {
+    setBusy(true); setMsg(null);
+    try { await fn(); } catch (e) {
+      const m = errMsg(e);
+      setMsg({ tone: "error", text: m === "CANCELLED" ? t("cloud.cancelled") : m === "POPUP_BLOCKED" ? t("cloud.popupBlocked") : m === "FOLDER_PERMISSION" ? t("cloud.folderPermission") : m });
+    } finally { setBusy(false); void refresh(); }
+  };
+
+  return (
+    <Card className="space-y-4">
+      <div>
+        <h2 className="font-semibold">{t("cloud.title")}</h2>
+        <p className="text-sm text-slate-600">{t("cloud.intro")}</p>
+      </div>
+      <div role="radiogroup" className="grid gap-2 sm:grid-cols-2">
+        {PROVIDERS.map((x) => {
+          const s = states[x.id];
+          const on = selected === x.id;
+          return (
+            <button key={x.id} role="radio" aria-checked={on} onClick={async () => { setSelected(x.id); setMsg(null); await setActiveProvider(x.id); }}
+              className={`rounded-xl border p-3 text-start transition ${on ? "border-brand-700 bg-brand-50 ring-2 ring-brand-100" : "border-slate-200 bg-white hover:border-slate-400"}`}>
+              <div className="font-medium">{providerLabel(x, t)}</div>
+              <div className="text-xs text-slate-500">
+                {s?.account ? `✓ ${s.account}` : s && !s.available ? t("cloud.notSetUp") : t(`cloud.desc.${x.id}`)}
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {p && st && (
+        <div className="space-y-3 rounded-xl bg-slate-50 p-4">
+          {!st.available ? (
+            <Alert tone="warn">{p.id === "folder" ? t("cloud.folderUnsupported") : t("cloud.notSetUpLong", { name: p.name })}</Alert>
+          ) : st.account ? (
+            <>
+              <p className="text-sm">{t("cloud.connectedAs", { account: st.account })}</p>
+              <div className="flex flex-wrap gap-2">
+                <Button disabled={busy} onClick={() => run(async () => {
+                  const r = await syncNow(p); setLast(Date.now());
+                  setMsg({ tone: "success", text: r.pulled ? t("cloud.syncedMerged") : t("cloud.syncedFirst") });
+                })}>{busy ? t("common.syncing") : t("settings.syncNow")}</Button>
+                <Button variant="subtle" disabled={busy} onClick={() => run(async () => {
+                  setMsg((await restoreVault(p)) ? { tone: "success", text: t("cloud.restored") } : { tone: "info", text: t("cloud.nothingToRestore", { name: p.name }) });
+                })}>{t("settings.restore")}</Button>
+                <Button variant="ghost" disabled={busy} onClick={() => run(async () => { await p.disconnect(); })}>{t("cloud.disconnect")}</Button>
+              </div>
+              {last > 0 && <p className="text-xs text-slate-500">{t("settings.lastSync", { date: formatDate(last, i18n.language) })}</p>}
+            </>
+          ) : (
+            <>
+              {p.id === "folder" && <p className="text-sm text-slate-600">{t("cloud.folderHint")}</p>}
+              <Button disabled={busy} onClick={() => run(async () => {
+                const label = await p.connect();
+                await setActiveProvider(p.id);
+                setMsg({ tone: "success", text: t("cloud.connectedAs", { account: label }) });
+              })}>{p.id === "folder" ? t("cloud.chooseFolder") : t("cloud.connect", { name: p.name })}</Button>
+            </>
+          )}
+          {CONFIG_KEYS[p.id] && <AdvancedClientId k={CONFIG_KEYS[p.id]!} onSaved={() => { resetOneDrive(); void refresh(); }} />}
+        </div>
+      )}
+
+      <div className="space-y-1">
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={autoSync} onChange={async (e) => { setAutoSync(e.target.checked); await setKV("settings.autoSync", e.target.checked); }} />{t("cloud.autoSync")}</label>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={syncVault} onChange={async (e) => { setSyncVault(e.target.checked); await setKV("settings.syncVault", e.target.checked); }} />{t("settings.syncVault")}</label>
+      </div>
+      {msg && <Alert tone={msg.tone}>{msg.text}</Alert>}
+    </Card>
+  );
+}
+
+/** For the site owner / self-hosters: override the app ID baked in at build time. */
+function AdvancedClientId({ k, onSaved }: { k: string; onSaved: () => void }) {
+  const { t } = useTranslation();
+  const [v, setV] = useState("");
+  useEffect(() => { getKV<string>(k, "").then(setV); }, [k]);
+  return (
+    <details className="text-sm">
+      <summary className="cursor-pointer text-xs text-slate-500">{t("cloud.advanced")}</summary>
+      <div className="mt-2">
+        <Field label={t("cloud.clientId")} hint={<>{t("cloud.clientIdHint")} <code dir="ltr">{location.origin + location.pathname}</code></>}>
+          <Input dir="ltr" value={v} onChange={(e) => setV(e.target.value)} onBlur={async () => { await setKV(k, v.trim()); onSaved(); }} />
+        </Field>
+      </div>
+    </details>
+  );
+}

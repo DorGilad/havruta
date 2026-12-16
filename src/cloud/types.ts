@@ -1,0 +1,41 @@
+export type ProviderId = "onedrive" | "gdrive" | "dropbox" | "folder";
+
+export interface CloudFile<T> { data: T; etag: string }
+
+/** Thrown when the remote file changed since we read it (optimistic concurrency). */
+export class CloudConflict extends Error {
+  constructor() { super("CONFLICT"); }
+}
+
+export class CloudNotConfigured extends Error {
+  constructor(public provider: ProviderId) { super("NOT_CONFIGURED"); }
+}
+
+/**
+ * A place the user chooses for backups and saved summaries.
+ * Every provider works from the browser alone: OAuth with PKCE or the
+ * token flow (no client secret), or the File System Access API.
+ */
+export interface CloudProvider {
+  id: ProviderId;
+  /** Display name (brand names are the same in every language). */
+  name: string;
+  /** Configured by the site owner (client ID) and supported by this browser. */
+  available(): Promise<boolean>;
+  /** Account label when connected, else null. Never opens a window. */
+  connected(): Promise<string | null>;
+  /** Interactive sign-in / folder pick. Call from a click. Returns the account label. */
+  connect(): Promise<string>;
+  disconnect(): Promise<void>;
+  /** Can sync now without any window or prompt (used for background auto-sync). */
+  silentReady(): Promise<boolean>;
+  read<T>(name: string): Promise<CloudFile<T> | null>;
+  /** Write JSON. When etag is given and the remote changed, throws CloudConflict. */
+  write(name: string, data: unknown, etag?: string): Promise<void>;
+  /** Save a user-visible text file under summaries/. */
+  saveText(fileName: string, text: string): Promise<void>;
+}
+
+export function safeFileName(name: string): string {
+  return name.replace(/[\\/:*?"<>|#%\u0000-\u001f]/g, "_").trim().slice(0, 120) || "untitled";
+}

@@ -1,0 +1,148 @@
+/**
+ * Google Drive with Google Identity Services (token model, no client secret).
+ * Scope drive.file: the app sees only files it created itself, in a visible "Havruta" folder.
+ */
+import { getKV, setKV } from "../db/db";
+import { CloudConflict, CloudNotConfigured, safeFileName, type CloudFile, type CloudProvider } from "./types";
+
+const SCOPE = "https://www.googleapis.com/auth/drive.file";
+const API = "https://www.googleapis.com/drive/v3";
+const UPLOAD = "https://www.googleapis.com/upload/drive/v3";
+const ACCOUNT = "cloud.gdrive.account";
+const FOLDER_MIME = "application/vnd.google-apps.folder";
+let access: { token: string; exp: number } | null = null;
+
+interface TokenResponse { access_token?: string; expires_in?: number; error?: string }
+interface GisWindow { google?: { accounts: { oauth2: {
+  initTokenClient(cfg: { client_id: string; scope: string; callback: (r: TokenResponse) => void; error_callback?: (e: { type: string }) => void }): { requestAccessToken(o?: { prompt?: string }): void };
+  revoke(token: string, done?: () => void): void;
+} } } }
+const gis = () => (window as unknown as GisWindow).google?.accounts.oauth2;
+
+export async function googleClientId(): Promise<string> {
+  return (await getKV<string>("settings.googleClientId", "")) || import.meta.env.VITE_GOOGLE_CLIENT_ID || "";
+}
+
+let loading: Promise<void> | null = null;
+function loadGis(): Promise<void> {
+  if (gis()) return Promise.resolve();
+  loading ??= new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = "https://accounts.google.com/gsi/client";
+    s.async = true;
+    s.onload = () => resolve();
+    s.onerror = () => { loading = null; reject(new Error("GOOGLE_SCRIPT_BLOCKED")); };
+    document.head.append(s);
+  });
+  return loading;
+}
+
+/** Needs a click when no valid token is cached (Google opens a small window). */
+async function requestToken(prompt: "" | "select_account"): Promise<string> {
+  const clientId = await googleClientId();
+  if (!clientId) throw new CloudNotConfigured("gdrive");
+  await loadGis();
+  return new Promise((resolve, reject) => {
+    gis()!.initTokenClient({
+      client_id: clientId,
+      scope: SCOPE,
+      callback: (r) => {
+        if (!r.access_token) return reject(new Error(r.error ?? "GOOGLE_AUTH_FAILED"));
+        access = { token: r.access_token, exp: Date.now() + (r.expires_in ?? 3600) * 1000 };
+        resolve(r.access_token);
+      },
+      error_callback: (e) => reject(new Error(e.type === "popup_closed" ? "CANCELLED" : e.type)),
+    }).requestAccessToken({ prompt });
+  });
+}
+
+async function token(): Promise<string> {
+  if (access && access.exp > Date.now() + 60_000) return access.token;
+  return requestToken("");
+}
+
+async function api(url: string, init: RequestInit = {}) {
+  const res = await fetch(url, { ...init, headers: { ...(init.headers ?? {}), authorization: `Bearer ${await token()}` } });
+  if (res.status === 401) { access = null; }
+  return res;
+}
+
+const q = (s: string) => s.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+
+async function findOrCreateFolder(name: string, parent?: string): Promise<string> {
+  const cacheKey = `cloud.gdrive.folder.${parent ?? "root"}.${name}`;
+  const cached = await getKV<string>(cacheKey, "");
+  if (cached) return cached;
+  const query = `name='${q(name)}' and mimeType='${FOLDER_MIME}' and trashed=false${parent ? ` and '${parent}' in parents` : ""}`;
+  const list = await (await api(`${API}/files?q=${encodeURIComponent(query)}&fields=files(id)&spaces=drive`)).json();
+  let id: string | undefined = list.files?.[0]?.id;
+  if (!id) {
+    const res = await api(`${API}/files?fields=id`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, mimeType: FOLDER_MIME, parents: parent ? [parent] : undefined }) });
+    if (!res.ok) throw new Error(`Google Drive ${res.status}`);
+    id = (await res.json()).id as string;
+  }
+  await setKV(cacheKey, id);
+  return id;
+}
+
+async function findFile(name: string, folder: string): Promise<{ id: string; version: string } | null> {
+  const query = `name='${q(name)}' and '${folder}' in parents and trashed=false`;
+  const res = await api(`${API}/files?q=${encodeURIComponent(query)}&fields=files(id,version)&spaces=drive`);
+  if (!res.ok) throw new Error(`Google Drive ${res.status}`);
+  return (await res.json()).files?.[0] ?? null;
+}
+
+async function upload(name: string, folder: string, body: string, mime: string, existingId?: string) {
+  if (existingId) {
+    return api(`${UPLOAD}/files/${existingId}?uploadType=media`, { method: "PATCH", headers: { "content-type": mime }, body });
+  }
+  const boundary = `havruta${crypto.randomUUID()}`;
+  const multipart = `--${boundary}\r\ncontent-type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name, parents: [folder] })}\r\n--${boundary}\r\ncontent-type: ${mime}\r\n\r\n${body}\r\n--${boundary}--`;
+  return api(`${UPLOAD}/files?uploadType=multipart`, { method: "POST", headers: { "content-type": `multipart/related; boundary=${boundary}` }, body: multipart });
+}
+
+export const gdrive: CloudProvider = {
+  id: "gdrive",
+  name: "Google Drive",
+  available: async () => !!(await googleClientId()),
+  async connected() { return getKV<string | null>(ACCOUNT, null); },
+  async connect() {
+    await requestToken("select_account");
+    let label = "Google Drive";
+    try {
+      const me = await (await api(`${API}/about?fields=user(emailAddress,displayName)`)).json();
+      label = me.user?.emailAddress || me.user?.displayName || label;
+    } catch { /* keep generic label */ }
+    await setKV(ACCOUNT, label);
+    return label;
+  },
+  async disconnect() {
+    if (access) gis()?.revoke(access.token);
+    access = null;
+    await setKV(ACCOUNT, null);
+  },
+  // Google's token model has no refresh token in the browser: background sync only while a token is fresh.
+  silentReady: async () => !!access && access.exp > Date.now() + 60_000,
+  async read<T>(name: string): Promise<CloudFile<T> | null> {
+    const folder = await findOrCreateFolder("Havruta");
+    const f = await findFile(name, folder);
+    if (!f) return null;
+    const res = await api(`${API}/files/${f.id}?alt=media`);
+    if (!res.ok) throw new Error(`Google Drive ${res.status}`);
+    return { data: (await res.json()) as T, etag: f.version };
+  },
+  async write(name, data, etag) {
+    const folder = await findOrCreateFolder("Havruta");
+    const f = await findFile(name, folder);
+    if (etag && f && f.version !== etag) throw new CloudConflict();
+    const res = await upload(name, folder, JSON.stringify(data), "application/json", f?.id);
+    if (!res.ok) throw new Error(`Google Drive ${res.status}`);
+  },
+  async saveText(fileName, text) {
+    const folder = await findOrCreateFolder("summaries", await findOrCreateFolder("Havruta"));
+    const name = `${safeFileName(fileName)}.md`;
+    const f = await findFile(name, folder);
+    const res = await upload(name, folder, text, "text/markdown", f?.id);
+    if (!res.ok) throw new Error(`Google Drive ${res.status}`);
+  },
+};

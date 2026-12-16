@@ -6,12 +6,17 @@ import "./i18n";
 import App from "./App";
 import { startOutbox } from "./sync/outbox";
 import "./social/nostr"; // registers the outbox handler
+import { handleOAuthReturn } from "./cloud/pkce";
+import { startAutoSync } from "./cloud";
 
-registerSW({ immediate: true });
-startOutbox();
-
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+// An OAuth popup that just came back (Dropbox): pass the code to the opener and close.
+if (!handleOAuthReturn()) {
+  registerSW({ immediate: true });
+  startOutbox();
+  startAutoSync();
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  );
+}

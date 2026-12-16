@@ -1,6 +1,6 @@
 # Havruta · חברותא
 
-Course-centric social learning that runs entirely in the browser. It works with Moodle, OneDrive and your own AI key, and needs no backend.
+Course-centric social learning that runs entirely in the browser. It works with Moodle, the cloud storage of the user's choice (Google Drive, OneDrive, Dropbox or a local folder) and your own AI key, and needs no backend.
 
 > [עברית למטה](#עברית)
 
@@ -16,7 +16,7 @@ Course-centric social learning that runs entirely in the browser. It works with 
 | BYOK AI: Claude (Opus 5.5 / Sonnet 5.5 / Haiku 5.5) streaming from the browser, plus OpenAI and Gemini; monthly budget and cost estimate | ✅ |
 | Course feed over Nostr: signed posts, upvotes, kind and unit tags, hide post or author | ✅ (offline outbox) |
 | Study groups: invite link and QR; the AES key is in the URL fragment and group posts are end-to-end encrypted | ✅ |
-| OneDrive approot backup, two-way merge with ETag, zero-knowledge vault backup | ✅ (needs your Microsoft client ID) |
+| Cloud of the user's choice: Google Drive, OneDrive, Dropbox, or a folder on the computer (works with iCloud / desktop sync apps). Two-way merge with version checks, auto-sync every 10 min, optional zero-knowledge vault backup | ✅ Folder works with no setup; the other three need a free app registration (below) |
 | Ads: on-device contextual matching, "Sponsored" label, lazy loading, collapses when offline, static JSON manifest | ✅ |
 | PWA with offline app shell | ✅ |
 | **Browser extension**: one-click Moodle token, SSO included (`extension/`) | ✅ (tested end to end with a fake SSO Moodle) |
@@ -33,10 +33,14 @@ npm run build      # static site in dist/
 
 ## Setup you do once
 
-1. **Microsoft (OneDrive)**: in Microsoft Entra, go to App registrations → New → *Accounts in any organizational directory and personal Microsoft accounts* → platform **Single-page application**, with the redirect URI set to your site URL. Then go to API permissions → add the delegated `Files.ReadWrite.AppFolder` and `User.Read`. Paste the client ID into Settings, or set `VITE_MSAL_CLIENT_ID` at build time.
-2. **Hosting**: push to GitHub. The workflow in `.github/workflows/pages.yml` deploys to GitHub Pages. Set the repository variable `MSAL_CLIENT_ID`.
-3. **AI key**: each user pastes their own key in Settings. The key is encrypted with their PIN and sent only to the provider.
-4. **Optional Moodle proxy**: `tools/moodle-proxy-worker.js` is a Cloudflare Worker with a host allowlist, for sites whose CORS blocks the browser.
+All three cloud registrations are free. Each one gives a public ID (not a secret), which you put in a repository variable (Settings → Secrets and variables → Actions → Variables) so every visitor gets it. A user can also paste their own ID under Settings → Cloud → Advanced.
+
+1. **Google Drive** → variable `GOOGLE_CLIENT_ID`. In Google Cloud Console: create a project, enable the **Google Drive API**, configure the OAuth consent screen (External; scope `drive.file`), then Credentials → OAuth client ID → *Web application* with the authorized JavaScript origin `https://dorgilad.github.io`. The `drive.file` scope only lets Havruta see files it created, in a "Havruta" folder.
+2. **Dropbox** → variable `DROPBOX_APP_KEY`. In the Dropbox App Console: Create app → Scoped access → **App folder**. Permissions: `files.content.read`, `files.content.write`, `account_info.read`. Redirect URI: `https://dorgilad.github.io/havruta/`. Enable "Allow public clients (Implicit Grant & PKCE)". Copy the App key.
+3. **Microsoft (OneDrive)** → variable `MSAL_CLIENT_ID`. In Microsoft Entra: App registrations → New → *Accounts in any organizational directory and personal Microsoft accounts* → platform **Single-page application**, redirect URI `https://dorgilad.github.io/havruta/`. API permissions: delegated `Files.ReadWrite.AppFolder` and `User.Read`.
+4. **Hosting**: the workflow in `.github/workflows/pages.yml` deploys to GitHub Pages on every push to `main` and passes the three variables to the build.
+
+The **folder on this computer** option needs no registration. It uses the File System Access API (Chrome / Edge on desktop). Pointing it at an iCloud Drive, Google Drive or Dropbox desktop folder gives cloud sync through the desktop app.
 
 ## Browser extension (Moodle token in one click)
 
@@ -74,11 +78,11 @@ Moodle deliberately gives tokens only to its official app: `launch.php` redirect
 
 ## עברית
 
-**חברותא** היא פלטפורמת למידה חברתית שבנויה סביב הקורסים ורצה כולה בדפדפן. היא מתחברת ל-Moodle, ל-OneDrive ולמפתח AI אישי, ואין לה שרת.
+**חברותא** היא פלטפורמת למידה חברתית שבנויה סביב הקורסים ורצה כולה בדפדפן. היא מתחברת ל-Moodle, לענן שהמשתמש בוחר (Google Drive, OneDrive, Dropbox או תיקייה במחשב) ולמפתח AI אישי, ואין לה שרת.
 
 **הרצה מקומית:** `npm install`, ואז `npm run dev`.
 
-**הגדרה חד-פעמית:** צריך לרשום אפליקציה ב-Microsoft Entra כדי לקבל מזהה (Client ID) עבור OneDrive, ולפרסם את האתר ב-GitHub Pages. את הפרטים המלאים אפשר למצוא בחלק האנגלי.
+**הגדרה חד-פעמית:** "תיקייה במחשב" עובדת בלי שום הגדרה. עבור Google Drive, Dropbox ו-OneDrive צריך רישום חינמי אחד לכל שירות, ולשים את המזהה שמתקבל כמשתנה במאגר. את הפרטים המלאים אפשר למצוא בחלק האנגלי.
 
 **מגבלות שכדאי להכיר:**
 - באוניברסיטאות שמתחברות דרך מערכת ההזדהות של המוסד (SSO): תוסף הדפדפן שבתיקייה `extension/` מביא את הטוקן בלחיצה אחת.

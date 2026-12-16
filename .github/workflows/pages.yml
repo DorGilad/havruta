@@ -19,6 +19,8 @@ jobs:
       - run: npm run build
         env:
           VITE_MSAL_CLIENT_ID: ${{ vars.MSAL_CLIENT_ID }}
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+          VITE_DROPBOX_APP_KEY: ${{ vars.DROPBOX_APP_KEY }}
       - uses: actions/upload-pages-artifact@v3
         with: { path: dist }
   deploy:

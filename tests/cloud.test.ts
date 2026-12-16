@@ -1,0 +1,106 @@
+import "fake-indexeddb/auto";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { db, exportSnapshot, setKV, getKV } from "../src/db/db";
+import { vault } from "../src/crypto/vault";
+import { syncNow, BACKUP, VAULT } from "../src/cloud";
+import { CloudConflict, safeFileName, type CloudFile, type CloudProvider } from "../src/cloud/types";
+import { apiArg, dropbox } from "../src/cloud/dropbox";
+
+/** In-memory provider with versioned files, to test the sync engine. */
+function memoryCloud(opts: { conflictsBeforeSuccess?: number } = {}) {
+  const files = new Map<string, { data: unknown; v: number }>();
+  let conflicts = opts.conflictsBeforeSuccess ?? 0;
+  const p: CloudProvider & { files: typeof files } = {
+    files, id: "folder", name: "Mem",
+    available: async () => true, connected: async () => "mem", connect: async () => "mem", disconnect: async () => {}, silentReady: async () => true,
+    async read<T>(name: string): Promise<CloudFile<T> | null> {
+      const f = files.get(name);
+      return f ? { data: structuredClone(f.data) as T, etag: String(f.v) } : null;
+    },
+    async write(name, data, etag) {
+      const cur = files.get(name);
+      if (conflicts > 0 && name === BACKUP) { conflicts--; files.set(name, { data: cur?.data ?? data, v: (cur?.v ?? 0) + 1 }); throw new CloudConflict(); }
+      if (etag && cur && String(cur.v) !== etag) throw new CloudConflict();
+      files.set(name, { data: structuredClone(data), v: (cur?.v ?? 0) + 1 });
+    },
+    async saveText() {},
+  };
+  return p;
+}
+
+describe("cloud sync engine", () => {
+  it("never puts device-local keys (vault, cloud tokens) into the backup", async () => {
+    await setKV("cloud.folder.handle", { fake: true });
+    await setKV("vault.secrets", { x: 1 });
+    await setKV("settings.displayName", "Dana");
+    const keys = (await exportSnapshot()).kv.map((r) => r.key);
+    expect(keys).toContain("settings.displayName");
+    expect(keys.some((k) => k.startsWith("vault.") || k.startsWith("cloud."))).toBe(false);
+  });
+
+  it("first sync uploads; the vault is uploaded only when allowed", async () => {
+    await vault.wipe();
+    await vault.create("pin-123456");
+    const cloud = memoryCloud();
+    await setKV("settings.syncVault", false);
+    expect((await syncNow(cloud)).pulled).toBe(false);
+    expect(cloud.files.has(BACKUP)).toBe(true);
+    expect(cloud.files.has(VAULT)).toBe(false);
+    await setKV("settings.syncVault", true);
+    await syncNow(cloud);
+    expect(cloud.files.has(VAULT)).toBe(true);
+  }, 20000);
+
+  it("merges what another device uploaded", async () => {
+    const cloud = memoryCloud();
+    await syncNow(cloud);
+    const remote = cloud.files.get(BACKUP)!.data as any;
+    remote.posts.push({ id: "from-laptop", courseHash: "h", kind: "summary", author: "a", body: "x", tags: [], createdAt: 5, upvotes: 0 });
+    cloud.files.set(BACKUP, { data: remote, v: 99 });
+    expect((await syncNow(cloud)).pulled).toBe(true);
+    expect(await db.posts.get("from-laptop")).toBeTruthy();
+  });
+
+  it("retries when the cloud copy changed mid-sync", async () => {
+    const cloud = memoryCloud({ conflictsBeforeSuccess: 1 });
+    await syncNow(cloud);
+    expect(cloud.files.get(BACKUP)!.v).toBe(2);
+    expect(await getKV("cloud.lastSync", 0)).toBeGreaterThan(0);
+  });
+
+  it("makes safe file names", () => {
+    expect(safeFileName('סיכום: פרק 1/2 "חשוב"')).toBe("סיכום_ פרק 1_2 _חשוב_");
+  });
+});
+
+describe("dropbox provider", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("escapes non-ASCII in the Dropbox-API-Arg header", () => {
+    expect(apiArg({ path: "/summaries/סיכום.md" })).toBe('{"path":"/summaries/\\u05e1\\u05d9\\u05db\\u05d5\\u05dd.md"}');
+  });
+
+  it("reads, reports missing files, and turns 409 conflicts into CloudConflict", async () => {
+    await setKV("settings.dropboxAppKey", "app-key");
+    await vault.set("cloud:dropbox:refresh", "refresh-tok");
+    const calls: { url: string; init: RequestInit }[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+      calls.push({ url, init });
+      if (url.endsWith("/oauth2/token")) return new Response(JSON.stringify({ access_token: "acc", expires_in: 14400 }));
+      const arg = JSON.parse(String((init.headers as Record<string, string>)["Dropbox-API-Arg"] ?? "{}"));
+      if (url.endsWith("/files/download") && arg.path === "/missing.json") return new Response('{"error_summary":"path/not_found/"}', { status: 409 });
+      if (url.endsWith("/files/download")) return new Response('{"a":1}', { headers: { "Dropbox-API-Result": '{"rev":"r1"}' } });
+      if (url.endsWith("/files/upload") && arg.mode?.update === "stale") return new Response('{"error_summary":"path/conflict/file/"}', { status: 409 });
+      if (url.endsWith("/files/upload")) return new Response("{}");
+      return new Response("{}", { status: 404 });
+    }));
+    expect(await dropbox.read("missing.json")).toBeNull();
+    expect(await dropbox.read("havruta-backup.json")).toEqual({ data: { a: 1 }, etag: "r1" });
+    await expect(dropbox.write("havruta-backup.json", { b: 2 }, "stale")).rejects.toBeInstanceOf(CloudConflict);
+    await dropbox.write("havruta-backup.json", { b: 2 }, "r1");
+    const tokenCall = calls.find((c) => c.url.endsWith("/oauth2/token"))!;
+    expect(String(tokenCall.init.body)).toContain("grant_type=refresh_token");
+    expect(String(tokenCall.init.body)).not.toContain("secret");
+    expect(calls.filter((c) => c.url.endsWith("/oauth2/token")).length).toBe(1); // access token cached
+  });
+});

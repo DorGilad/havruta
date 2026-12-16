@@ -1,0 +1,112 @@
+/**
+ * Dropbox with OAuth 2 + PKCE from the browser (no app secret), "App folder" access:
+ * the app sees only Apps/<app name>/ in the user's Dropbox.
+ */
+import { getKV, setKV } from "../db/db";
+import { authorizeInPopup, pkcePair, redirectUri } from "./pkce";
+import { secrets } from "./secrets";
+import { CloudConflict, CloudNotConfigured, safeFileName, type CloudFile, type CloudProvider } from "./types";
+
+const REFRESH = "cloud:dropbox:refresh";
+const ACCOUNT = "cloud.dropbox.account";
+let access: { token: string; exp: number } | null = null;
+
+export async function dropboxAppKey(): Promise<string> {
+  return (await getKV<string>("settings.dropboxAppKey", "")) || import.meta.env.VITE_DROPBOX_APP_KEY || "";
+}
+
+/** Dropbox-API-Arg is an HTTP header, so non-ASCII characters must be \u-escaped. */
+export function apiArg(obj: unknown): string {
+  return JSON.stringify(obj).replace(/[\u007f-￿]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+}
+
+async function tokenRequest(body: Record<string, string>) {
+  const res = await fetch("https://api.dropboxapi.com/oauth2/token", { method: "POST", body: new URLSearchParams(body) });
+  if (!res.ok) throw new Error(`Dropbox auth ${res.status}`);
+  return res.json() as Promise<{ access_token: string; expires_in: number; refresh_token?: string }>;
+}
+
+async function accessToken(): Promise<string> {
+  if (access && access.exp > Date.now() + 60_000) return access.token;
+  const refresh = await secrets.get(REFRESH);
+  if (!refresh) throw new Error("NOT_SIGNED_IN");
+  const t = await tokenRequest({ grant_type: "refresh_token", refresh_token: refresh, client_id: await dropboxAppKey() });
+  access = { token: t.access_token, exp: Date.now() + t.expires_in * 1000 };
+  return access.token;
+}
+
+async function api(url: string, init: RequestInit) {
+  return fetch(url, { ...init, headers: { ...(init.headers ?? {}), authorization: `Bearer ${await accessToken()}` } });
+}
+
+async function isConflict(res: Response) {
+  if (res.status !== 409) return false;
+  const text = await res.clone().text();
+  return text.includes("conflict");
+}
+
+export const dropbox: CloudProvider = {
+  id: "dropbox",
+  name: "Dropbox",
+  available: async () => !!(await dropboxAppKey()),
+  async connected() { return (await secrets.get(REFRESH)) ? getKV<string>(ACCOUNT, "Dropbox") : null; },
+  async connect() {
+    const clientId = await dropboxAppKey();
+    if (!clientId) throw new CloudNotConfigured("dropbox");
+    const { verifier, challenge } = await pkcePair();
+    const state = crypto.randomUUID();
+    const url = new URL("https://www.dropbox.com/oauth2/authorize");
+    Object.entries({ client_id: clientId, response_type: "code", code_challenge: challenge, code_challenge_method: "S256", redirect_uri: redirectUri(), token_access_type: "offline", state })
+      .forEach(([k, v]) => url.searchParams.set(k, v));
+    const code = await authorizeInPopup(url, state);
+    const t = await tokenRequest({ code, grant_type: "authorization_code", code_verifier: verifier, client_id: clientId, redirect_uri: redirectUri() });
+    if (!t.refresh_token) throw new Error("NO_REFRESH_TOKEN");
+    await secrets.set(REFRESH, t.refresh_token);
+    access = { token: t.access_token, exp: Date.now() + t.expires_in * 1000 };
+    let label = "Dropbox";
+    try {
+      const me = await (await api("https://api.dropboxapi.com/2/users/get_current_account", { method: "POST" })).json();
+      label = me.email || me.name?.display_name || label;
+    } catch { /* label stays generic */ }
+    await setKV(ACCOUNT, label);
+    return label;
+  },
+  async disconnect() {
+    try { await api("https://api.dropboxapi.com/2/auth/token/revoke", { method: "POST" }); } catch { /* already revoked */ }
+    access = null;
+    await secrets.remove(REFRESH);
+  },
+  async silentReady() {
+    try { await accessToken(); return true; } catch { return false; }
+  },
+  async read<T>(name: string): Promise<CloudFile<T> | null> {
+    const res = await api("https://content.dropboxapi.com/2/files/download", { method: "POST", headers: { "Dropbox-API-Arg": apiArg({ path: `/${name}` }) } });
+    if (res.status === 409) return null; // path/not_found
+    if (!res.ok) throw new Error(`Dropbox ${res.status}`);
+    let rev = JSON.parse(res.headers.get("Dropbox-API-Result") ?? "{}").rev as string | undefined;
+    const data = (await res.json()) as T;
+    if (!rev) {
+      const meta = await (await api("https://api.dropboxapi.com/2/files/get_metadata", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: `/${name}` }) })).json();
+      rev = meta.rev;
+    }
+    return { data, etag: rev ?? "" };
+  },
+  async write(name, data, etag) {
+    const mode = etag ? { ".tag": "update", update: etag } : "overwrite";
+    const res = await api("https://content.dropboxapi.com/2/files/upload", {
+      method: "POST",
+      headers: { "content-type": "application/octet-stream", "Dropbox-API-Arg": apiArg({ path: `/${name}`, mode, mute: true }) },
+      body: JSON.stringify(data),
+    });
+    if (await isConflict(res)) throw new CloudConflict();
+    if (!res.ok) throw new Error(`Dropbox ${res.status}`);
+  },
+  async saveText(fileName, text) {
+    const res = await api("https://content.dropboxapi.com/2/files/upload", {
+      method: "POST",
+      headers: { "content-type": "application/octet-stream", "Dropbox-API-Arg": apiArg({ path: `/summaries/${safeFileName(fileName)}.md`, mode: "overwrite", autorename: false, mute: true }) },
+      body: new TextEncoder().encode(text),
+    });
+    if (!res.ok) throw new Error(`Dropbox ${res.status}`);
+  },
+};

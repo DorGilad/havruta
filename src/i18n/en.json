@@ -40,7 +40,7 @@
     "bad": "Wrong PIN",
     "wipe": "Forgot PIN? Reset this device",
     "wipeConfirm": "This deletes the encrypted keys on this device (courses and posts stay). Continue?",
-    "restore": "Restore keys from OneDrive"
+    "restore": "Restore from my cloud"
   },
   "dash": {
     "title": "My courses",
@@ -127,8 +127,6 @@
     "upvote": "Helpful",
     "hide": "Hide",
     "block": "Hide this author",
-    "saveOneDrive": "Save to OneDrive",
-    "saved": "Saved to OneDrive",
     "empty": "No posts yet. Be the first to share!",
     "all": "All",
     "anonymous": "Student",
@@ -142,7 +140,6 @@
     "refusal": "The model declined this request.",
     "cost": "≈ ${{cost}} · {{input}} in / {{output}} out tokens",
     "share": "Share to course feed",
-    "save": "Save to OneDrive",
     "noMaterial": "Sync the course materials first."
   },
   "groups": {
@@ -172,12 +169,6 @@
     "keyHint": "Your key is encrypted with your PIN and sent only to the provider.",
     "budget": "Monthly budget (USD, 0 = no limit)",
     "spent": "Estimated spend this month: ${{amount}}",
-    "onedrive": "OneDrive sync",
-    "clientId": "Microsoft app (client) ID",
-    "clientIdHint": "Register a free \"Single-page application\" in Microsoft Entra, redirect URI = this page's address.",
-    "signIn": "Sign in with Microsoft",
-    "signOut": "Sign out",
-    "signedInAs": "Signed in as {{name}}",
     "syncNow": "Sync now",
     "lastSync": "Last sync: {{date}}",
     "syncVault": "Also back up my encrypted keys (zero-knowledge)",
@@ -217,5 +208,38 @@
     "faqBody": "Groups the {{count}} questions in the course feed into themes, with suggested answers.",
     "faq": "Build FAQ (AI)",
     "noQuestions": "No questions in the course feed yet."
+  },
+  "cloud": {
+    "title": "Cloud backup & sync",
+    "intro": "Choose where Havruta keeps your backup and saved summaries. Only you can see these files.",
+    "desc": {
+      "gdrive": "\"Havruta\" folder in your Drive",
+      "onedrive": "App folder in your OneDrive",
+      "dropbox": "Apps/Havruta in your Dropbox",
+      "folder": "Any folder, e.g. iCloud Drive (Chrome/Edge)"
+    },
+    "folderName": "Folder on this computer",
+    "notSetUp": "Not set up on this site yet",
+    "notSetUpLong": "The site owner hasn't connected {{name}} yet (a free one-time registration). You can pick another option for now.",
+    "folderUnsupported": "This browser can't open local folders. Use Chrome or Edge on a computer, or pick a cloud.",
+    "folderHint": "Choose a folder inside iCloud Drive, Google Drive, Dropbox or OneDrive on your computer, and their app syncs it to the cloud for you. No sign-in needed.",
+    "chooseFolder": "Choose folder",
+    "connect": "Connect {{name}}",
+    "connectedAs": "Connected: {{account}}",
+    "disconnect": "Disconnect",
+    "syncedFirst": "Backed up.",
+    "syncedMerged": "Synced: merged with the copy in the cloud.",
+    "restored": "Keys restored. Lock and unlock with the PIN you used on your other device.",
+    "nothingToRestore": "No Havruta backup found in {{name}}.",
+    "autoSync": "Sync automatically every 10 minutes",
+    "cancelled": "Cancelled.",
+    "popupBlocked": "The browser blocked the sign-in window. Allow pop-ups for this site and try again.",
+    "folderPermission": "Havruta needs permission for the folder again. Click Sync now and allow it.",
+    "advanced": "Advanced: use my own app ID",
+    "clientId": "App / client ID",
+    "clientIdHint": "Only for site owners. Register a web app and allow this address:",
+    "save": "Save to cloud",
+    "savedTo": "Saved to {{name}}",
+    "noCloud": "Choose a cloud in Settings first."
   }
 }

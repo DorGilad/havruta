@@ -4,9 +4,9 @@ import { LANGUAGES } from "../i18n";
 import { db, exportSnapshot, getKV, importSnapshot, setKV } from "../db/db";
 import { vault } from "../crypto/vault";
 import { DEFAULT_LLM, MODELS, getLlmSettings, keyName, monthSpend, type LlmSettings, type Provider } from "../llm/client";
-import { currentAccount, msalClientId, resetMsal, restoreVault, signIn, signOut, syncNow } from "../onedrive/graph";
+import { CloudSettings } from "../components/CloudSettings";
 import { DEFAULT_RELAYS } from "../social/nostr";
-import { Alert, Button, Card, Field, Input, Select, Textarea, errMsg, formatDate } from "../components/ui";
+import { Alert, Button, Card, Field, Input, Select, Textarea, errMsg } from "../components/ui";
 
 export function SettingsPage() {
   const { t, i18n } = useTranslation();
@@ -22,7 +22,7 @@ export function SettingsPage() {
         <KVInput k="settings.displayName" label={t("settings.displayName")} />
       </Card>
       <AiSettings />
-      <OneDriveSettings />
+      <CloudSettings />
       <Card className="space-y-3">
         <h2 className="font-semibold">{t("settings.network")}</h2>
         <RelaysInput />
@@ -97,52 +97,6 @@ function AiSettings() {
       </Field>
       <p className="text-xs text-slate-500">{t("settings.spent", { amount: spent.toFixed(2) })}</p>
       {msg && <Alert tone="success">{msg}</Alert>}
-    </Card>
-  );
-}
-
-function OneDriveSettings() {
-  const { t, i18n } = useTranslation();
-  const [clientId, setClientId] = useState("");
-  const [name, setName] = useState<string | null>(null);
-  const [last, setLast] = useState(0);
-  const [syncVault, setSyncVault] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ tone: "error" | "success"; text: string } | null>(null);
-
-  useEffect(() => {
-    msalClientId().then(setClientId);
-    currentAccount().then((a) => setName(a?.name ?? a?.username ?? null));
-    getKV<number>("onedrive.lastSync", 0).then(setLast);
-    getKV<boolean>("settings.syncVault", true).then(setSyncVault);
-  }, []);
-
-  const run = async (fn: () => Promise<void>) => {
-    setBusy(true); setMsg(null);
-    try { await fn(); } catch (e) { setMsg({ tone: "error", text: errMsg(e) }); } finally { setBusy(false); }
-  };
-
-  return (
-    <Card className="space-y-3">
-      <h2 className="font-semibold">{t("settings.onedrive")}</h2>
-      <Field label={t("settings.clientId")} hint={<>{t("settings.clientIdHint")} <code dir="ltr">{location.origin + location.pathname}</code></>}>
-        <Input dir="ltr" value={clientId} onChange={(e) => setClientId(e.target.value)} onBlur={async () => { await setKV("settings.msalClientId", clientId.trim()); resetMsal(); }} />
-      </Field>
-      {name ? (
-        <>
-          <p className="text-sm">{t("settings.signedInAs", { name })}</p>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={syncVault} onChange={async (e) => { setSyncVault(e.target.checked); await setKV("settings.syncVault", e.target.checked); }} />{t("settings.syncVault")}</label>
-          <div className="flex flex-wrap gap-2">
-            <Button disabled={busy} onClick={() => run(async () => { await syncNow(); setLast(Date.now()); setMsg({ tone: "success", text: t("common.done") }); })}>{busy ? t("common.syncing") : t("settings.syncNow")}</Button>
-            <Button variant="subtle" disabled={busy} onClick={() => run(async () => { if (await restoreVault()) setMsg({ tone: "success", text: t("common.done") }); })}>{t("settings.restore")}</Button>
-            <Button variant="ghost" onClick={() => run(async () => { await signOut(); setName(null); })}>{t("settings.signOut")}</Button>
-          </div>
-          {last > 0 && <p className="text-xs text-slate-500">{t("settings.lastSync", { date: formatDate(last, i18n.language) })}</p>}
-        </>
-      ) : (
-        <Button disabled={!clientId || busy} onClick={() => run(async () => { const a = await signIn(); setName(a.name ?? a.username); })}>{t("settings.signIn")}</Button>
-      )}
-      {msg && <Alert tone={msg.tone}>{msg.text}</Alert>}
     </Card>
   );
 }

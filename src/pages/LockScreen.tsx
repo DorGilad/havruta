@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { vault } from "../crypto/vault";
 import { Alert, Button, Card, Field, Input, errMsg } from "../components/ui";
-import { msalClientId, restoreVault, signIn } from "../onedrive/graph";
+import { PROVIDERS, restoreVault, setActiveProvider, type CloudProvider } from "../cloud";
+import { providerLabel } from "../components/CloudSettings";
 
 export function LockScreen() {
   const { t } = useTranslation();
@@ -11,9 +12,13 @@ export function LockScreen() {
   const [pin2, setPin2] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
-  const [canRestore, setCanRestore] = useState(false);
+  const [restorable, setRestorable] = useState<CloudProvider[]>([]);
+  const [showRestore, setShowRestore] = useState(false);
 
-  useEffect(() => { vault.exists().then(setExists); msalClientId().then((id) => setCanRestore(!!id)); }, []);
+  useEffect(() => {
+    vault.exists().then(setExists);
+    Promise.all(PROVIDERS.map(async (p) => ((await p.available()) ? p : null))).then((l) => setRestorable(l.filter((p): p is CloudProvider => !!p)));
+  }, []);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -31,11 +36,13 @@ export function LockScreen() {
     }
   }
 
-  async function restore() {
+  async function restore(p: CloudProvider) {
     setErr("");
     try {
-      await signIn();
-      if (await restoreVault()) setExists(true);
+      if (!(await p.connected())) await p.connect();
+      await setActiveProvider(p.id);
+      if (await restoreVault(p)) setExists(true);
+      else setErr(t("cloud.nothingToRestore", { name: providerLabel(p, t) }));
     } catch (e) { setErr(errMsg(e)); }
   }
 
@@ -55,7 +62,9 @@ export function LockScreen() {
           {!exists && <Field label={t("lock.confirm")}><Input type="password" autoComplete="new-password" value={pin2} onChange={(e) => setPin2(e.target.value)} /></Field>}
           {err && <Alert tone="error">{err}</Alert>}
           <Button type="submit" disabled={busy} className="w-full">{busy ? t("common.loading") : exists ? t("lock.unlock") : t("lock.create")}</Button>
-          {!exists && canRestore && <Button type="button" variant="subtle" className="w-full" onClick={restore}>{t("lock.restore")}</Button>}
+          {!exists && restorable.length > 0 && (!showRestore
+            ? <Button type="button" variant="subtle" className="w-full" onClick={() => setShowRestore(true)}>{t("lock.restore")}</Button>
+            : <div className="grid gap-2 sm:grid-cols-2">{restorable.map((p) => <Button key={p.id} type="button" variant="subtle" onClick={() => restore(p)}>{providerLabel(p, t)}</Button>)}</div>)}
           {exists && (
             <button type="button" className="w-full text-center text-xs text-slate-500 hover:underline"
               onClick={async () => { if (confirm(t("lock.wipeConfirm"))) { await vault.wipe(); setExists(false); } }}>
