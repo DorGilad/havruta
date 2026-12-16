@@ -11,6 +11,13 @@ export interface Institution {
   auth: AuthMethod[];
   /** true = URL confirmed from the institution's own pages; false = best guess, user should verify. */
   verified: boolean;
+  /**
+   * The site's Moodle app is set to log in "via the app" (tool_mobile typeoflogin), so launch.php
+   * answers "plugin not configured" to a student who is already signed in. It still works right
+   * after a fresh login: launch.php sets a tool_mobile_launch cookie before that check, and after the
+   * next login Moodle sends the browser back to launch.php (hook_callbacks::after_login_completed).
+   */
+  launchNeedsRelogin?: boolean;
   /** i18n key under "inst." for a short note shown under the Moodle address */
   notes?: string;
 }
@@ -24,7 +31,7 @@ export const INSTITUTIONS: Institution[] = [
   { id: "il-technion", name: { he: "הטכניון", en: "Technion" }, country: "IL", baseUrl: "https://moodle{yy}.technion.ac.il", rotatesYearly: true, auth: ["sso", "manual-token"], verified: true, notes: "yearly" },
   { id: "il-huji", name: { he: "האוניברסיטה העברית", en: "Hebrew University" }, country: "IL", baseUrl: "https://moodle.huji.ac.il", auth: ["sso", "manual-token"], verified: true, notes: "hujiYearly" },
   { id: "il-bgu", name: { he: "אוניברסיטת בן-גוריון", en: "Ben-Gurion University" }, country: "IL", baseUrl: "https://moodle.bgu.ac.il/moodle", auth: ["password", "sso", "manual-token"], verified: true },
-  { id: "il-haifa", name: { he: "אוניברסיטת חיפה", en: "University of Haifa" }, country: "IL", baseUrl: "https://mw{yy}.haifa.ac.il", rotatesYearly: true, auth: ["password", "manual-token"], verified: true, notes: "yearlyPassword" },
+  { id: "il-haifa", name: { he: "אוניברסיטת חיפה", en: "University of Haifa" }, country: "IL", baseUrl: "https://mw{yy}.haifa.ac.il", rotatesYearly: true, auth: ["sso", "manual-token"], launchNeedsRelogin: true, verified: true, notes: "yearlyPassword" },
   { id: "il-biu", name: { he: "אוניברסיטת בר-אילן", en: "Bar-Ilan University" }, country: "IL", baseUrl: "https://lemida.biu.ac.il", auth: ["sso", "manual-token"], verified: false },
   { id: "il-openu", name: { he: "האוניברסיטה הפתוחה", en: "Open University of Israel" }, country: "IL", baseUrl: "https://opal.openu.ac.il", auth: ["sso", "manual-token"], verified: false },
   { id: "il-ariel", name: { he: "אוניברסיטת אריאל", en: "Ariel University" }, country: "IL", baseUrl: "https://moodle.ariel.ac.il", auth: ["sso", "manual-token"], verified: false },

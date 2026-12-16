@@ -156,7 +156,9 @@
         "NO_PENDING": "The request expired (30 minutes) or started on another device. Tap \"Open Moodle to sign in\" again and copy the new link.",
         "WRONG_SITE": "This link belongs to another request or site. Tap \"Open again\" and copy the link from the new page."
       },
-      "notConfigured": "If Moodle shows \"Plugin not configured or not available\", your institution signs in with a username and password: use the \"Username & password\" tab below."
+      "notConfigured": "If Moodle shows \"Plugin not configured or not available\": sign out of Moodle and sign in again within 15 minutes, in the same browser. After signing in, Moodle moves to the page with the link.",
+      "reloginSite": "This institution needs one extra step: after opening Moodle, sign out and sign in again. That makes Moodle hand over the link.",
+      "step1relogin": "Open Moodle. If it says \"Plugin not configured or not available\", that is expected: sign out of Moodle (your picture at the top → Log out) and sign in again, within 15 minutes, in the same browser. Right after signing in, Moodle moves to the \"Confirmed\" page."
     },
     "passwordSite": "At this institution you sign in with your Moodle username and password, the same details as in the Moodle app. Works on phones too, no extension."
   },
@@ -622,7 +624,7 @@
     "yearly": "Each academic year has a new site (moodle25, moodle26…). Havruta picks the current year for you.",
     "hujiYearly": "The address moves to the current year after Rosh HaShana.",
     "demo": "Public demo site that resets hourly. Try student / sandbox.",
-    "yearlyPassword": "Every academic year has a new site (mw25, mw26…). Havruta picks the current year for you."
+    "yearlyPassword": "Each academic year has a new site (mw25, mw26…). Havruta picks the current year for you."
   },
   "grades": {
     "title": "My grades",

@@ -26,6 +26,7 @@ export function Connect() {
   // Sites whose Moodle app logs in with username + password block the browser path (launch.php):
   // there neither the extension nor the copied link can work, so don't offer them.
   const browserLogin = !inst || inst.auth.includes("sso");
+  const relogin = !!inst?.launchNeedsRelogin;
   // Copy-the-link login: started here, finished when the student pastes Moodle's app link.
   const [linkStarted, setLinkStarted] = useState(() => !!pendingLinkLogin());
   const [appLink, setAppLink] = useState("");
@@ -141,6 +142,7 @@ export function Connect() {
           <Input dir="ltr" type="url" required value={siteUrl} onChange={(e) => setSiteUrl(e.target.value)} />
         </Field>
         {!browserLogin && <Alert tone="info">🔑 {t("connect.passwordSite")}</Alert>}
+        {relogin && <Alert tone="info">🔁 {t("connect.link.reloginSite")}</Alert>}
         {hasExt && browserLogin && (
           <div className="space-y-1 rounded-xl border border-brand-100 bg-brand-50 p-4">
             <Button type="button" className="w-full" onClick={viaExtension} disabled={busy}>🎓 {t("connect.viaUniversity")}</Button>
@@ -156,7 +158,7 @@ export function Connect() {
             <li className="flex gap-3">
               <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-emerald-600 text-xs font-bold text-white">1</span>
               <div className="flex-1 space-y-1">
-                <p>{t("connect.link.step1")}</p>
+                <p>{relogin ? t("connect.link.step1relogin") : t("connect.link.step1")}</p>
                 <Button type="button" variant={linkStarted ? "subtle" : "primary"} onClick={openMoodleForLink} disabled={busy}>🔐 {linkStarted ? t("connect.link.openAgain") : t("connect.link.open")}</Button>
               </div>
             </li>
