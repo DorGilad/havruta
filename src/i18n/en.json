@@ -121,14 +121,14 @@
     "tokenField": "Moodle web-service token",
     "submit": "Connect",
     "passwordNote": "Your password is sent only to your institution's Moodle and is never stored. Only the resulting token is saved, encrypted.",
-    "ssoTitle": "Can't use the extension?",
-    "ssoBody": "Some sites let you copy a token from Moodle → Preferences → Security keys (\"Moodle mobile web service\"), but most universities show that page only to staff. If your site has no username/password login and no Security keys page, the browser extension is the way to connect.",
+    "ssoTitle": "Manual token",
+    "ssoBody": "Some sites let you copy a token from Moodle → Preferences → Security keys (\"Moodle mobile web service\"). At most universities that page is empty; then use \"Connect without an extension\" above.",
     "cors": "Your browser couldn't reach this Moodle (blocked by the site's CORS policy or network). Try pasting a token, or set a personal proxy in Settings.",
     "success": "Connected as {{name}}",
     "auto": "Get token automatically",
     "autoHint": "Uses the Havruta browser extension: you log in to Moodle in a new tab (SSO works) and the token comes back here.",
     "autoWaiting": "Waiting for you to approve and log in to Moodle in the new tab…",
-    "installExt": "Install the Havruta browser extension to get the token in one click (works with SSO).",
+    "installExt": "Optional: the Havruta browser extension skips copying the link and connects in one click.",
     "installSteps": "Download, unzip, open chrome://extensions, turn on Developer mode, click \"Load unpacked\" and choose the folder.",
     "download": "Download extension",
     "extCancelled": "Cancelled.",
@@ -522,13 +522,13 @@
       "free": "100% free",
       "noServer": "No server, no tracking",
       "languages": "Hebrew and English",
-      "moodle": "Technion, Tel Aviv, Hebrew U, Ben-Gurion and more"
+      "moodle": "Technion, Haifa, Tel Aviv and more"
     },
     "featuresTitle": "What's in Havruta",
     "features": {
       "courses": {
         "title": "Every course in one place",
-        "body": "Connect once to your institution's Moodle and see all your courses, materials and assignments. Works offline too."
+        "body": "Connect once to your institution's Moodle and see every course, material, assignment and grade, earlier years too. Works offline as well."
       },
       "reminders": {
         "title": "Never miss a deadline",
@@ -548,7 +548,7 @@
       },
       "cloud": {
         "title": "Backup to your own cloud",
-        "body": "Everything syncs to your Google Drive or Dropbox and moves easily to your phone or another computer."
+        "body": "Everything syncs to your Google Drive or Dropbox. And you connect your phone from your computer with one QR scan."
       }
     },
     "privacyTitle": "Privacy isn't a clause in the terms. It's how it's built.",
@@ -567,7 +567,7 @@
       },
       "s2": {
         "title": "Connect Moodle",
-        "body": "Pick your institution and connect. On a computer, a small Chrome extension does it in one click, university sign-in included."
+        "body": "Pick your institution and sign in as usual, university sign-in included. Copy one link, nothing to install."
       },
       "s3": {
         "title": "Learn together",

@@ -1,24 +1,53 @@
-# Publishing the extension for free (Edge and Firefox)
+# פרסום התוסף בחינם: Edge ו-Firefox
 
-The package `public/havruta-extension.zip` (built by `npm run build`) is the same for every store.
-It has no localhost permissions and works with Chrome, Edge and Firefox.
+החבילה זהה לשתי החנויות: https://havruta-app.github.io/havruta-extension.zip (גרסה 0.5.0, נבנית ב-`npm run build`).
+אין בה הרשאות localhost, והיא עוברת את בדיקת Mozilla (`web-ext lint`) עם 0 שגיאות ואזהרה צפויה אחת.
 
-## Microsoft Edge Add-ons (free)
-1. Sign up at https://partner.microsoft.com/dashboard/microsoftedge (free developer account).
-2. **Create new extension** → upload `havruta-extension.zip`.
-3. Reuse the texts from `docs/chrome-web-store.md` (description, permission reasons, privacy policy https://havruta-app.github.io/privacy.html).
-4. Review usually takes a few business days.
+התוסף לא חובה: אפשר להתחבר גם בלי תוסף (העתקת קישור) ולחבר טלפון ב-QR. התוסף רק חוסך את ההעתקה.
 
-## Firefox Add-ons (free)
-1. Sign in at https://addons.mozilla.org/developers/ → **Submit a New Add-on** → **On this site**.
-2. Upload the same zip. The manifest already has the Firefox id (`havruta@havruta-app.github.io`) and
-   declares that it collects no data (`data_collection_permissions: none`).
-3. Firefox asks the user for site permissions: the extension asks for each Moodle site when the user clicks "Allow".
-4. Check before uploading: `npx web-ext lint --source-dir <unzipped folder>` (expected: 0 errors; one warning that
-   Firefox ignores `background.service_worker`, since it uses `background.scripts`).
+## טקסטים משותפים (להעתקה)
 
-## What the extension handles (0.4.0)
-- Moodle's HTTP redirect to `<scheme>://token=…` (any scheme a site forces).
-- Moodle's launch page with a link instead of a redirect (after a confirmed SSO login, or iOS user agents).
-- Logins that end in another tab: the token is matched by its one-time passport.
-- `wwwroot` differences: `http`/`https`, `www.`, letter case, trailing slash. The app then stores Moodle's own address.
+- **שם:** Havruta – Moodle connector (חברותא – מחבר Moodle)
+- **תיאור קצר:** Connects your own Moodle account to the Havruta study app after you sign in (university SSO included). The key goes only to your Havruta tab.
+- **תיאור מלא:**
+  Havruta is a free, serverless study app for Moodle students. This extension does one thing: after you sign in to your university's Moodle in the usual way, it catches the key Moodle gives its official mobile app and hands it to the Havruta tab that asked for it. It has no server, collects nothing, and asks for access to each Moodle site only after you click "Allow". Open source: https://github.com/havruta-app/havruta-app.github.io
+- **קטגוריה:** Education
+- **מדיניות פרטיות:** https://havruta-app.github.io/privacy.html
+- **אתר:** https://havruta-app.github.io
+- **הסבר להרשאות:**
+  - `webRequest`: reads Moodle's `moodlemobile://token=` redirect on the user's own Moodle site.
+  - `scripting`: reads the "launch the app" link when Moodle shows a page instead of a redirect.
+  - `storage`: keeps the pending sign-in request while the user signs in.
+  - Optional host permission (`https://*/*`): requested per Moodle site, only after the user clicks Allow.
+- **תמונות:** בתיקייה `docs/store-assets/`: שלושה צילומי מסך 1280×800, תמונת קידום 440×280. האייקון: `extension/icon128.png`.
+
+## Microsoft Edge Add-ons (חינם)
+
+1. נכנסים ל-https://partner.microsoft.com/dashboard/microsoftedge/public/login?ref=dd עם **חשבון Microsoft פרטי** (Outlook/Hotmail, לא חשבון האוניברסיטה).
+2. נרשמים כמפתח: **Account type: Individual**, ממלאים שם ומייל. אין תשלום.
+3. **Create new extension** ← מעלים את `havruta-extension.zip`.
+4. **Availability:** Public, כל השווקים.
+5. **Properties:** Category: Education, Privacy policy: הקישור למעלה, Website: הקישור למעלה.
+6. **Store listings** ← שפה English (ואם רוצים גם Hebrew): התיאורים מלמעלה, האייקון וצילומי המסך.
+7. **Submit**. הבדיקה לוקחת בדרך כלל עד 7 ימי עבודה. בשדה "Notes for certification" מדביקים את הסבר ההרשאות.
+
+## Firefox Add-ons (חינם, כולל Firefox לאנדרואיד)
+
+1. נכנסים ל-https://addons.mozilla.org/developers/ עם חשבון Mozilla (נפתח בחינם עם מייל).
+2. **Submit a New Add-on** ← **On this site** ← מעלים את אותו zip.
+3. סימון **Firefox for Android** בנוסף ל-Firefox: התוסף מוגדר גם לאנדרואיד (`gecko_android`), כך שסטודנטים עם Firefox בטלפון יוכלו להתקין אותו.
+4. "Do you need to submit source code?": **No** (הקוד לא מכווץ ולא עבר build).
+5. ממלאים את התיאורים, הקטגוריה (Education / Other) ומדיניות הפרטיות.
+6. בהערות לבודק מדביקים את הסבר ההרשאות. הבדיקה לוקחת בדרך כלל מכמה שעות עד כמה ימים.
+
+## אחרי האישור
+
+שולחים לי את שני הקישורים לדפי התוסף בחנויות, ואחליף באתר את "הורדת התוסף" בכפתורי "הוספה ל-Edge" ו"הוספה ל-Firefox".
+חשוב: Chrome לא מתקין תוספים מחנות Edge. משתמשי Chrome ימשיכו עם ההתחברות בלי תוסף (או התקנה ידנית), עד שיהיה טעם לשלם 5$ לחנות של Chrome.
+
+## מה התוסף יודע לטפל בו (0.5.0)
+- הפניה של Moodle ל-`<scheme>://token=…` (גם scheme שהמוסד כופה).
+- דף עם קישור במקום הפניה (אחרי SSO שדורש אישור, או ב-iOS).
+- התחברות שמסתיימת בלשונית אחרת: הטוקן מזוהה לפי ה-passport החד-פעמי.
+- הבדלים בכתובת (`http`/`https`, `www.`, אותיות גדולות, `/` בסוף). האפליקציה שומרת אחר כך את הכתובת הרשמית של Moodle.
+- Firefox לאנדרואיד: מוגדר, אבל עוד לא נבדק בטלפון אמיתי.
