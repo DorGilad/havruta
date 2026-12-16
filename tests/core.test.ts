@@ -373,3 +373,11 @@ describe("SSO return address", () => {
     expect(wants.searchParams.get("confirmed")).toBe("1");
   });
 });
+
+describe("yearly addresses", () => {
+  it("fills both short and full academic years", async () => {
+    const { resolveBaseUrl } = await import("../src/moodle/institutions");
+    expect(resolveBaseUrl({ baseUrl: "https://moodle.tau.ac.il/{yyyy}" }, "26")).toBe("https://moodle.tau.ac.il/2026");
+    expect(resolveBaseUrl({ baseUrl: "https://moodle{yy}.technion.ac.il" }, "26")).toBe("https://moodle26.technion.ac.il");
+  });
+});

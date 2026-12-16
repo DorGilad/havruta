@@ -4,7 +4,7 @@ export interface Institution {
   id: string;
   name: { he: string; en: string };
   country: string; // ISO-3166 alpha-2
-  /** Base URL of the Moodle site. `{yy}` is replaced by the 2-digit academic year when the site rotates yearly. */
+  /** Base URL of the Moodle site. `{yy}` / `{yyyy}` are replaced by the academic year (the year it starts in) when the site rotates yearly. */
   baseUrl: string;
   rotatesYearly?: boolean;
   /** Login methods we expect to work. SSO sites need the manual-token or extension bridge. */
@@ -33,7 +33,7 @@ export interface Institution {
  * Entries marked verified:false are educated guesses and must be confirmed by the user.
  */
 export const INSTITUTIONS: Institution[] = [
-  { id: "il-tau", name: { he: "אוניברסיטת תל אביב", en: "Tel Aviv University" }, country: "IL", baseUrl: "https://moodle.tau.ac.il", auth: ["sso", "manual-token"], verified: true },
+  { id: "il-tau", name: { he: "אוניברסיטת תל אביב", en: "Tel Aviv University" }, country: "IL", baseUrl: "https://moodle.tau.ac.il/{yyyy}", rotatesYearly: true, auth: ["sso", "manual-token"], verified: true, notes: "tauYearly" },
   { id: "il-technion", name: { he: "הטכניון", en: "Technion" }, country: "IL", baseUrl: "https://moodle{yy}.technion.ac.il", rotatesYearly: true, auth: ["sso", "manual-token"], verified: true, notes: "yearly" },
   { id: "il-huji", name: { he: "האוניברסיטה העברית", en: "Hebrew University" }, country: "IL", baseUrl: "https://moodle.huji.ac.il", auth: ["sso", "manual-token"], verified: true, notes: "hujiYearly" },
   { id: "il-bgu", name: { he: "אוניברסיטת בן-גוריון", en: "Ben-Gurion University" }, country: "IL", baseUrl: "https://moodle.bgu.ac.il/moodle", auth: ["password", "sso", "manual-token"], verified: true },
@@ -55,5 +55,5 @@ export function academicYY(now = new Date()): string {
 }
 
 export function resolveBaseUrl(inst: Pick<Institution, "baseUrl">, yy = academicYY()): string {
-  return inst.baseUrl.replace("{yy}", yy).replace(/\/+$/, "");
+  return inst.baseUrl.replace("{yyyy}", `20${yy}`).replace("{yy}", yy).replace(/\/+$/, "");
 }
