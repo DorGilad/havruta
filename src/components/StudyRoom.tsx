@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef, useState } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Group } from "../db/db";
 import { getKV } from "../db/db";
@@ -60,6 +60,16 @@ function RoomView({ room, groupName, onLeave }: { room: StudyRoom; groupName: st
   const peers = room.view();
   const [voiceErr, setVoiceErr] = useState("");
   const crowded = peers.length + 1 > MESH_LIMIT;
+  const canShare = typeof navigator.mediaDevices?.getDisplayMedia === "function";
+  async function video(kind: "camera" | "screen") {
+    setVoiceErr("");
+    try { if (kind === "camera") await room.startCamera(); else await room.startScreen(); }
+    catch (e) {
+      const m = errMsg(e);
+      if (kind === "screen" && /NotAllowed|Permission/.test(m)) return; // closed the picker
+      setVoiceErr(/NotAllowed|Permission/.test(m) ? t("room.camDenied") : /NotFound|DevicesNotFound/.test(m) ? t("room.noCam") : m);
+    }
+  }
 
   return (
     <Card className="space-y-4 border-brand-600">
@@ -80,6 +90,12 @@ function RoomView({ room, groupName, onLeave }: { room: StudyRoom; groupName: st
             try { await room.joinVoice(); } catch (e) { setVoiceErr(errMsg(e).includes("Permission") || errMsg(e).includes("NotAllowed") ? t("room.micDenied") : errMsg(e)); }
           }}>🎙️ {t("room.joinVoice")}</Button>
         )}
+        {room.videoKind === "camera"
+          ? <Button variant="subtle" onClick={() => room.stopVideo()} aria-pressed>📷 {t("room.camOff")}</Button>
+          : <Button variant="subtle" onClick={() => void video("camera")}>📷 {t("room.camOn")}</Button>}
+        {canShare && (room.videoKind === "screen"
+          ? <Button variant="subtle" onClick={() => room.stopVideo()} aria-pressed>🖥️ {t("room.shareStop")}</Button>
+          : <Button variant="subtle" onClick={() => void video("screen")}>🖥️ {t("room.share")}</Button>)}
         <Button variant="subtle" className="ms-auto !border-red-200 !text-red-700 hover:!bg-red-50" onClick={onLeave}>🚪 {t("room.leave")}</Button>
       </div>
       {voiceErr && <Alert tone="error">{voiceErr}</Alert>}
@@ -88,6 +104,7 @@ function RoomView({ room, groupName, onLeave }: { room: StudyRoom; groupName: st
       {crowded && <Alert tone="warn">{t("room.crowded", { max: MESH_LIMIT })}</Alert>}
 
       <Participants room={room} peers={peers} />
+      <VideoGrid room={room} peers={peers} />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="space-y-4">
@@ -137,6 +154,36 @@ function Participants({ room, peers }: { room: StudyRoom; peers: PeerView[] }) {
       {peers.some((p) => p.status === "failed") && <p className="mt-2 text-xs text-red-700">{t("room.failedHint")}</p>}
     </div>
   );
+}
+
+function VideoGrid({ room, peers }: { room: StudyRoom; peers: PeerView[] }) {
+  const { t } = useTranslation();
+  const [focus, setFocus] = useState<string | null>(null);
+  const mine = useMemo(() => (room.videoTrack ? new MediaStream([room.videoTrack]) : undefined), [room.videoTrack]);
+  const tiles = [
+    ...(mine ? [{ id: "me", name: `${room.me.name} (${t("room.you")})`, stream: mine, mirror: room.videoKind === "camera", screen: room.videoKind === "screen" }] : []),
+    ...peers.filter((p) => p.video && p.stream).map((p) => ({ id: p.id, name: p.name, stream: p.stream!, mirror: false, screen: false })),
+  ];
+  if (!tiles.length) return null;
+  const big = tiles.find((x) => x.id === focus);
+  return (
+    <div className={big ? "space-y-2" : `grid gap-2 ${tiles.length === 1 ? "max-w-xl" : "grid-cols-2 lg:grid-cols-3"}`}>
+      {(big ? [big, ...tiles.filter((x) => x !== big)] : tiles).map((x, i) => (
+        <button key={x.id} type="button" onClick={() => setFocus(focus === x.id ? null : x.id)} title={focus === x.id ? t("room.unfocus") : t("room.focus")}
+          className={`relative overflow-hidden rounded-xl bg-slate-900 ${big && i > 0 ? "inline-block w-32 me-2 aspect-video" : "block w-full aspect-video"}`}>
+          <VideoEl stream={x.stream} mirror={x.mirror} contain={x.screen || (big === x)} />
+          <span className="absolute bottom-1 start-1 rounded-md bg-black/55 px-1.5 py-0.5 text-[11px] text-white">{x.name}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function VideoEl({ stream, mirror, contain }: { stream: MediaStream; mirror: boolean; contain: boolean }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => { if (ref.current && ref.current.srcObject !== stream) ref.current.srcObject = stream; }, [stream]);
+  // Muted: sound plays through RemoteAudio, which follows the room's listen and mute choices.
+  return <video ref={ref} autoPlay playsInline muted className={`h-full w-full ${contain ? "object-contain" : "object-cover"} ${mirror ? "-scale-x-100" : ""}`} />;
 }
 
 function RemoteAudio({ stream, muted }: { stream: MediaStream; muted: boolean }) {

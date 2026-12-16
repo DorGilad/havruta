@@ -99,7 +99,19 @@ const fromWire = (w: WireTimer): TimerState => ({ phase: w.phase, running: w.run
 export const timeLeft = (s: TimerState) => Math.max(0, s.running ? s.endsAt - Date.now() : s.remainingMs);
 export const freshTimer = (phase: "focus" | "break" = "focus", ts = 0): TimerState => ({ phase, running: false, remainingMs: (phase === "focus" ? FOCUS_MIN : BREAK_MIN) * 60_000, endsAt: 0, ts });
 
-export interface PeerView { id: string; name: string; status: "connecting" | "connected" | "failed"; stream?: MediaStream }
+export interface PeerView { id: string; name: string; status: "connecting" | "connected" | "failed"; stream?: MediaStream; /** sending live video now */ video: boolean }
+
+export type VideoKind = "camera" | "screen";
+/** Mesh rooms send one copy per participant, so video stays light. */
+const VIDEO_BITRATE: Record<VideoKind, number> = { camera: 350_000, screen: 700_000 };
+
+function capBitrate(sender: RTCRtpSender, kind: VideoKind) {
+  const p = sender.getParameters();
+  if (!p.encodings?.length) return false;
+  p.encodings[0].maxBitrate = VIDEO_BITRATE[kind];
+  void sender.setParameters(p).catch(() => {});
+  return true;
+}
 
 async function iceServers(): Promise<RTCIceServer[]> {
   const servers: RTCIceServer[] = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }];
@@ -134,12 +146,20 @@ class PeerConn {
     this.pc.onconnectionstatechange = () => {
       const s = this.pc.connectionState;
       this.status = s === "connected" ? "connected" : s === "failed" ? "failed" : this.status;
+      if (s === "connected") room.capVideo(this);
       if (s === "failed") this.pc.restartIce();
       room.emit();
     };
-    this.pc.ontrack = ({ streams }) => { this.stream = streams[0]; room.emit(); };
+    this.pc.ontrack = ({ track, streams }) => {
+      const s = streams[0] ?? this.stream ?? new MediaStream();
+      if (!s.getTracks().includes(track)) s.addTrack(track);
+      this.stream = s;
+      s.onremovetrack = () => room.emit();
+      track.onmute = track.onunmute = track.onended = () => room.emit();
+      room.emit();
+    };
     this.pc.ondatachannel = ({ channel }) => this.useChannel(channel);
-    for (const track of room.localStream?.getTracks() ?? []) this.pc.addTrack(track, room.localStream!);
+    for (const track of room.outStream.getTracks()) this.pc.addTrack(track, room.outStream);
     if (!this.polite) this.useChannel(this.pc.createDataChannel("room"));
   }
 
@@ -177,6 +197,10 @@ export class StudyRoom {
   notes: NotesState = { text: "", ts: 0, by: "" };
   timer: TimerState = freshTimer();
   localStream?: MediaStream;
+  /** Everything I send (microphone, camera or screen), as one stream so peers see one participant. */
+  readonly outStream = new MediaStream();
+  videoTrack?: MediaStreamTrack;
+  videoKind?: VideoKind;
   muted = false;
   /** Hear the room at all (off until the user listens or joins voice). */
   listening = false;
@@ -206,6 +230,8 @@ export class StudyRoom {
     this.peers.clear();
     this.localStream?.getTracks().forEach((t) => t.stop());
     this.localStream = undefined;
+    this.videoTrack?.stop();
+    this.videoTrack = undefined;
     this.emit();
   }
 
@@ -213,7 +239,10 @@ export class StudyRoom {
   emit() { for (const fn of this.listeners) fn(); }
 
   view(): PeerView[] {
-    return [...this.peers.values()].map((p) => ({ id: p.id, name: p.name, status: p.status, stream: p.stream }));
+    return [...this.peers.values()].map((p) => ({
+      id: p.id, name: p.name, status: p.status, stream: p.stream,
+      video: !!p.stream?.getVideoTracks().some((t) => t.readyState === "live" && !t.muted),
+    }));
   }
 
   private hello() { return this.transport.send({ type: "hello", from: this.me.id, name: this.me.name, ts: Date.now() }).catch(() => {}); }
@@ -309,7 +338,10 @@ export class StudyRoom {
   async joinVoice() {
     if (this.localStream) return;
     this.localStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-    for (const p of this.peers.values()) for (const t of this.localStream.getTracks()) p.pc.addTrack(t, this.localStream);
+    for (const t of this.localStream.getTracks()) {
+      this.outStream.addTrack(t);
+      for (const p of this.peers.values()) p.pc.addTrack(t, this.outStream);
+    }
     this.muted = false;
     this.listening = true; // joining the call means hearing it
     this.emit();
@@ -317,10 +349,64 @@ export class StudyRoom {
 
   leaveVoice() {
     if (!this.localStream) return;
-    for (const p of this.peers.values()) for (const s of p.pc.getSenders()) if (s.track) p.pc.removeTrack(s);
-    this.localStream.getTracks().forEach((t) => t.stop());
+    for (const t of this.localStream.getTracks()) {
+      for (const p of this.peers.values()) for (const s of p.pc.getSenders()) if (s.track === t) p.pc.removeTrack(s);
+      this.outStream.removeTrack(t);
+      t.stop();
+    }
     this.localStream = undefined;
     this.emit();
+  }
+
+  /** Turn on the camera, or switch from screen sharing to it. */
+  async startCamera() {
+    const s = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 15, max: 24 }, facingMode: "user" } });
+    this.setVideo(s.getVideoTracks()[0], "camera");
+  }
+
+  /** Share a screen or window (computers only). Stopping from the browser's own bar ends it too. */
+  async startScreen() {
+    const s = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { max: 10 } }, audio: false });
+    const track = s.getVideoTracks()[0];
+    track.contentHint = "detail";
+    track.onended = () => { if (this.videoTrack === track) this.stopVideo(); };
+    this.setVideo(track, "screen");
+  }
+
+  private setVideo(track: MediaStreamTrack, kind: VideoKind) {
+    const old = this.videoTrack;
+    this.videoTrack = track;
+    this.videoKind = kind;
+    if (old) {
+      // Swap in place: no renegotiation, peers keep the same video slot.
+      for (const p of this.peers.values()) for (const s of p.pc.getSenders()) if (s.track === old) { void s.replaceTrack(track); capBitrate(s, kind); }
+      this.outStream.removeTrack(old);
+      this.outStream.addTrack(track);
+      old.onended = null;
+      old.stop();
+    } else {
+      this.outStream.addTrack(track);
+      for (const p of this.peers.values()) p.pc.addTrack(track, this.outStream);
+      setTimeout(() => { for (const p of this.peers.values()) this.capVideo(p); }, 1500);
+    }
+    this.emit();
+  }
+
+  stopVideo() {
+    const t = this.videoTrack;
+    if (!t) return;
+    for (const p of this.peers.values()) for (const s of p.pc.getSenders()) if (s.track === t) p.pc.removeTrack(s);
+    this.outStream.removeTrack(t);
+    t.onended = null;
+    t.stop();
+    this.videoTrack = undefined;
+    this.videoKind = undefined;
+    this.emit();
+  }
+
+  capVideo(p: PeerConn) {
+    if (!this.videoTrack || !this.videoKind) return;
+    for (const s of p.pc.getSenders()) if (s.track === this.videoTrack) capBitrate(s, this.videoKind);
   }
 
   /** Hear or silence the whole room, for me only. */

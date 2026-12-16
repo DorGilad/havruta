@@ -406,7 +406,7 @@
     },
     "failedHint": "The direct connection was blocked, probably by the network (common on university networks). Try another network or a phone hotspot, or set a TURN server under Settings → Network.",
     "timer": "Pomodoro timer",
-    "focus": "Focus · {{min}} min",
+    "focus": "Enlarge",
     "break": "Break · {{min}} min",
     "start": "Start",
     "pause": "Pause",
@@ -420,7 +420,7 @@
     "chatPh": "Message the room…",
     "send": "Send",
     "chatEmpty": "Messages go directly between participants and are not stored on any server.",
-    "privacy": "Only people with the group invite link can enter. Voice, chat and notes go directly between devices, encrypted. Anything you did not save is gone when you leave.",
+    "privacy": "The room is open only to people with the group's invite link. Voice, video, chat and notes go directly between devices, encrypted, and are not stored on any server. Anything you don't save is gone when you leave.",
     "turnTitle": "TURN server for study rooms (advanced)",
     "turnHint": "Some networks block direct connections between devices. A TURN server relays the encrypted traffic in that case. The password is kept in the encrypted vault.",
     "turnUser": "Username",
@@ -435,7 +435,14 @@
     "mutedEveryone": "🤫 You asked everyone to mute their microphone",
     "mutedByOther": "🤫 {{name}} muted everyone. You can unmute with the microphone button.",
     "mutePeer": "Mute {{name}} for me",
-    "unmutePeer": "Unmute {{name}}"
+    "unmutePeer": "Unmute {{name}}",
+    "camOn": "Turn on camera",
+    "camOff": "Turn off camera",
+    "share": "Share screen",
+    "shareStop": "Stop sharing",
+    "camDenied": "No access to the camera. Allow the camera in your browser settings (the lock icon next to the address) and try again.",
+    "noCam": "No camera found on this device.",
+    "unfocus": "Back to the grid"
   },
   "remind": {
     "title": "⏰ {{name}}",
