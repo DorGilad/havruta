@@ -139,8 +139,8 @@
     "found_one": "🎉 Connected! Found 1 course",
     "found_other": "🎉 Connected! Found {{count}} courses",
     "link": {
-      "title": "Connect without an extension (works on phones)",
-      "sub": "Sign in to Moodle as usual, copy one link and paste it here. Nothing to install.",
+      "title": "Connect without an extension",
+      "sub": "Sign in to Moodle as usual, copy one link and paste it here. Nothing to install. On Android phones the link doesn't always stay on the page: there, connect the phone from your computer with a QR scan.",
       "step1": "Open Moodle in a new tab and sign in as usual (university sign-in included).",
       "open": "Open Moodle to sign in",
       "openAgain": "Open again",
