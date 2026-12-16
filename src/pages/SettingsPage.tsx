@@ -35,7 +35,7 @@ export function SettingsPage() {
       <ReminderSettings />
       <MoodleCheck />
       <DataSettings />
-      <Card><h2 className="font-semibold">{t("settings.about")}</h2><p className="text-sm text-slate-600">{t("settings.aboutBody")}</p></Card>
+      <Card><h2 className="font-semibold">{t("settings.about")}</h2><p className="text-sm text-slate-600">{t("settings.aboutBody")}</p><p className="mt-2 text-xs text-slate-400" dir="ltr">{t("settings.version")}: {__APP_VERSION__}</p></Card>
     </div>
   );
 }

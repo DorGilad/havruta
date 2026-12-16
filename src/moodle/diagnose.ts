@@ -20,8 +20,9 @@ async function timed<T>(fn: () => Promise<T>): Promise<{ value?: T; error?: stri
   const t0 = performance.now();
   try { return { value: await fn(), ms: Math.round(performance.now() - t0) }; }
   catch (e) {
-    const err = e as { code?: string; message?: string };
-    return { error: err.code && err.code !== err.message ? `${err.code}: ${err.message}` : err.message ?? String(e), ms: Math.round(performance.now() - t0) };
+    const err = e as { code?: string; message?: string; debuginfo?: string };
+    const base = err.code && err.code !== err.message ? `${err.code}: ${err.message}` : err.message ?? String(e);
+    return { error: err.debuginfo ? `${base} (${err.debuginfo.slice(0, 200)})` : base, ms: Math.round(performance.now() - t0) };
   }
 }
 
@@ -29,7 +30,7 @@ export async function diagnose(account: Account, onStep?: (r: CheckResult) => vo
   const results: CheckResult[] = [];
   const push = (r: CheckResult) => { results.push(r); onStep?.(r); };
   const client: MoodleClient = await clientFor(account);
-  const meta: Record<string, string> = { site: new URL(account.siteUrl).host, institution: account.institutionId, browser: navigator.userAgent.replace(/\(.*?\)/g, "").trim().slice(0, 120) };
+  const meta: Record<string, string> = { app: __APP_VERSION__, site: new URL(account.siteUrl).host, institution: account.institutionId, browser: navigator.userAgent.replace(/\(.*?\)/g, "").trim().slice(0, 120) };
 
   const info = await timed(() => client.call<{ release?: string; version?: string; functions: { name: string }[]; userid: number }>("core_webservice_get_site_info"));
   if (!info.value) {
@@ -62,7 +63,7 @@ export async function diagnose(account: Account, onStep?: (r: CheckResult) => vo
   const now = Math.floor(Date.now() / 1000);
   await run("calendar", "core_calendar_get_action_events_by_timesort", () => client.actionEvents(now - 86400, now + 120 * 86400), (v) => {
     const kinds = [...new Set(v.events.map((e: { modulename?: string }) => e.modulename ?? "other"))].join(", ");
-    return `${v.events.length} upcoming (${kinds || "none"})`;
+    return `${v.events.length} upcoming (${kinds || "none"}) · request: ${v.variant}`;
   });
   const assignment = await db.assignments.where("courseId").startsWith(`${account.id}:`).first();
   if (assignment) await run("status", "mod_assign_get_submission_status", () => client.submissionStatus(assignment.assignId), (v) => `status: ${v.lastattempt?.submission?.status ?? "none"}`);

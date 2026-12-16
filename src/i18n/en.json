@@ -210,7 +210,8 @@
     "wipeAll": "Delete all local data",
     "wipeAllConfirm": "Delete everything stored by Havruta on this device?",
     "about": "About",
-    "aboutBody": "Havruta runs entirely in your browser. No Havruta server stores your data."
+    "aboutBody": "Havruta runs entirely in your browser. No Havruta server stores your data.",
+    "version": "Version"
   },
   "ads": {
     "sponsored": "Sponsored",

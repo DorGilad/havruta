@@ -178,3 +178,25 @@ describe("Moodle calendar deadlines", () => {
     expect(bodies[1].get("aftereventid")).toBe("50");
   });
 });
+
+describe("Moodle calendar fallback", () => {
+  it("retries with fewer parameters when the site rejects one", async () => {
+    const seen: string[][] = [];
+    const fake = (async (_url: string, init: RequestInit) => {
+      const keys = [...new URLSearchParams(String(init.body)).keys()].filter((k) => !["wstoken", "wsfunction", "moodlewsrestformat"].includes(k));
+      seen.push(keys);
+      if (keys.includes("limittononsuspendedevents")) return new Response(JSON.stringify({ exception: "invalid_parameter_exception", errorcode: "invalidparameter", message: "Invalid parameter value detected", debuginfo: "limittononsuspendedevents" }));
+      return new Response(JSON.stringify({ events: [{ id: 1, name: "quiz", timesort: 150, course: { id: 1 } }] }));
+    }) as unknown as typeof fetch;
+    const c = new MoodleClient({ siteUrl: "https://m.example", token: "T", fetchImpl: fake });
+    const r = await c.actionEvents(100, 200);
+    expect(r.variant).toBe("paged");
+    expect(r.events).toHaveLength(1);
+    expect(seen).toHaveLength(2);
+  });
+  it("does not retry other errors", async () => {
+    const fake = (async () => new Response(JSON.stringify({ exception: "x", errorcode: "accessexception", message: "Access control exception" }))) as unknown as typeof fetch;
+    const c = new MoodleClient({ siteUrl: "https://m.example", token: "T", fetchImpl: fake });
+    await expect(c.actionEvents(1, 2)).rejects.toMatchObject({ code: "accessexception" });
+  });
+});

@@ -5,7 +5,8 @@
  * (Moodle: Preferences → Security keys) or uses an optional personal proxy.
  */
 export class MoodleError extends Error {
-  constructor(message: string, public code?: string) { super(message); }
+  /** debuginfo is filled only when the site has debugging on; it names the bad parameter. */
+  constructor(message: string, public code?: string, public debuginfo?: string) { super(message); }
 }
 
 export interface MoodleClientOptions {
@@ -67,7 +68,7 @@ export class MoodleClient {
     }
     if (!res.ok) throw new MoodleError(`HTTP ${res.status}`);
     const json = await res.json();
-    if (json && typeof json === "object" && "exception" in json) throw new MoodleError(json.message, json.errorcode);
+    if (json && typeof json === "object" && "exception" in json) throw new MoodleError(json.message, json.errorcode, json.debuginfo);
     return json as T;
   }
 
@@ -90,20 +91,33 @@ export class MoodleClient {
   /**
    * Calendar "action events": everything with a due time that still needs the user (quizzes, assignments, forums…).
    * Moodle returns at most 50 per call (limitnum 1–50), so page with aftereventid.
+   * Sites differ in what they accept, so on "invalidparameter" retry with fewer parameters.
    */
   async actionEvents(from: number, to: number, maxPages = 6) {
     type Ev = { id: number; name: string; timesort: number; modulename?: string; instance?: number; url?: string; course?: { id: number } };
-    const events: Ev[] = [];
-    let after = 0;
-    for (let page = 0; page < maxPages; page++) {
-      const r = await this.call<{ events: Ev[]; lastid?: number }>("core_calendar_get_action_events_by_timesort", {
-        timesortfrom: from, timesortto: to, aftereventid: after, limitnum: 50, limittononsuspendedevents: true,
-      });
-      events.push(...r.events);
-      if (r.events.length < 50 || !r.lastid) break;
-      after = r.lastid;
+    const variants: { label: string; params: (after: number) => Record<string, unknown> }[] = [
+      { label: "full", params: (after) => ({ timesortfrom: from, timesortto: to, aftereventid: after, limitnum: 50, limittononsuspendedevents: true }) },
+      { label: "paged", params: (after) => ({ timesortfrom: from, timesortto: to, aftereventid: after, limitnum: 50 }) },
+      { label: "basic", params: () => ({ timesortfrom: from, timesortto: to }) },
+    ];
+    let lastErr: unknown;
+    for (const v of variants) {
+      try {
+        const events: Ev[] = [];
+        let after = 0;
+        for (let page = 0; page < maxPages; page++) {
+          const r = await this.call<{ events: Ev[]; lastid?: number }>("core_calendar_get_action_events_by_timesort", v.params(after));
+          events.push(...r.events);
+          if (v.label === "basic" || r.events.length < 50 || !r.lastid) break;
+          after = r.lastid;
+        }
+        return { events, variant: v.label };
+      } catch (e) {
+        lastErr = e;
+        if (!(e instanceof MoodleError) || e.code !== "invalidparameter") throw e;
+      }
     }
-    return { events };
+    throw lastErr;
   }
 
   submissionStatus(assignid: number) {
