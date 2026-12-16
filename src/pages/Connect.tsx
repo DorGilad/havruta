@@ -23,6 +23,9 @@ export function Connect() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: "error" | "success" | "info"; text: string } | null>(null);
   const [hasExt, setHasExt] = useState(false);
+  // Sites whose Moodle app logs in with username + password block the browser path (launch.php):
+  // there neither the extension nor the copied link can work, so don't offer them.
+  const browserLogin = !inst || inst.auth.includes("sso");
   // Copy-the-link login: started here, finished when the student pastes Moodle's app link.
   const [linkStarted, setLinkStarted] = useState(() => !!pendingLinkLogin());
   const [appLink, setAppLink] = useState("");
@@ -137,13 +140,14 @@ export function Connect() {
         <Field label={t("connect.siteUrl")} hint={inst && !inst.verified ? `⚠ ${t("common.unverified")}` : inst?.notes ? t(`inst.${inst.notes}`, { defaultValue: inst.notes }) : undefined}>
           <Input dir="ltr" type="url" required value={siteUrl} onChange={(e) => setSiteUrl(e.target.value)} />
         </Field>
-        {hasExt && (
+        {!browserLogin && <Alert tone="info">🔑 {t("connect.passwordSite")}</Alert>}
+        {hasExt && browserLogin && (
           <div className="space-y-1 rounded-xl border border-brand-100 bg-brand-50 p-4">
             <Button type="button" className="w-full" onClick={viaExtension} disabled={busy}>🎓 {t("connect.viaUniversity")}</Button>
             <p className="text-xs text-slate-600">{t("connect.autoHint")}</p>
           </div>
         )}
-        <section aria-labelledby="link-login" className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/60 p-4">
+        {browserLogin && <section aria-labelledby="link-login" className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/60 p-4">
           <div>
             <h2 id="link-login" className="font-semibold">📱 {t("connect.link.title")}</h2>
             <p className="text-xs text-slate-600">{t("connect.link.sub")}</p>
@@ -176,9 +180,10 @@ export function Connect() {
             </li>
           </ol>
           <p className="text-xs text-slate-500">{t("connect.link.note")}</p>
-        </section>
+          <p className="text-xs text-slate-500">{t("connect.link.notConfigured")}</p>
+        </section>}
         <div>
-          <span className="text-sm font-medium text-slate-700">{t("connect.otherMethods")}</span>
+          <span className="text-sm font-medium text-slate-700">{browserLogin ? t("connect.otherMethods") : t("connect.method")}</span>
           <Tabs value={method} onChange={setMethod} items={[{ id: "password", label: t("connect.password") }, { id: "token", label: t("connect.token") }]} />
         </div>
         {method === "password" ? (
