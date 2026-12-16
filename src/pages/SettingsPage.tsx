@@ -6,6 +6,7 @@ import { vault } from "../crypto/vault";
 import { DEFAULT_LLM, MODELS, getLlmSettings, keyName, monthSpend, type LlmSettings, type Provider } from "../llm/client";
 import { CloudSettings } from "../components/CloudSettings";
 import { ReminderSettings } from "../components/Reminders";
+import { MoodleCheck } from "../components/MoodleCheck";
 import { DEFAULT_RELAYS } from "../social/nostr";
 import { Alert, Button, Card, Field, Input, Select, Textarea, errMsg } from "../components/ui";
 
@@ -32,6 +33,7 @@ export function SettingsPage() {
         <KVInput k="settings.adManifestUrl" label={t("settings.ads")} ltr hint="./ads/manifest.json" />
       </Card>
       <ReminderSettings />
+      <MoodleCheck />
       <DataSettings />
       <Card><h2 className="font-semibold">{t("settings.about")}</h2><p className="text-sm text-slate-600">{t("settings.aboutBody")}</p></Card>
     </div>

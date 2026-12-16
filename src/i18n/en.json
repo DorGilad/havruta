@@ -343,5 +343,30 @@
     "exported_one": "Downloaded a calendar file with 1 deadline. Open it to add it to your calendar.",
     "exported_other": "Downloaded a calendar file with {{count}} deadlines. Open it to add them to your calendar.",
     "closedNote": "Havruta has no server, so it can only remind you while it's open (in a tab or as an installed app). For reminders that always arrive, even when you're not in Havruta, add the deadlines to your calendar: the file includes alarms at the times you chose, and your calendar (Google, Outlook or iPhone) reminds you."
+  },
+  "diag": {
+    "title": "Moodle connection check",
+    "intro": "The check tries every action Havruta takes against your institution's Moodle: courses, materials, assignments, calendar, participants and roles. It changes nothing: it doesn't submit or post. At the end you can copy a short report.",
+    "run": "Run check",
+    "running": "Checking…",
+    "copy": "Copy report",
+    "privacy": "The report has no token, names, course titles or content. Only which actions work, error codes, counts and timings.",
+    "allGood": "Everything works with your institution's Moodle.",
+    "someFailed_one": "1 action doesn't work. Copy the report and send it so we can see why.",
+    "someFailed_other": "{{count}} actions don't work. Copy the report and send it so we can see why.",
+    "items": {
+      "siteinfo": "Connection to the site",
+      "courses": "Course list",
+      "contents": "Course materials",
+      "enrolled": "Course participants (membership check and staff badge)",
+      "profiles": "My role in the course",
+      "admin": "Course permissions (fallback for role detection)",
+      "assign": "Assignments",
+      "calendar": "Deadline calendar (quizzes, forums…)",
+      "status": "Submission status",
+      "mod_assign_save_submission": "Save a submission draft",
+      "mod_assign_submit_for_grading": "Submit for grading",
+      "file": "Download course files"
+    }
   }
 }
