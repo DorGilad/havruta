@@ -345,3 +345,20 @@ describe("copy-the-app-link login", () => {
     expect(pendingLinkLogin()?.passport).toBe(passport);
   });
 });
+
+describe("phone pairing", () => {
+  it("opens only with the right code and before it expires", async () => {
+    const { makePairLink, openPairLink, newPairCode } = await import("../src/moodle/pairing");
+    const code = newPairCode();
+    expect(code).toMatch(/^\d{6}$/);
+    const link = await makePairLink([{ institutionId: "il-haifa", siteUrl: "https://mw26.haifa.ac.il", token: "abcTOKEN123" }], code, "https://havruta-app.github.io/#/settings", 1000);
+    expect(link.startsWith("https://havruta-app.github.io/#pair=")).toBe(true);
+    expect(link).not.toContain("abcTOKEN123");
+    expect(link).not.toContain("haifa");
+    const blob = link.split("#pair=")[1];
+    expect(await openPairLink(blob, code, 2000)).toEqual([{ institutionId: "il-haifa", siteUrl: "https://mw26.haifa.ac.il", token: "abcTOKEN123" }]);
+    const wrong = code === "000000" ? "111111" : "000000";
+    await expect(openPairLink(blob, wrong, 2000)).rejects.toThrow("BAD_CODE");
+    await expect(openPairLink(blob, code, 1000 + 11 * 60 * 1000)).rejects.toThrow("EXPIRED");
+  }, 20000);
+});

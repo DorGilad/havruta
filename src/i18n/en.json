@@ -767,5 +767,32 @@
     "recovered": "🔓 Vault opened, and your new code is saved",
     "noneOnLock": "No recovery key was created on this device, so the only option is to reset the vault: tokens and keys are deleted, courses and posts stay, and you reconnect.",
     "nudge": "Create a recovery key, so that if you forget your code you won't have to reconnect every service."
+  },
+  "pair": {
+    "title": "Connect your phone",
+    "sub": "Move every connection from this computer to your phone with one scan: no signing in again, no extension, no Drive.",
+    "none": "No institution is connected on this device yet. Connect one first, then you can move it to your phone.",
+    "willSend": "Will move: {{list}}",
+    "show": "Show QR to connect your phone",
+    "qrAlt": "QR code to connect your phone",
+    "step1": "Open the camera on your phone and scan the code.",
+    "step2": "Havruta opens on the phone. If it is the first time, create a sign-in code.",
+    "step3": "Type the pairing code on the phone:",
+    "codeLabel": "Pairing code",
+    "hidesIn": "The code disappears in {{s}} seconds. You can show a new one at any time.",
+    "hide": "Hide",
+    "privacy": "The connections inside the QR are encrypted with the pairing code, which is not in it. They go straight from the computer to the phone, with no server, and are valid for 10 minutes. Don't show this screen to others.",
+    "unlockFirst": "Almost there: sign in to Havruta (or create a sign-in code if it is your first time on this phone), then type the pairing code from the computer.",
+    "receiveTitle": "Connect from your computer",
+    "receiveSub": "Type the 6 digits shown on the computer next to the QR code.",
+    "connect": "Connect",
+    "connecting": "Connecting…",
+    "badCode": "That code is wrong. Check the 6 digits on the computer and try again.",
+    "tooMany": "Too many tries. Show a new code on the computer and scan again.",
+    "expired": "The link expired (10 minutes). Show a new code on the computer and scan again.",
+    "failed": "Couldn't connect to Moodle with the computer's connections. The connection there may have expired: reconnect on the computer and show a new code.",
+    "done": "📲 Phone connected! {{count}} institutions, {{courses}} courses",
+    "connectHint": "Already connected on a computer?",
+    "connectHintLink": "Connect your phone with a QR scan →"
   }
 }

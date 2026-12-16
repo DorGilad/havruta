@@ -20,6 +20,12 @@ import { AdSlot } from "./ads/AdSlot";
 import { startReminders } from "./reminders";
 import { AnimatedLogo } from "./components/fx";
 import { InstallBanner } from "./components/InstallBanner";
+import { PairReceive } from "./components/Pairing";
+import { Alert } from "./components/ui";
+import { capturePairLink, pendingPair } from "./moodle/pairing";
+
+// A #pair= link from another device's QR code: keep it for this tab and clean the address bar.
+capturePairLink();
 
 export default function App() {
   const { t, i18n } = useTranslation();
@@ -27,6 +33,7 @@ export default function App() {
   const online = useOnline();
   const route = useRoute();
   const [invite, setInvite] = useState<Group | null>(() => parseInvite(location.hash));
+  const [pair, setPair] = useState(() => pendingPair());
 
   useEffect(() => {
     const h = () => { const g = parseInvite(location.hash); if (g) setInvite(g); };
@@ -47,7 +54,8 @@ export default function App() {
 
   let page;
   if (route[0] === "about") page = <Welcome started onStart={() => go("")} />;
-  else if (!unlocked) page = <LockScreen />;
+  else if (!unlocked) page = <>{pair && <div className="mx-auto mb-4 max-w-md"><Alert tone="info">📲 {t("pair.unlockFirst")}</Alert></div>}<LockScreen /></>;
+  else if (pair) page = <PairReceive blob={pair.blob} onDone={() => setPair(null)} />;
   else if (invite) page = <JoinGroup group={invite} onDone={() => { setInvite(null); go("groups"); }} />;
   else if (route[0] === "connect") page = <Connect />;
   else if (route[0] === "course" && route[1]) page = <CoursePage courseId={decodeURIComponent(route[1])} />;

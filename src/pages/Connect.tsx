@@ -128,6 +128,7 @@ export function Connect() {
     <Card className="mx-auto max-w-xl">
       <form onSubmit={submit} className="space-y-4">
         <h1 className="text-xl font-bold">{t("connect.title")}</h1>
+        <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600 ring-1 ring-slate-200">📲 {t("pair.connectHint")} <a href="#/settings" onClick={() => sessionStorage.setItem("havruta.scrollTo", "set-pair")} className="font-medium text-brand-700 hover:underline">{t("pair.connectHintLink")}</a></p>
         <Field label={t("connect.institution")}>
           <Select value={instId} onChange={(e) => choose(e.target.value)}>
             {byCountry.map(([country, list]) => (

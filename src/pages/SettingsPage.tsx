@@ -12,6 +12,7 @@ import { NetworkCheck } from "../components/NetworkCheck";
 import { DebugLogCard } from "../components/DebugLogCard";
 import { RecoveryKeyCard } from "../components/RecoveryKey";
 import { AnimatedLogo } from "../components/fx";
+import { PairPhoneCard } from "../components/Pairing";
 import { DEFAULT_RELAYS, relays } from "../social/nostr";
 import { Alert, Button, Card, Field, Input, Select, Textarea, errMsg } from "../components/ui";
 
@@ -50,6 +51,7 @@ export function SettingsPage() {
           </Field>
         </Card>
       </div>
+      <div id="set-pair" className="scroll-mt-28"><PairPhoneCard /></div>
       <div id="set-recovery" className="scroll-mt-28"><RecoveryKeyCard /></div>
       <div id="set-reminders" className="scroll-mt-28 space-y-4"><LiveCalendar /><ReminderSettings /></div>
       <div id="set-cloud" className="scroll-mt-28"><CloudSettings /></div>
