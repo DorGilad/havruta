@@ -23,7 +23,8 @@ function appAllowed(senderUrl) {
   try {
     const u = new URL(senderUrl);
     if (isLocal(u)) return true;
-    return APP_ORIGINS.includes(u.origin) && u.pathname.startsWith("/havruta");
+    // The organization site serves only Havruta, at the root: the origin alone identifies it.
+    return APP_ORIGINS.includes(u.origin);
   } catch {
     return false;
   }
