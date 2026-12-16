@@ -9,7 +9,7 @@ import { db, getKV, setKV, type Attachment, type Post, type PostKind } from "../
 import { b64, vault } from "../crypto/vault";
 import { enqueue, registerOutboxHandler } from "../sync/outbox";
 
-export const DEFAULT_RELAYS = ["wss://relay.damus.io", "wss://nos.lol", "wss://relay.nostr.band"];
+export const DEFAULT_RELAYS = ["wss://relay.damus.io", "wss://nos.lol", "wss://relay.primal.net", "wss://relay.nostr.band"];
 const KIND = 1; // text note; app + room tags keep it scoped
 const APP_TAG = "havruta-v1";
 

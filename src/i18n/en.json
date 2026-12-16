@@ -369,5 +369,19 @@
       "mod_assign_submit_for_grading": "Submit for grading",
       "file": "Download course files"
     }
+  },
+  "net": {
+    "title": "Network check (feed and study rooms)",
+    "intro": "Checks whether your current network reaches the feed relays and allows direct connections between devices for study rooms. Run it on each device and on the network you study on, such as university Wi-Fi.",
+    "items": {
+      "relays": "Feed relays",
+      "rtc": "Direct connection between devices",
+      "nat": "Network type (NAT)"
+    },
+    "feedOk": "The feed will work on this network.",
+    "feedBad": "The feed can't sync on this network: no relay is reachable.",
+    "roomsOk": "Study rooms should connect directly.",
+    "roomsBad": "Study rooms may not connect on this network. Try another network or a phone hotspot, or set a TURN server.",
+    "privacy": "The report has no IP addresses, keys or content."
   }
 }

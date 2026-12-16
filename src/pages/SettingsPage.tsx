@@ -7,6 +7,7 @@ import { DEFAULT_LLM, MODELS, getLlmSettings, keyName, monthSpend, type LlmSetti
 import { CloudSettings } from "../components/CloudSettings";
 import { ReminderSettings } from "../components/Reminders";
 import { MoodleCheck } from "../components/MoodleCheck";
+import { NetworkCheck } from "../components/NetworkCheck";
 import { DEFAULT_RELAYS } from "../social/nostr";
 import { Alert, Button, Card, Field, Input, Select, Textarea, errMsg } from "../components/ui";
 
@@ -34,6 +35,7 @@ export function SettingsPage() {
       </Card>
       <ReminderSettings />
       <MoodleCheck />
+      <NetworkCheck />
       <DataSettings />
       <Card><h2 className="font-semibold">{t("settings.about")}</h2><p className="text-sm text-slate-600">{t("settings.aboutBody")}</p><p className="mt-2 text-xs text-slate-400" dir="ltr">{t("settings.version")}: {__APP_VERSION__}</p></Card>
     </div>
