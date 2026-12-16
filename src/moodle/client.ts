@@ -9,6 +9,20 @@ export class MoodleError extends Error {
   constructor(message: string, public code?: string, public debuginfo?: string) { super(message); }
 }
 
+/**
+ * True when Moodle refused the token itself (expired, revoked, or the user's sessions were reset),
+ * as opposed to a missing permission for one function ("Access control exception") or a network problem.
+ */
+export function isAuthError(e: unknown): boolean {
+  if (!(e instanceof MoodleError)) return false;
+  if (e.code === "invalidtoken" || e.code === "invalidsesskey") return true;
+  return e.code === "accessexception" && /token/i.test(`${e.message} ${e.debuginfo ?? ""}`);
+}
+
+export class AuthExpiredError extends Error {
+  constructor(public accountId: string) { super("AUTH_EXPIRED"); }
+}
+
 export interface MoodleClientOptions {
   siteUrl: string;
   token: string;

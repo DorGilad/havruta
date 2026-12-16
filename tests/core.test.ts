@@ -266,3 +266,14 @@ describe("extension: launch tokens", () => {
     expect(() => decodeTokenUrl(`moodlemobile://token=${Buffer.from("sig:::bad token!").toString("base64")}`)).toThrow("BAD_TOKEN_FORMAT");
   });
 });
+
+import { isAuthError, MoodleError as ME } from "../src/moodle/client";
+describe("expired tokens", () => {
+  it("treats token errors as expired, and permission or network errors as not", () => {
+    expect(isAuthError(new ME("Invalid token - token not found", "invalidtoken"))).toBe(true);
+    expect(isAuthError(new ME("Invalid token - token expired - check validuntil time for the token", "accessexception"))).toBe(true);
+    expect(isAuthError(new ME("Access control exception", "accessexception"))).toBe(false);
+    expect(isAuthError(new ME("CORS_OR_NETWORK", "cors"))).toBe(false);
+    expect(isAuthError(new Error("x"))).toBe(false);
+  });
+});

@@ -7,6 +7,7 @@ import { detectExtension, ExtensionTokenError, requestTokenViaExtension } from "
 import { Alert, Button, Card, Field, Input, Select, Tabs, errMsg } from "../components/ui";
 import { go } from "../components/hooks";
 import { confetti, toast } from "../components/fx";
+import { takeReconnect } from "../components/syncErrors";
 
 export function Connect() {
   const { t, i18n } = useTranslation();
@@ -22,6 +23,16 @@ export function Connect() {
   const [msg, setMsg] = useState<{ tone: "error" | "success" | "info"; text: string } | null>(null);
   const [hasExt, setHasExt] = useState(false);
   useEffect(() => { detectExtension().then(setHasExt); }, []);
+  // Reconnecting an account whose token expired: same institution and address, nothing to choose.
+  useEffect(() => {
+    const r = takeReconnect();
+    if (!r) return;
+    const known = INSTITUTIONS.find((i) => i.id === r.institutionId);
+    if (known) choose(known.id); else setInstId("custom");
+    setSiteUrl(r.siteUrl);
+    setMsg({ tone: "info", text: t("sync.reconnecting", { site: new URL(r.siteUrl).host }) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const byCountry = useMemo(() => {
     const m = new Map<string, typeof INSTITUTIONS>();

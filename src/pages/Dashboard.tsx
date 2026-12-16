@@ -4,12 +4,14 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { db, getKV, setKV } from "../db/db";
 import { INSTITUTIONS } from "../moodle/institutions";
 import { syncAccount } from "../moodle/sync";
-import { Alert, Button, Card, errMsg, formatDate } from "../components/ui";
+import { Alert, Button, Card, formatDate } from "../components/ui";
 import { go } from "../components/hooks";
 import { RoleBadge } from "../components/RoleBadge";
 import { UpcomingCard } from "../components/Reminders";
 import { CourseAvatar, courseLook, greetingKey } from "../components/look";
 import { toast } from "../components/fx";
+import { AuthExpiredError } from "../moodle/client";
+import { startReconnect, syncErrorText } from "../components/syncErrors";
 import { timeLeftText, upcoming, type DueItem } from "../reminders";
 import type { Course } from "../db/db";
 
@@ -30,11 +32,16 @@ export function Dashboard() {
   async function syncAll(quiet = false) {
     setBusy(true); setErr("");
     try {
-      let n = 0;
-      for (const a of accounts ?? []) n += await syncAccount(a);
+      let n = 0, failed: unknown = null;
+      // One account failing (an expired token, say) must not stop the others.
+      for (const a of accounts ?? []) {
+        try { n += await syncAccount(a); }
+        catch (e) { if (!(e instanceof AuthExpiredError)) failed = e; }
+      }
       await setKV("app.syncedVersion", __APP_VERSION__);
-      if (!quiet) toast(t("dash.synced", { count: n }));
-    } catch (e) { if (!quiet) setErr(errMsg(e)); }
+      if (failed) throw failed;
+      if (!quiet && n) toast(t("dash.synced", { count: n }));
+    } catch (e) { if (!quiet) setErr(syncErrorText(e, t)); }
     finally { setBusy(false); }
   }
 
@@ -148,6 +155,16 @@ export function Dashboard() {
         })}
       </ul>
 
+      {accounts.filter((a) => a.status === "expired").map((a) => (
+        <div key={a.id} role="alert" className="flex animate-fade-up flex-wrap items-center gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4">
+          <span className="text-2xl" aria-hidden>🔑</span>
+          <div className="min-w-0 flex-1">
+            <div className="font-semibold text-amber-900">{t("sync.expiredTitle", { site: instName(a.institutionId) })}</div>
+            <div className="text-sm text-amber-900/80">{t("sync.expiredBody")}</div>
+          </div>
+          <Button onClick={() => { startReconnect(a.institutionId, a.siteUrl); go("connect"); }}>{t("sync.reconnect")}</Button>
+        </div>
+      ))}
       {err && <Alert tone="error">{err}</Alert>}
 
       <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
@@ -159,6 +176,7 @@ export function Dashboard() {
             return (
               <section key={a.id} className="space-y-3">
                 <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-500"><span aria-hidden>🏛️</span>{instName(a.institutionId)} · {a.fullname}</h2>
+                {a.status !== "expired" && !!a.partial?.length && <p className="text-xs text-slate-500">⚠️ {t("sync.partial", { parts: a.partial.map((p) => t(`sync.parts.${p}`)).join(", ") })}</p>}
                 {list.length === 0 ? <p className="text-sm text-slate-500">{t("dash.noCourses")}</p> : (
                   <>
                     {teaching.length > 0 && <div className="space-y-2"><h3 className="text-sm font-medium text-violet-800">🎓 {t("roles.teaching")}</h3>{grid(teaching)}</div>}

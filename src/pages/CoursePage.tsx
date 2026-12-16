@@ -11,6 +11,7 @@ import { Alert, Button, Card, Field, Input, Tabs, Textarea, errMsg, formatDate }
 import { CourseAvatar, MODULE_ICON, courseLook, fileIcon } from "../components/look";
 import { timeLeftText } from "../reminders";
 import { CourseGrades } from "../components/CourseGrades";
+import { syncErrorText } from "../components/syncErrors";
 
 type Tab = "materials" | "assignments" | "grades" | "feed" | "ai";
 
@@ -44,7 +45,7 @@ export function CoursePage({ courseId }: { courseId: string }) {
 
   async function refresh() {
     setBusy(true); setErr("");
-    try { await syncCourseContents(courseId); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
+    try { await syncCourseContents(courseId); } catch (e) { setErr(syncErrorText(e, t)); } finally { setBusy(false); }
   }
 
   if (!course) return null;

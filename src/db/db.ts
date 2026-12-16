@@ -10,6 +10,11 @@ export interface Account {
   /** Token is stored encrypted (vault blob), never in plain text. */
   tokenRef: string;
   createdAt: number;
+  /** "expired": Moodle rejected the token; local data is kept until the user reconnects. */
+  status?: "ok" | "expired";
+  /** Parts that failed on the last sync (roles, assignments, calendar, grades), shown to the user. */
+  partial?: string[];
+  lastSyncOk?: number;
 }
 
 export interface Course {

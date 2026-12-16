@@ -5,7 +5,8 @@ import { db, getKV, setKV, type Grade } from "../db/db";
 import { syncGrades } from "../moodle/sync";
 import { effectiveWeights, isLeaf, needOnExam, pct, standing } from "../grades/calc";
 import { MODULE_ICON } from "./look";
-import { Alert, Button, Card, Input, Select, errMsg, formatDate } from "./ui";
+import { syncErrorText } from "./syncErrors";
+import { Alert, Button, Card, Input, Select, formatDate } from "./ui";
 
 export const gradeColor = (p: number | null) => (p === null ? "bg-slate-300" : p >= 85 ? "bg-emerald-500" : p >= 70 ? "bg-sky-500" : p >= 55 ? "bg-amber-500" : "bg-red-500");
 const fmt = (n: number | null | undefined, digits = 0) => (n === null || n === undefined || Number.isNaN(n) ? "–" : n.toFixed(digits).replace(/\.0+$/, ""));
@@ -31,7 +32,7 @@ export function CourseGrades({ courseId }: { courseId: string }) {
       const c = await db.courses.get(courseId);
       const acc = c && (await db.accounts.get(c.accountId));
       if (acc) await syncGrades(acc);
-    } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
+    } catch (e) { setErr(syncErrorText(e, t)); } finally { setBusy(false); }
   }
 
   if (!items) return null;

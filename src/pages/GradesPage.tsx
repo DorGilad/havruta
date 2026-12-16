@@ -7,7 +7,8 @@ import { syncGrades } from "../moodle/sync";
 import { standing, weightedAverage } from "../grades/calc";
 import { CourseAvatar } from "../components/look";
 import { gradeColor } from "../components/CourseGrades";
-import { Alert, Button, Card, Input, errMsg } from "../components/ui";
+import { syncErrorText } from "../components/syncErrors";
+import { Alert, Button, Card, Input } from "../components/ui";
 import { toast } from "../components/fx";
 
 interface Meta { credits?: number; manual?: number | null; include?: boolean }
@@ -57,7 +58,7 @@ export function GradesPage() {
       let n = 0;
       for (const a of await db.accounts.toArray()) n += await syncGrades(a);
       toast(n ? t("grades.refreshedNew", { count: n }) : t("grades.refreshed"));
-    } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
+    } catch (e) { setErr(syncErrorText(e, t)); } finally { setBusy(false); }
   }
 
   if (!courses) return null;

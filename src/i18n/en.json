@@ -650,5 +650,21 @@
     "notifyOne": "{{item}} · {{course}}",
     "notifyMany": "{{count}} new grades published",
     "newOnCard": "New grade"
+  },
+  "sync": {
+    "expired": "Your Moodle connection expired. Your data is safe; just reconnect.",
+    "offline": "Can't reach Moodle right now. Check your internet; everything already saved is available.",
+    "failed": "Moodle sync failed: {{msg}}",
+    "expiredTitle": "Your {{site}} Moodle connection expired",
+    "expiredBody": "This happens when the token expires or you change your password. Your courses, grades and posts are all still on this device; nothing was deleted.",
+    "reconnect": "Reconnect",
+    "reconnecting": "Reconnecting to {{site}}. Your data is safe.",
+    "partial": "The last sync didn't update: {{parts}}. Everything else updated normally.",
+    "parts": {
+      "assignments": "assignments",
+      "calendar": "deadline calendar",
+      "grades": "grades",
+      "roles": "course roles"
+    }
   }
 }

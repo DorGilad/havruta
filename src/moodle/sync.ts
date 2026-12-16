@@ -1,7 +1,7 @@
 import { db, type Grade, type Account } from "../db/db";
 import { vault } from "../crypto/vault";
 import { courseHash, semesterFromStart } from "../crypto/hash";
-import { MoodleClient, requestToken } from "./client";
+import { AuthExpiredError, MoodleClient, isAuthError, requestToken } from "./client";
 import { getKV, setKV } from "../db/db";
 import { classifyRoles, normaliseName, roleFromAdminOptions, type CourseRole } from "./roles";
 
@@ -47,7 +47,15 @@ export async function connectAccount(institutionId: string, siteUrl: string, cre
 export async function syncAccount(account: Account, onProgress?: (msg: string) => void) {
   const client = await clientFor(account);
   onProgress?.("courses");
-  const courses = await client.courses(account.userId);
+  let courses;
+  try {
+    courses = await client.courses(account.userId);
+  } catch (e) {
+    // The token is gone: say so, keep every course, grade and post on the device.
+    if (isAuthError(e)) { await db.accounts.update(account.id, { status: "expired" }); throw new AuthExpiredError(account.id); }
+    throw e;
+  }
+  const partial: string[] = [];
   onProgress?.("roles");
   const roles = await detectRoles(client, account.userId, courses.map((c) => c.id));
   for (const c of courses) {
@@ -74,6 +82,7 @@ export async function syncAccount(account: Account, onProgress?: (msg: string) =
       }
     } catch (e) {
       console.warn("assignments unavailable", e);
+      partial.push("assignments");
     }
     onProgress?.("deadlines");
     try {
@@ -89,10 +98,13 @@ export async function syncAccount(account: Account, onProgress?: (msg: string) =
       });
     } catch (e) {
       console.warn("calendar unavailable", e);
+      partial.push("calendar");
     }
   }
   onProgress?.("grades");
-  await syncGrades(account).catch((e) => console.warn("grades unavailable", e));
+  await syncGrades(account).catch((e) => { console.warn("grades unavailable", e); partial.push("grades"); });
+  if (roles.size < courses.length && courses.length) partial.push("roles");
+  await db.accounts.update(account.id, { status: "ok", partial, lastSyncOk: Date.now() });
   return courses.length;
 }
 
@@ -150,7 +162,12 @@ export async function syncCourseContents(courseId: string) {
   const account = await db.accounts.get(course.accountId);
   if (!account) return;
   const client = await clientFor(account);
-  const sections = await client.contents(course.moodleId);
+  let sections;
+  try { sections = await client.contents(course.moodleId); }
+  catch (e) {
+    if (isAuthError(e)) { await db.accounts.update(account.id, { status: "expired" }); throw new AuthExpiredError(account.id); }
+    throw e;
+  }
   await db.sections.where("courseId").equals(courseId).delete();
   await db.sections.bulkPut(sections.map((s) => ({
     id: `${courseId}:${s.id}`, courseId, name: s.name, summary: s.summary,
