@@ -86,6 +86,15 @@ export async function diagnose(account: Account, onStep?: (r: CheckResult) => vo
       push({ id: "roles", fn: "course roles", ok: false, listed: true, detail: String((e as Error).message), ms: Math.round(performance.now() - t0) });
     }
   }
+  // Grades: counts only, never values.
+  const studentCourse = (await db.courses.where("accountId").equals(account.id).toArray()).find((c) => c.role !== "staff");
+  if (studentCourse) {
+    await run("grades", "gradereport_user_get_grade_items", () => client.gradeItems(studentCourse.moodleId, info.value!.userid), (v) => {
+      const items = (v.usergrades?.[0]?.gradeitems ?? []) as { itemtype: string; graderaw?: number | null; weightraw?: number }[];
+      const leaves = items.filter((i) => i.itemtype === "mod" || i.itemtype === "manual");
+      return `${leaves.length} items, ${leaves.filter((i) => i.graderaw !== null && i.graderaw !== undefined).length} graded, weights ${leaves.some((i) => typeof i.weightraw === "number") ? "shown" : "hidden"}, categories ${items.filter((i) => i.itemtype === "category").length}`;
+    });
+  }
   await run("assign", "mod_assign_get_assignments", () => client.assignments(ids), (v) => `${v.courses.reduce((n: number, c: { assignments: unknown[] }) => n + c.assignments.length, 0)} assignments`);
   const now = Math.floor(Date.now() / 1000);
   await run("calendar", "core_calendar_get_action_events_by_timesort", () => client.actionEvents(now - 86400, now + 120 * 86400), (v) => {

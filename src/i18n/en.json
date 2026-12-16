@@ -444,7 +444,8 @@
       "mod_assign_save_submission": "Save a submission draft",
       "mod_assign_submit_for_grading": "Submit for grading",
       "file": "Download course files",
-      "roles": "My role in each course (staff or student)"
+      "roles": "My role in each course (staff or student)",
+      "grades": "Grade report"
     }
   },
   "net": {
