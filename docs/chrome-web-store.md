@@ -3,7 +3,7 @@
 Publishing turns installation into one click on **Add to Chrome**: no zip file and no Developer mode. Microsoft Edge can install from the Chrome Web Store too.
 
 1. Register at https://chrome.google.com/webstore/devconsole. This costs a one-time $5 fee.
-2. **New item** → upload `havruta-extension.zip`. The site build produces it at `dist/havruta-extension.zip`, and the live site serves it at `/havruta-extension.zip`.
+2. **New item** → upload `havruta-extension.zip` (download it from https://dorgilad.github.io/havruta/havruta-extension.zip). `npm run ext:zip` builds it from `extension/` without the localhost permissions used only for development.
 3. Fill in the listing:
    - **Name:** Havruta – Moodle connector (חברותא – מחבר Moodle)
    - **Short description:** Gets your Moodle token after you log in (SSO included) and hands it only to Havruta.
@@ -15,5 +15,6 @@ Publishing turns installation into one click on **Add to Chrome**: no zip file a
      - Optional host permission: requested per Moodle site, only after the user clicks Allow.
    - **Privacy policy URL:** https://dorgilad.github.io/havruta/privacy.html
    - **Data usage:** collects "Authentication information" (the Moodle token), which is passed only to the user's own Havruta tab and never sold or transferred.
+   - **Graphics** (in `docs/store-assets/`): three 1280×800 screenshots and the 440×280 small promo tile. The store icon is `extension/icon128.png`.
 4. Submit for review. The first review usually takes a few days.
 5. After approval, replace the "Download extension" link in `src/pages/Connect.tsx` with the store URL.

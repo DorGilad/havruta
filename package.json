@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "ext:zip": "cd extension && rm -f ../public/havruta-extension.zip && zip -qr ../public/havruta-extension.zip . -x \"*.DS_Store\""
+    "ext:zip": "node tools/pack-extension.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",
