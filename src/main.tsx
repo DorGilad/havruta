@@ -9,6 +9,9 @@ import "./social/nostr"; // registers the outbox handler
 import { handleOAuthReturn } from "./cloud/pkce";
 import { startAutoSync } from "./cloud";
 import { isMsalReturn } from "./cloud/msalReturn";
+import { captureConsole } from "./diag/debugLog";
+
+captureConsole();
 
 // An OAuth popup that just came back: hand the result to the main window and close.
 if (isMsalReturn()) {

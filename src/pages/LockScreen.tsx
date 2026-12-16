@@ -7,6 +7,8 @@ import { providerLabel } from "../components/CloudSettings";
 import { getKV, setKV } from "../db/db";
 import { AnimatedLogo, HeroBackdrop, codeStrength, confetti, toast } from "../components/fx";
 import { Welcome } from "./Welcome";
+import { RecoverForm } from "../components/RecoveryKey";
+import { ensurePersistentStorage } from "../pwa/install";
 
 const STRENGTH_COLORS = ["bg-slate-200", "bg-red-400", "bg-amber-400", "bg-emerald-400", "bg-emerald-500"];
 
@@ -23,6 +25,9 @@ export function LockScreen() {
   const [showRestore, setShowRestore] = useState(false);
   const [started, setStarted] = useState(false);
   const [name, setName] = useState("");
+  const [forgot, setForgot] = useState(false);
+  const [hasRecovery, setHasRecovery] = useState(false);
+  useEffect(() => { void vault.hasRecovery().then(setHasRecovery); }, [exists]);
 
   useEffect(() => {
     vault.exists().then(setExists);
@@ -37,6 +42,7 @@ export function LockScreen() {
     if (pin.length < 6) return fail(t("lock.tooShort"));
     if (!exists && pin !== pin2) return fail(t("lock.mismatch"));
     setBusy(true);
+    void ensurePersistentStorage(); // during the click, so browsers that need a gesture grant it
     try {
       if (exists) {
         await vault.unlock(pin);
@@ -122,14 +128,22 @@ export function LockScreen() {
           {!exists && restorable.length > 0 && (!showRestore
             ? <Button type="button" variant="subtle" className="w-full" onClick={() => setShowRestore(true)}>☁️ {t("lock.restore")}</Button>
             : <div className="grid animate-fade-up gap-2 sm:grid-cols-2">{restorable.map((p) => <Button key={p.id} type="button" variant="subtle" onClick={() => restore(p)}>{providerLabel(p, t)}</Button>)}</div>)}
-          {exists && (
-            <button type="button" className="w-full text-center text-xs text-slate-500 hover:underline"
-              onClick={async () => { if (confirm(t("lock.wipeConfirm"))) { await vault.wipe(); setExists(false); } }}>
-              {t("lock.wipe")}
-            </button>
+          {exists && !forgot && (
+            <button type="button" className="w-full text-center text-xs text-slate-500 hover:underline" onClick={() => setForgot(true)}>{t("lock.forgot")}</button>
           )}
           {!exists && <button type="button" onClick={() => setStarted(false)} className="w-full text-center text-xs text-slate-500 hover:underline">{t("lock.backToAbout")}</button>}
         </form>
+        {/* Outside the sign-in form: a form inside a form would submit the outer one. */}
+        {exists && forgot && (
+            <div className="space-y-2">
+              {hasRecovery && <RecoverForm onDone={() => { toast(t("recovery.recovered")); }} />}
+              {!hasRecovery && <p className="text-xs text-slate-500">{t("recovery.noneOnLock")}</p>}
+              <button type="button" className="w-full text-center text-xs text-red-600 hover:underline"
+                onClick={async () => { if (confirm(t("lock.wipeConfirm"))) { await vault.wipe(); setExists(false); } }}>
+                {t("lock.wipe")}
+              </button>
+            </div>
+          )}
       </div>
     </div>
   );

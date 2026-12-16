@@ -111,12 +111,19 @@ function AttachButton({ files, setFiles, groupId }: { files: Attachment[]; setFi
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
+  const [pendingFiles, setPendingFiles] = useState<File[] | null>(null);
+
   async function pick(list: FileList | null) {
     if (!list?.length) return;
+    if (!(await getKV<boolean>("privacy.linkAck", false))) { setPendingFiles([...list]); return; }
+    await upload([...list]);
+  }
+
+  async function upload(list: File[]) {
     setBusy(true); setErr("");
     const added: Attachment[] = [];
     try {
-      for (const f of [...list].slice(0, 5 - files.length)) added.push(await shareToCloud(f));
+      for (const f of list.slice(0, 5 - files.length)) added.push(await shareToCloud(f));
     } catch (e) {
       const code = errMsg(e);
       setErr({ NO_CLOUD: t("feed.attachNoCloud"), NO_SHARE: t("feed.attachNoShare"), TOO_BIG: t("feed.attachTooBig"), DROPBOX_SHARING_SCOPE: t("feed.dropboxScope"), CANCELLED: "" }[code] ?? code);
@@ -141,6 +148,15 @@ function AttachButton({ files, setFiles, groupId }: { files: Attachment[]; setFi
           </span>
         ))}
       </div>
+      {pendingFiles && (
+        <div role="alertdialog" className="animate-fade-up space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          <p>🔗 {t("feed.linkWarn")}</p>
+          <div className="flex gap-2">
+            <Button type="button" className="!py-1 text-xs" onClick={async () => { await setKV("privacy.linkAck", true); const l = pendingFiles; setPendingFiles(null); await upload(l); }}>{t("feed.linkWarnOk")}</Button>
+            <Button type="button" variant="ghost" className="!py-1 text-xs" onClick={() => { setPendingFiles(null); if (input.current) input.current.value = ""; }}>{t("common.cancel")}</Button>
+          </div>
+        </div>
+      )}
       {files.length > 0 && <p className="text-xs text-slate-500">{groupId ? t("feed.groupFileNote") : t("feed.fileNote")}</p>}
       {err && <Alert tone="error">{err}</Alert>}
     </div>
@@ -158,11 +174,14 @@ function Composer({ courseHash, groupId, staffName }: { courseHash: string; grou
   const [files, setFiles] = useState<Attachment[]>([]);
   const [err, setErr] = useState("");
   const [round, setRound] = useState(0); // remounts the attach button after a post, clearing its messages
+  const [askPublic, setAskPublic] = useState(false);
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
+  async function submit(e?: React.FormEvent, acknowledged = false) {
+    e?.preventDefault();
     if (!body.trim()) return;
     setErr("");
+    if (!groupId && !acknowledged && !(await getKV<boolean>("privacy.publicAck", false))) { setAskPublic(true); return; }
+    setAskPublic(false);
     try {
       const asStaffNow = !!staffName && asStaff;
       await createPost({ courseHash, kind, title: title.trim() || undefined, body: body.trim(), tags: unit.trim() ? [unit.trim()] : [], authorName: (asStaffNow ? staffName : await getKV<string>("settings.displayName", "")) || undefined, groupId, staffName: asStaffNow ? staffName : undefined, attachments: files.length ? files : undefined });
@@ -199,6 +218,16 @@ function Composer({ courseHash, groupId, staffName }: { courseHash: string; grou
         )}
         <Button type="submit" disabled={!body.trim()}>{t("feed.post")}</Button>
       </div>
+      {askPublic && (
+        <div role="alertdialog" className="animate-fade-up space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          <p className="font-semibold">🌐 {t("feed.publicWarnTitle")}</p>
+          <p>{t("feed.publicWarn")}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" className="!py-1 text-xs" onClick={async () => { await setKV("privacy.publicAck", true); await submit(undefined, true); }}>{t("feed.publicWarnOk")}</Button>
+            <Button type="button" variant="ghost" className="!py-1 text-xs" onClick={() => setAskPublic(false)}>{t("common.cancel")}</Button>
+          </div>
+        </div>
+      )}
       {err && <Alert tone="error">{err}</Alert>}
     </form>
   );

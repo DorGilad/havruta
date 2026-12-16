@@ -19,6 +19,7 @@ const JoinGroup = lazy(() => import("./pages/JoinGroup").then((m) => ({ default:
 import { AdSlot } from "./ads/AdSlot";
 import { startReminders } from "./reminders";
 import { AnimatedLogo } from "./components/fx";
+import { InstallBanner } from "./components/InstallBanner";
 
 export default function App() {
   const { t, i18n } = useTranslation();
@@ -89,6 +90,7 @@ export default function App() {
           </div>
         </div>
       </header>
+      {unlocked && <div className="pt-4"><InstallBanner /></div>}
       <main className="mx-auto max-w-6xl px-4 py-6">
         <Suspense fallback={<PageSkeleton />}>
           <div key={route.join("/")} className="animate-fade-up [animation-duration:.35s]">{page}</div>

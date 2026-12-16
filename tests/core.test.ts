@@ -277,3 +277,52 @@ describe("expired tokens", () => {
     expect(isAuthError(new Error("x"))).toBe(false);
   });
 });
+
+import { scrub } from "../src/diag/debugLog";
+describe("anonymous debug log", () => {
+  it("removes tokens, keys and emails", () => {
+    const raw = 'POST server.php?wstoken=0123456789abcdef0123456789abcdef&wsfunction=x {"token":"abc","apiKey":"sk-ant-api03-SECRETSECRET"} key=AIzaSyA1234567890abcdefghijk dor@campus.technion.ac.il nsec1qqqqqqqqqqqqqqqqqqqqqqqqqqqqq';
+    const out = scrub(raw);
+    for (const secret of ["0123456789abcdef0123456789abcdef", "sk-ant", "AIzaSy", "dor@campus", "nsec1q", '"token":"abc"']) expect(out, secret).not.toContain(secret);
+    expect(out).toContain("wsfunction=x");
+  });
+});
+
+describe("vault recovery and migration", () => {
+  it("upgrades a legacy vault on unlock without losing secrets", async () => {
+    await vault.wipe();
+    // Build a v1 vault by hand: the PIN-derived key encrypts secrets directly.
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const pinKey = await deriveKey("old-pin-123", salt);
+    await setKV("vault.meta", { salt: b64.encode(salt), iterations: 310_000, check: await seal(pinKey, "havruta-ok") });
+    await setKV("vault.secrets", { "moodle:x": await seal(pinKey, "TOKEN-ABC") });
+    await expect(vault.unlock("nope-nope")).rejects.toThrow("BAD_PIN");
+    await vault.unlock("old-pin-123");
+    expect(await vault.get("moodle:x")).toBe("TOKEN-ABC");
+    const meta = await getKV<{ v?: number; check?: unknown }>("vault.meta", {});
+    expect(meta.v).toBe(2);
+    vault.lock();
+    await vault.unlock("old-pin-123");
+    expect(await vault.get("moodle:x")).toBe("TOKEN-ABC");
+  });
+
+  it("opens with the recovery key, sets a new PIN, and keeps everything", async () => {
+    await vault.wipe();
+    await vault.create("first-pin-1");
+    await vault.set("llm:anthropic", "sk-ant-keep");
+    const code = await vault.createRecoveryKey();
+    expect(code).toMatch(/^[A-Z2-9]{5}(-[A-Z2-9]{5}){4}$/);
+    expect(JSON.stringify(await getKV("vault.meta", {}))).not.toContain(code.replace(/-/g, ""));
+    vault.lock();
+    await expect(vault.recover("AAAAA-BBBBB-CCCCC-DDDDD-EEEEE", "new-pin-22")).rejects.toThrow("BAD_RECOVERY");
+    await vault.recover(code.toLowerCase().replace(/-/g, " "), "new-pin-22"); // typed loosely
+    expect(await vault.get("llm:anthropic")).toBe("sk-ant-keep");
+    vault.lock();
+    await expect(vault.unlock("first-pin-1")).rejects.toThrow("BAD_PIN");
+    await vault.unlock("new-pin-22");
+    expect(await vault.get("llm:anthropic")).toBe("sk-ant-keep");
+    vault.lock();
+    await vault.recover(code, "third-pin-3"); // the recovery key keeps working
+    expect(await vault.get("llm:anthropic")).toBe("sk-ant-keep");
+  });
+});

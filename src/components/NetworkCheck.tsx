@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { netCheck, netReportText, type NetResult } from "../social/netcheck";
+import { rememberCheck } from "../diag/debugLog";
 import { Alert, Button, Card, errMsg } from "./ui";
 
 /** Settings card: can this network reach the feed relays and make direct connections for study rooms? */
@@ -14,7 +15,7 @@ export function NetworkCheck() {
 
   async function run() {
     setBusy(true); setDone(false); setErr(""); setResults([]); setCopied(false);
-    try { setResults(await netCheck((r) => setResults((x) => [...x, r]))); setDone(true); }
+    try { const r = await netCheck((x) => setResults((y) => [...y, x])); setResults(r); rememberCheck("network check", netReportText(r)); setDone(true); }
     catch (e) { setErr(errMsg(e)); }
     finally { setBusy(false); }
   }

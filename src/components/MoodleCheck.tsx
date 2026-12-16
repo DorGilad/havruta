@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "../db/db";
 import { diagnose, reportText, type CheckResult } from "../moodle/diagnose";
+import { rememberCheck } from "../diag/debugLog";
 import { Alert, Button, Card, Select, errMsg } from "./ui";
 
 /** Settings card: run every Moodle call Havruta uses against the real site and share a report without personal data. */
@@ -24,6 +25,7 @@ export function MoodleCheck() {
       const acc: CheckResult[] = [];
       const { results: r, meta } = await diagnose(account, (x) => { acc.push(x); setResults([...acc]); });
       setReport(reportText(meta, r));
+      rememberCheck("moodle check", reportText(meta, r));
     } catch (e) { setErr(errMsg(e)); }
     finally { setBusy(false); }
   }

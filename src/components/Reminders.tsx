@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLiveQuery } from "dexie-react-hooks";
-import { db, setKV } from "../db/db";
+import { db, getKV, setKV, type Account } from "../db/db";
+import { INSTITUTIONS } from "../moodle/institutions";
 import {
   DEFAULT_OFFSETS, OFFSET_CHOICES, buildIcs, checkReminders, downloadIcs, googleCalendarUrl, notificationsSupported,
   reminderSettings, siteUrl, timeLeftText, upcoming, type DueItem,
@@ -30,9 +31,19 @@ export function UpcomingCard() {
   const s = useSettings();
   // Re-read when Moodle data changes.
   const stamp = useLiveQuery(async () => `${await db.deadlines.count()}:${await db.assignments.count()}:${(await db.courses.toArray()).map((c) => c.lastSync).join()}`, []);
-  const [items, setItems] = useState<DueItem[]>([]);
+  const [all, setAll] = useState<DueItem[]>([]);
   const [msg, setMsg] = useState<{ tone: "error" | "info"; text: string } | null>(null);
-  useEffect(() => { void upcoming(14).then(setItems); }, [stamp]);
+  useEffect(() => { void upcoming(14).then(setAll); }, [stamp]);
+  // Filter by institution when more than one is connected (remembered on this device).
+  const accounts = useLiveQuery(() => db.accounts.toArray(), []) ?? [];
+  const filter = useLiveQuery(() => getKV<string>("dash.upcomingFilter", "all"), []) ?? "all";
+  const active = filter !== "all" && accounts.some((a) => a.id === filter) ? filter : "all";
+  const items = active === "all" ? all : all.filter((i) => i.courseId.startsWith(`${active}:`));
+  const accLabel = (a: Account) => {
+    const inst = INSTITUTIONS.find((x) => x.id === a.institutionId)?.name[lang as "he" | "en"];
+    const sub = new URL(a.siteUrl).host.split(".")[0];
+    return inst ? `${inst} · ${sub}` : new URL(a.siteUrl).host;
+  };
   const nowSec = Date.now() / 1000;
   const prefix = t("remind.calPrefix");
 
@@ -49,6 +60,19 @@ export function UpcomingCard() {
             }}>🔔 {t("remind.turnOn")}</Button>}
       </div>
       {msg && <div className="mb-2"><Alert tone={msg.tone}>{msg.text}</Alert></div>}
+      {accounts.length > 1 && (
+        <div className="-mt-1 mb-3 flex flex-wrap gap-1.5" role="group" aria-label={t("remind.filterLabel")}>
+          {[{ id: "all", label: t("remind.allInstitutions") }, ...accounts.map((a) => ({ id: a.id, label: accLabel(a) }))].map((o) => {
+            const n = o.id === "all" ? all.length : all.filter((i) => i.courseId.startsWith(`${o.id}:`)).length;
+            return (
+              <button key={o.id} onClick={() => setKV("dash.upcomingFilter", o.id)} aria-pressed={active === o.id}
+                className={`rounded-full px-2.5 py-1 text-xs transition ${active === o.id ? "bg-brand-700 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}`}>
+                {o.label} <span className={active === o.id ? "text-white/70" : "text-slate-400"}>{n}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
       {!items.length ? <p className="text-sm text-slate-500">{t("dash.noUpcoming")}</p> : (
         <>
           <ul className="space-y-1">

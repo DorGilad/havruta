@@ -24,6 +24,7 @@ export function Dashboard() {
   const newGradeCourses = useLiveQuery(async () => new Set((await db.grades.filter((g) => !!g.isNew && g.itemtype !== "course" && g.itemtype !== "category").toArray()).map((g) => g.courseId)), []) ?? new Set<string>();
   const name = useLiveQuery(() => getKV<string>("settings.displayName", ""), []);
   const collapsed = useLiveQuery(() => getKV<string[]>("dash.collapsed", []), []) ?? [];
+  const recoveryNudge = useLiveQuery(async () => !(await getKV<boolean>("recovery.nudgeDismissed", false)) && !(await (await import("../crypto/vault")).vault.hasRecovery()), []);
   const toggleCollapsed = (id: string) => setKV("dash.collapsed", collapsed.includes(id) ? collapsed.filter((x) => x !== id) : [...collapsed, id]);
   const [due, setDue] = useState<DueItem[]>([]);
   const [busy, setBusy] = useState(false);
@@ -157,6 +158,14 @@ export function Dashboard() {
         })}
       </ul>
 
+      {recoveryNudge && (
+        <div className="flex animate-fade-up flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <span className="text-2xl" aria-hidden>🔑</span>
+          <p className="min-w-0 flex-1 text-sm text-slate-700">{t("recovery.nudge")}</p>
+          <a href="#/settings" onClick={() => sessionStorage.setItem("havruta.scrollTo", "set-recovery")} className="rounded-lg bg-brand-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-800">{t("recovery.create")}</a>
+          <button className="text-xs text-slate-500 hover:underline" onClick={() => setKV("recovery.nudgeDismissed", true)}>{t("pwa.later")}</button>
+        </div>
+      )}
       {accounts.filter((a) => a.status === "expired").map((a) => (
         <div key={a.id} role="alert" className="flex animate-fade-up flex-wrap items-center gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4">
           <span className="text-2xl" aria-hidden>🔑</span>

@@ -63,7 +63,8 @@
       "2": "🙂 Not bad",
       "3": "😎 Strong code",
       "4": "🦾 Very strong code"
-    }
+    },
+    "forgot": "Forgot your code?"
   },
   "dash": {
     "title": "My courses",
@@ -218,7 +219,12 @@
     "attachTooBig": "The file is too large. The limit is 50 MB.",
     "dropboxScope": "The site's Dropbox app isn't allowed to create share links yet. The site owner needs to add the sharing.write permission; then disconnect and reconnect Dropbox.",
     "fileNote": "The file is saved in your cloud. Anyone with the link can view it.",
-    "groupFileNote": "Note: the group post is encrypted, but the file itself is open to anyone with the link."
+    "groupFileNote": "Note: the group post is encrypted, but the file itself is open to anyone with the link.",
+    "publicWarnTitle": "Your first post in a public feed",
+    "publicWarn": "Posts in a course's general feed are visible to anyone who knows the course room id, not only enrolled students, and may be kept after you hide them. Don't post personal details or solutions to graded work. For a private conversation, start an encrypted study group.",
+    "publicWarnOk": "Got it, post",
+    "linkWarn": "The file is uploaded to your cloud and the post carries a view link. Anyone with the link can open the file, outside the course too, even from an encrypted group. You can delete the file from your cloud at any time.",
+    "linkWarnOk": "Got it, upload"
   },
   "ai": {
     "summarize": "Summarize course material",
@@ -435,7 +441,9 @@
     "nothingToExport": "No upcoming deadlines to export. Refresh your courses from Moodle and try again.",
     "exported_one": "Downloaded a calendar file with 1 deadline. Open it to add it to your calendar.",
     "exported_other": "Downloaded a calendar file with {{count}} deadlines. Open it to add them to your calendar.",
-    "closedNote": "Havruta has no server, so it can only remind you while it's open (in a tab or as an installed app). For reminders that always arrive, even when you're not in Havruta, add the deadlines to your calendar: the file includes alarms at the times you chose, and your calendar (Google, Outlook or iPhone) reminds you."
+    "closedNote": "Havruta has no server, so it can only remind you while it's open (in a tab or as an installed app). For reminders that always arrive, even when you're not in Havruta, add the deadlines to your calendar: the file includes alarms at the times you chose, and your calendar (Google, Outlook or iPhone) reminds you.",
+    "filterLabel": "Filter by institution",
+    "allInstitutions": "All institutions"
   },
   "diag": {
     "title": "Moodle connection check",
@@ -696,5 +704,44 @@
     "privacy": "This link is personal. Anyone who has it can see your deadlines, so don't share it. It stops working when you change your Moodle password.",
     "disabled": "Your institution turned off calendar export in Moodle, so a live calendar is not possible. You can still download the deadlines as a calendar file (.ics) from the \"Upcoming deadlines\" card.",
     "cta": "Reminders even when the site is closed: live calendar"
+  },
+  "pwa": {
+    "title": "Add Havruta to your Home Screen",
+    "body": "It opens like an app, and your data stays safe.",
+    "install": "Install",
+    "later": "Later",
+    "iosStep1": "Tap the Share button",
+    "iosStep2": "Choose \"Add to Home Screen\"",
+    "iosStep3": "Tap \"Add\"",
+    "iosWhy": "On iPhone, Safari deletes the data of sites you haven't visited for 7 days. Once added to the Home Screen that doesn't happen, and you can get notifications."
+  },
+  "debug": {
+    "title": "Anonymous debug log",
+    "intro": "Something not working at your institution? Download this log and send it. It shows what happened without revealing anything about you.",
+    "has": "Includes: version, browser, connection state per institution, which parts failed, check results and recent errors",
+    "hasNot": "Never includes: tokens, keys, names, course titles, grades or post content",
+    "export": "Download log",
+    "copy": "Copy"
+  },
+  "recovery": {
+    "title": "Recovery key",
+    "intro": "Forgot your code? A recovery key opens the vault and lets you choose a new code, keeping your tokens and keys. Without one, a forgotten code means reconnecting every service.",
+    "create": "Create recovery key",
+    "replace": "Create a new key",
+    "replaceConfirm": "Create a new recovery key? The previous one will stop working.",
+    "has": "You have a recovery key.",
+    "none": "You don't have a recovery key yet.",
+    "showOnce": "This is your key. It is shown only once. Keep it somewhere safe (a password manager, for example), not in a shared screenshot.",
+    "download": "Download as a file",
+    "savedIt": "I saved the key somewhere safe",
+    "fileTitle": "Havruta recovery key",
+    "fileNote": "Keep this file somewhere safe. With this key you can open your Havruta vault and choose a new code.",
+    "useTitle": "Open with your recovery key",
+    "newPin": "New code (at least 6 characters)",
+    "useSubmit": "Open and choose a new code",
+    "bad": "That recovery key is not right. Check that you copied all 25 characters.",
+    "recovered": "🔓 Vault opened, and your new code is saved",
+    "noneOnLock": "No recovery key was created on this device, so the only option is to reset the vault: tokens and keys are deleted, courses and posts stay, and you reconnect.",
+    "nudge": "Create a recovery key, so that if you forget your code you won't have to reconnect every service."
   }
 }

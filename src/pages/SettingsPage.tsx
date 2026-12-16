@@ -9,6 +9,8 @@ import { ReminderSettings } from "../components/Reminders";
 import { LiveCalendar } from "../components/LiveCalendar";
 import { MoodleCheck } from "../components/MoodleCheck";
 import { NetworkCheck } from "../components/NetworkCheck";
+import { DebugLogCard } from "../components/DebugLogCard";
+import { RecoveryKeyCard } from "../components/RecoveryKey";
 import { AnimatedLogo } from "../components/fx";
 import { DEFAULT_RELAYS, relays } from "../social/nostr";
 import { Alert, Button, Card, Field, Input, Select, Textarea, errMsg } from "../components/ui";
@@ -48,10 +50,11 @@ export function SettingsPage() {
           </Field>
         </Card>
       </div>
+      <div id="set-recovery" className="scroll-mt-28"><RecoveryKeyCard /></div>
       <div id="set-reminders" className="scroll-mt-28 space-y-4"><LiveCalendar /><ReminderSettings /></div>
       <div id="set-cloud" className="scroll-mt-28"><CloudSettings /></div>
       <div id="set-ai" className="scroll-mt-28"><AiSettings /></div>
-      <div id="set-checks" className="scroll-mt-28 space-y-4"><MoodleCheck /><NetworkCheck /></div>
+      <div id="set-checks" className="scroll-mt-28 space-y-4"><MoodleCheck /><NetworkCheck /><DebugLogCard /></div>
       <div id="set-advanced" className="scroll-mt-28">
         <details className="group rounded-2xl border border-slate-200/80 bg-white shadow-sm">
           <summary className="flex cursor-pointer list-none items-center gap-2 p-5 font-semibold [&::-webkit-details-marker]:hidden">

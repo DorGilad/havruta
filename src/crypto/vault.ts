@@ -1,7 +1,7 @@
 /**
- * Zero-knowledge local vault: PBKDF2(SHA-256, 310k) -> AES-GCM-256.
+ * Zero-knowledge local vault: PBKDF2(SHA-256, 310k) wraps a random AES-GCM-256 data key.
  * Secrets (Moodle tokens, AI API keys) are stored only as encrypted blobs.
- * The derived key lives in memory while unlocked and is never persisted.
+ * The data key lives in memory while unlocked and is never stored in readable form.
  */
 import { db, getKV, setKV } from "../db/db";
 
@@ -48,43 +48,111 @@ export async function open(key: CryptoKey, s: Sealed): Promise<string> {
   return dec.decode(pt);
 }
 
-interface VaultMeta { salt: string; iterations: number; check: Sealed }
+/**
+ * v2 (current): a random data key encrypts the secrets. It is stored wrapped twice: with a key derived from the
+ * PIN, and optionally with a key derived from a one-time recovery key, so either can open the vault.
+ * v1 (legacy): the PIN-derived key encrypted the secrets directly; it is upgraded to v2 on the next unlock.
+ */
+interface Wrapped { salt: string; iterations: number; wrapped: Sealed }
+interface VaultMeta { v?: 2; salt: string; iterations: number; check?: Sealed; wrapped?: Sealed; recovery?: Wrapped }
 interface VaultBlob { meta: VaultMeta; secrets: Record<string, Sealed> }
 
 let sessionKey: CryptoKey | null = null;
+let sessionRaw: Uint8Array<ArrayBuffer> | null = null;
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((l) => l());
+
+const importDataKey = (raw: Uint8Array<ArrayBuffer>) => crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
+
+async function wrapWithSecret(secret: string, dataKey: Uint8Array<ArrayBuffer>): Promise<Wrapped> {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const k = await deriveKey(secret, salt);
+  return { salt: b64.encode(salt), iterations: ITERATIONS, wrapped: await seal(k, b64.encode(dataKey)) };
+}
+
+async function unwrapWithSecret(secret: string, w: { salt: string; iterations: number; wrapped: Sealed }): Promise<Uint8Array<ArrayBuffer> | null> {
+  try { return b64.decode(await open(await deriveKey(secret, b64.decode(w.salt), w.iterations), w.wrapped)); } catch { return null; }
+}
+
+async function startSession(raw: Uint8Array<ArrayBuffer>) {
+  sessionRaw = raw;
+  sessionKey = await importDataKey(raw);
+  notify();
+}
+
+/** Recovery keys: 25 characters from an alphabet without look-alikes (O/0, I/1), shown in groups of five. */
+const RK_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+export const normaliseRecoveryKey = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, "");
+function newRecoveryKey(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(25));
+  const chars = [...bytes].map((b) => RK_ALPHABET[b % RK_ALPHABET.length]).join("");
+  return chars.match(/.{5}/g)!.join("-");
+}
 
 export const vault = {
   subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; },
   isUnlocked: () => sessionKey !== null,
   async exists() { return (await getKV<VaultMeta | null>("vault.meta", null)) !== null; },
+  async hasRecovery() { return !!(await getKV<VaultMeta | null>("vault.meta", null))?.recovery; },
 
   async create(pin: string) {
     if (pin.length < 6) throw new Error("PIN_TOO_SHORT");
-    const salt = crypto.getRandomValues(new Uint8Array(16));
-    const key = await deriveKey(pin, salt);
-    const meta: VaultMeta = { salt: b64.encode(salt), iterations: ITERATIONS, check: await seal(key, "havruta-ok") };
-    await setKV("vault.meta", meta);
+    const raw = crypto.getRandomValues(new Uint8Array(32));
+    const w = await wrapWithSecret(pin, raw);
+    await setKV("vault.meta", { v: 2, salt: w.salt, iterations: w.iterations, wrapped: w.wrapped } satisfies VaultMeta);
     await setKV("vault.secrets", {});
-    sessionKey = key;
-    notify();
+    await startSession(raw);
   },
 
   async unlock(pin: string) {
     const meta = await getKV<VaultMeta | null>("vault.meta", null);
     if (!meta) throw new Error("NO_VAULT");
-    const key = await deriveKey(pin, b64.decode(meta.salt), meta.iterations);
+    if (meta.v === 2 && meta.wrapped) {
+      const raw = await unwrapWithSecret(pin, { salt: meta.salt, iterations: meta.iterations, wrapped: meta.wrapped });
+      if (!raw) throw new Error("BAD_PIN");
+      return startSession(raw);
+    }
+    // Legacy v1: check the PIN, then move every secret under a new data key.
+    const pinKey = await deriveKey(pin, b64.decode(meta.salt), meta.iterations);
     try {
-      if ((await open(key, meta.check)) !== "havruta-ok") throw new Error();
+      if (!meta.check || (await open(pinKey, meta.check)) !== "havruta-ok") throw new Error();
     } catch {
       throw new Error("BAD_PIN");
     }
-    sessionKey = key;
-    notify();
+    const raw = crypto.getRandomValues(new Uint8Array(32));
+    const dataKey = await importDataKey(raw);
+    const old = await getKV<Record<string, Sealed>>("vault.secrets", {});
+    const moved: Record<string, Sealed> = {};
+    for (const [name, sealed] of Object.entries(old)) moved[name] = await seal(dataKey, await open(pinKey, sealed));
+    const w = await wrapWithSecret(pin, raw);
+    await setKV("vault.secrets", moved);
+    await setKV("vault.meta", { v: 2, salt: w.salt, iterations: w.iterations, wrapped: w.wrapped } satisfies VaultMeta);
+    await startSession(raw);
   },
 
-  lock() { sessionKey = null; notify(); },
+  /** Make (or replace) the one-time recovery key. Returns it once; it is never stored in readable form. */
+  async createRecoveryKey(): Promise<string> {
+    if (!sessionRaw) throw new Error("LOCKED");
+    const meta = await getKV<VaultMeta | null>("vault.meta", null);
+    if (!meta) throw new Error("NO_VAULT");
+    const code = newRecoveryKey();
+    await setKV("vault.meta", { ...meta, recovery: await wrapWithSecret(normaliseRecoveryKey(code), sessionRaw) });
+    return code;
+  },
+
+  /** Open the vault with the recovery key and choose a new PIN. Everything inside stays as it was. */
+  async recover(recoveryKey: string, newPin: string) {
+    if (newPin.length < 6) throw new Error("PIN_TOO_SHORT");
+    const meta = await getKV<VaultMeta | null>("vault.meta", null);
+    if (!meta?.recovery) throw new Error("NO_RECOVERY");
+    const raw = await unwrapWithSecret(normaliseRecoveryKey(recoveryKey), meta.recovery);
+    if (!raw) throw new Error("BAD_RECOVERY");
+    const w = await wrapWithSecret(newPin, raw);
+    await setKV("vault.meta", { ...meta, v: 2, salt: w.salt, iterations: w.iterations, wrapped: w.wrapped, check: undefined });
+    await startSession(raw);
+  },
+
+  lock() { sessionKey = null; sessionRaw = null; notify(); },
 
   async set(name: string, value: string) {
     if (!sessionKey) throw new Error("LOCKED");
@@ -132,12 +200,14 @@ export const vault = {
     await setKV("vault.meta", blob.meta);
     await setKV("vault.secrets", blob.secrets);
     sessionKey = null;
+    sessionRaw = null;
     notify();
   },
 
   async wipe() {
     await db.kv.bulkDelete(["vault.meta", "vault.secrets"]);
     sessionKey = null;
+    sessionRaw = null;
     notify();
   },
 };
