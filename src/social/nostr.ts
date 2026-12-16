@@ -9,14 +9,25 @@ import { db, getKV, setKV, type Attachment, type Post, type PostKind } from "../
 import { b64, vault } from "../crypto/vault";
 import { enqueue, registerOutboxHandler } from "../sync/outbox";
 
-export const DEFAULT_RELAYS = ["wss://relay.damus.io", "wss://nos.lol", "wss://relay.primal.net", "wss://relay.nostr.band"];
+export const DEFAULT_RELAYS = ["wss://nos.lol", "wss://relay.primal.net", "wss://relay.damus.io", "wss://nostr.mom", "wss://relay.snort.social"];
+/** Lists that earlier versions saved as-is; a user holding one of these gets the current defaults. */
+const PAST_DEFAULTS = [
+  ["wss://relay.damus.io", "wss://nos.lol", "wss://relay.nostr.band"],
+  ["wss://relay.damus.io", "wss://nos.lol", "wss://relay.primal.net", "wss://relay.nostr.band"],
+];
+const sameList = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 const KIND = 1; // text note; app + room tags keep it scoped
 const APP_TAG = "havruta-v1";
 
 let pool: SimplePool | null = null;
 export const getPool = () => (pool ??= new SimplePool());
 
-export async function relays(): Promise<string[]> { return getKV<string[]>("settings.relays", DEFAULT_RELAYS); }
+/** The user's own relay list if they changed it, else the current defaults. */
+export async function relays(): Promise<string[]> {
+  const saved = await getKV<string[] | null>("settings.relays", null);
+  if (!saved?.length || PAST_DEFAULTS.some((d) => sameList(d, saved))) return DEFAULT_RELAYS;
+  return saved;
+}
 
 /** Nostr identity: secret key kept in the encrypted vault. */
 export async function identity(): Promise<{ sk: Uint8Array; pk: string }> {

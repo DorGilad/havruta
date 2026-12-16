@@ -8,7 +8,7 @@ import { CloudSettings } from "../components/CloudSettings";
 import { ReminderSettings } from "../components/Reminders";
 import { MoodleCheck } from "../components/MoodleCheck";
 import { NetworkCheck } from "../components/NetworkCheck";
-import { DEFAULT_RELAYS } from "../social/nostr";
+import { DEFAULT_RELAYS, relays } from "../social/nostr";
 import { Alert, Button, Card, Field, Input, Select, Textarea, errMsg } from "../components/ui";
 
 export function SettingsPage() {
@@ -76,8 +76,16 @@ function TurnInput() {
 function RelaysInput() {
   const { t } = useTranslation();
   const [v, setV] = useState("");
-  useEffect(() => { getKV<string[]>("settings.relays", DEFAULT_RELAYS).then((r) => setV(r.join("\n"))); }, []);
-  return <Field label={t("settings.relays")}><Textarea dir="ltr" rows={3} value={v} onChange={(e) => setV(e.target.value)} onBlur={() => setKV("settings.relays", v.split("\n").map((s) => s.trim()).filter((s) => s.startsWith("wss://")))} /></Field>;
+  useEffect(() => { relays().then((r) => setV(r.join("\n"))); }, []);
+  return (
+    <Field label={t("settings.relays")}>
+      <Textarea dir="ltr" rows={4} value={v} onChange={(e) => setV(e.target.value)} onBlur={async () => {
+        const list = v.split("\n").map((s) => s.trim()).filter((s) => s.startsWith("wss://"));
+        // Save only a real change, so later default updates still reach users who never edited the list.
+        if (list.join() !== (await relays()).join()) await setKV("settings.relays", list.length && list.join() !== DEFAULT_RELAYS.join() ? list : null);
+      }} />
+    </Field>
+  );
 }
 
 function AiSettings() {

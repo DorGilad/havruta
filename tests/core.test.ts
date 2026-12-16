@@ -200,3 +200,16 @@ describe("Moodle calendar fallback", () => {
     await expect(c.actionEvents(1, 2)).rejects.toMatchObject({ code: "accessexception" });
   });
 });
+
+import { DEFAULT_RELAYS, relays } from "../src/social/nostr";
+import { setKV as setKv2 } from "../src/db/db";
+describe("relay list", () => {
+  it("moves users off an old saved default list, but keeps a list they chose", async () => {
+    await setKv2("settings.relays", ["wss://relay.damus.io", "wss://nos.lol", "wss://relay.nostr.band"]);
+    expect(await relays()).toEqual(DEFAULT_RELAYS);
+    await setKv2("settings.relays", ["wss://my.relay"]);
+    expect(await relays()).toEqual(["wss://my.relay"]);
+    await setKv2("settings.relays", null);
+    expect(await relays()).toEqual(DEFAULT_RELAYS);
+  });
+});
