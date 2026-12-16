@@ -9,7 +9,8 @@
     "settings": "Settings",
     "lock": "Lock",
     "offline": "Offline",
-    "online": "Online"
+    "online": "Online",
+    "main": "Main navigation"
   },
   "common": {
     "save": "Save",
@@ -73,7 +74,32 @@
     "due": "Due {{date}}",
     "accounts": "Connected institutions",
     "lastSync": "Synced {{date}}",
-    "noCourses": "No courses yet — press Sync."
+    "noCourses": "No courses yet — press Sync.",
+    "greeting": {
+      "morning": "Good morning, {{name}} ☀️",
+      "noon": "Good afternoon, {{name}} 🌤️",
+      "evening": "Good evening, {{name}} 🌆",
+      "night": "Good night, {{name}} 🌙"
+    },
+    "greetingNoName": {
+      "morning": "Good morning ☀️",
+      "noon": "Good afternoon 🌤️",
+      "evening": "Good evening 🌆",
+      "night": "Good night 🌙"
+    },
+    "synced_one": "🔄 Synced. 1 course up to date",
+    "synced_other": "🔄 Synced. {{count}} courses up to date",
+    "emptyTitle": "Let's connect your courses",
+    "emptyHint": "Takes under a minute. On a computer with Chrome, the Havruta extension does it in one click.",
+    "stats": {
+      "courses": "Courses",
+      "week": "Due this week",
+      "groups": "Groups"
+    },
+    "weekSummary_one": "1 deadline this week. You've got this 💪",
+    "weekSummary_other": "{{count}} deadlines this week. You've got this 💪",
+    "weekClear": "Nothing due this week. A good time to get ahead 🌱",
+    "connectShort": "Institution"
   },
   "connect": {
     "title": "Connect an institution",
@@ -116,7 +142,8 @@
     "noAssignments": "No assignments.",
     "open": "Open",
     "verified": "Membership verified via Moodle",
-    "members": "Course room"
+    "members": "Course room",
+    "nextDue": "Next deadline {{when}}"
   },
   "assign": {
     "plan": "Help me plan (AI)",
@@ -131,7 +158,13 @@
     "finalConfirm": "I confirm this is my own work and I want to submit it for grading",
     "final": "Submit for grading",
     "submitted": "Submitted for grading.",
-    "integrity": "Havruta never submits for you. Review in Moodle before final submission."
+    "integrity": "Havruta never submits for you. Review in Moodle before final submission.",
+    "statusName": {
+      "submitted": "Submitted",
+      "draft": "Draft",
+      "new": "Not submitted",
+      "reopened": "Reopened"
+    }
   },
   "feed": {
     "composer": "Share with the course",
@@ -202,7 +235,15 @@
     "joined": "Joined!",
     "empty": "No groups yet.",
     "open": "Open",
-    "leave": "Leave group"
+    "leave": "Leave group",
+    "intro": "A private, encrypted group for a course: a shared feed, a live study room with voice, and an invite link for friends.",
+    "encrypted": "End-to-end encrypted",
+    "inviteHow": "Friends scan the code or open the link and join right away.",
+    "share": "Send to friends",
+    "copyLink": "Copy link",
+    "shareText": "Join the study group \"{{name}}\" ({{course}}) on Havruta:",
+    "leaveConfirm": "Leave this group on this device? You can come back with the invite link.",
+    "inviteFriends": "Invite friends"
   },
   "settings": {
     "title": "Settings",
@@ -233,7 +274,18 @@
     "wipeAllConfirm": "Delete everything stored by Havruta on this device?",
     "about": "About",
     "aboutBody": "Havruta runs entirely in your browser. No Havruta server stores your data.",
-    "version": "Version"
+    "version": "Version",
+    "jump": "Jump to a section",
+    "advancedHint": "optional",
+    "sections": {
+      "profile": "Profile",
+      "reminders": "Reminders",
+      "cloud": "Cloud",
+      "ai": "AI",
+      "checks": "Checks",
+      "advanced": "Advanced",
+      "data": "Data"
+    }
   },
   "ads": {
     "sponsored": "Sponsored",
@@ -488,5 +540,32 @@
     "privacy": "Privacy policy",
     "source": "Open source",
     "disclaimer": "Havruta is an independent project, not affiliated with Moodle or any institution."
+  },
+  "mod": {
+    "resource": "File",
+    "folder": "Folder",
+    "url": "Link",
+    "page": "Page",
+    "book": "Book",
+    "forum": "Forum",
+    "assign": "Assignment",
+    "quiz": "Quiz",
+    "lesson": "Lesson",
+    "label": "Label",
+    "choice": "Choice",
+    "feedback": "Feedback",
+    "glossary": "Glossary",
+    "wiki": "Wiki",
+    "workshop": "Peer review",
+    "lti": "External tool",
+    "h5pactivity": "Interactive",
+    "scorm": "SCORM package",
+    "data": "Database",
+    "chat": "Chat",
+    "survey": "Survey",
+    "zoom": "Zoom",
+    "bigbluebuttonbn": "Online class",
+    "kalvidres": "Video",
+    "groupselect": "Group selection"
   }
 }

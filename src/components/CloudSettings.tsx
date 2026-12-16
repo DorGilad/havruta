@@ -52,7 +52,7 @@ export function CloudSettings() {
   return (
     <Card className="space-y-4">
       <div>
-        <h2 className="font-semibold">{t("cloud.title")}</h2>
+        <h2 className="font-semibold">☁️ {t("cloud.title")}</h2>
         <p className="text-sm text-slate-600">{t("cloud.intro")}</p>
       </div>
       <div role="radiogroup" className="grid gap-2 sm:grid-cols-2">

@@ -85,7 +85,12 @@ export function Feed({ courseHash, context, groupId, showAds = true, staffName }
         </div>
       )}
       {msg && <Alert tone="info">{msg}</Alert>}
-      {top.length === 0 ? <p className="py-6 text-center text-sm text-slate-500">{t("feed.empty")}</p> : (
+      {top.length === 0 ? (
+        <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-slate-300 bg-white/60 px-6 py-10 text-center">
+          <span className="animate-float text-4xl" aria-hidden>💬</span>
+          <p className="text-sm text-slate-500">{t("feed.empty")}</p>
+        </div>
+      ) : (
         <ul className="space-y-3">
           {top.map((p, i) => (
             <Fragment key={p.id}>

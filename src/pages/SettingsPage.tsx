@@ -8,36 +8,64 @@ import { CloudSettings } from "../components/CloudSettings";
 import { ReminderSettings } from "../components/Reminders";
 import { MoodleCheck } from "../components/MoodleCheck";
 import { NetworkCheck } from "../components/NetworkCheck";
+import { AnimatedLogo } from "../components/fx";
 import { DEFAULT_RELAYS, relays } from "../social/nostr";
 import { Alert, Button, Card, Field, Input, Select, Textarea, errMsg } from "../components/ui";
+
+const SECTIONS = [
+  { id: "profile", icon: "👤" }, { id: "reminders", icon: "🔔" }, { id: "cloud", icon: "☁️" }, { id: "ai", icon: "✨" },
+  { id: "checks", icon: "🩺" }, { id: "advanced", icon: "🛠️" }, { id: "data", icon: "💾" },
+] as const;
 
 export function SettingsPage() {
   const { t, i18n } = useTranslation();
   return (
     <div className="mx-auto max-w-2xl space-y-4">
-      <h1 className="text-xl font-bold">{t("settings.title")}</h1>
-      <Card className="space-y-3">
-        <Field label={t("settings.language")}>
-          <Select value={i18n.language} onChange={(e) => i18n.changeLanguage(e.target.value)}>
-            {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
-          </Select>
-        </Field>
-        <KVInput k="settings.displayName" label={t("settings.displayName")} />
+      <h1 className="text-2xl font-extrabold text-brand-800">⚙️ {t("settings.title")}</h1>
+      <nav aria-label={t("settings.jump")} className="sticky top-14 z-10 -mx-4 flex gap-1.5 overflow-x-auto bg-slate-50/90 px-4 py-2 backdrop-blur [scrollbar-width:none] sm:mx-0 sm:rounded-full sm:px-2">
+        {SECTIONS.map((x) => (
+          <a key={x.id} href={`#/settings`} onClick={(e) => { e.preventDefault(); document.getElementById(`set-${x.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }); }}
+            className="whitespace-nowrap rounded-full bg-white px-3 py-1 text-xs font-medium text-slate-700 shadow-sm ring-1 ring-slate-200 transition hover:text-brand-700 hover:ring-brand-600">
+            <span aria-hidden>{x.icon}</span> {t(`settings.sections.${x.id}`)}
+          </a>
+        ))}
+      </nav>
+      <div id="set-profile" className="scroll-mt-28">
+        <Card className="space-y-3">
+          <h2 className="font-semibold">👤 {t("settings.sections.profile")}</h2>
+          <KVInput k="settings.displayName" label={t("settings.displayName")} />
+          <Field label={t("settings.language")}>
+            <Select value={i18n.language} onChange={(e) => i18n.changeLanguage(e.target.value)}>
+              {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
+            </Select>
+          </Field>
+        </Card>
+      </div>
+      <div id="set-reminders" className="scroll-mt-28"><ReminderSettings /></div>
+      <div id="set-cloud" className="scroll-mt-28"><CloudSettings /></div>
+      <div id="set-ai" className="scroll-mt-28"><AiSettings /></div>
+      <div id="set-checks" className="scroll-mt-28 space-y-4"><MoodleCheck /><NetworkCheck /></div>
+      <div id="set-advanced" className="scroll-mt-28">
+        <details className="group rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+          <summary className="flex cursor-pointer list-none items-center gap-2 p-5 font-semibold [&::-webkit-details-marker]:hidden">
+            🛠️ {t("settings.network")} <span className="text-xs font-normal text-slate-500">({t("settings.advancedHint")})</span>
+            <span aria-hidden className="ms-auto text-slate-400 transition group-open:rotate-180">⌄</span>
+          </summary>
+          <div className="space-y-3 border-t border-slate-100 p-5">
+            <RelaysInput />
+            <KVInput k="settings.proxyUrl" label={t("settings.proxy")} ltr hint={t("common.optional")} />
+            <TurnInput />
+            <KVInput k="settings.adManifestUrl" label={t("settings.ads")} ltr hint="./ads/manifest.json" />
+          </div>
+        </details>
+      </div>
+      <div id="set-data" className="scroll-mt-28"><DataSettings /></div>
+      <Card className="text-center">
+        <AnimatedLogo size={40} className="mx-auto mb-2" />
+        <h2 className="font-semibold">{t("settings.about")}</h2>
+        <p className="text-sm text-slate-600">{t("settings.aboutBody")}</p>
+        <p className="mt-2 text-xs text-slate-400" dir="ltr">{t("settings.version")}: {__APP_VERSION__}</p>
       </Card>
-      <AiSettings />
-      <CloudSettings />
-      <Card className="space-y-3">
-        <h2 className="font-semibold">{t("settings.network")}</h2>
-        <RelaysInput />
-        <KVInput k="settings.proxyUrl" label={t("settings.proxy")} ltr hint={t("common.optional")} />
-        <TurnInput />
-        <KVInput k="settings.adManifestUrl" label={t("settings.ads")} ltr hint="./ads/manifest.json" />
-      </Card>
-      <ReminderSettings />
-      <MoodleCheck />
-      <NetworkCheck />
-      <DataSettings />
-      <Card><h2 className="font-semibold">{t("settings.about")}</h2><p className="text-sm text-slate-600">{t("settings.aboutBody")}</p><p className="mt-2 text-xs text-slate-400" dir="ltr">{t("settings.version")}: {__APP_VERSION__}</p></Card>
     </div>
   );
 }
@@ -108,7 +136,7 @@ function AiSettings() {
 
   return (
     <Card className="space-y-3">
-      <h2 className="font-semibold">{t("settings.ai")}</h2>
+      <h2 className="font-semibold">✨ {t("settings.ai")}</h2>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label={t("settings.provider")}>
           <Select value={s.provider} onChange={(e) => update({ provider: e.target.value as Provider })}>
@@ -146,7 +174,7 @@ function DataSettings() {
   const [msg, setMsg] = useState("");
   return (
     <Card className="space-y-3">
-      <h2 className="font-semibold">{t("settings.data")}</h2>
+      <h2 className="font-semibold">💾 {t("settings.data")}</h2>
       <div className="flex flex-wrap gap-2">
         <Button variant="subtle" onClick={async () => {
           const blob = new Blob([JSON.stringify({ snapshot: await exportSnapshot(), vault: await vault.exportBlob() })], { type: "application/json" });
@@ -164,7 +192,7 @@ function DataSettings() {
             try { const j = JSON.parse(await f.text()); await importSnapshot(j.snapshot ?? j); setMsg(t("settings.imported")); } catch (err) { setMsg(errMsg(err)); }
           }} />
         </label>
-        <Button variant="danger" onClick={async () => { if (confirm(t("settings.wipeAllConfirm"))) { await db.delete(); localStorage.clear(); location.reload(); } }}>{t("settings.wipeAll")}</Button>
+        <Button variant="subtle" className="!border-red-200 !text-red-700 hover:!bg-red-50" onClick={async () => { if (confirm(t("settings.wipeAllConfirm"))) { await db.delete(); localStorage.clear(); location.reload(); } }}>{t("settings.wipeAll")}</Button>
       </div>
       {msg && <Alert tone="info">{msg}</Alert>}
     </Card>

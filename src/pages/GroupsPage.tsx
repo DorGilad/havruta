@@ -5,6 +5,7 @@ import QRCode from "qrcode";
 import { db, type Group } from "../db/db";
 import { createGroup, inviteLink } from "../social/groups";
 import { Feed } from "../components/Feed";
+import { CourseAvatar } from "../components/look";
 import { StudyRoomCard } from "../components/StudyRoom";
 import { Button, Card, Field, Input, Select } from "../components/ui";
 import { go } from "../components/hooks";
@@ -23,13 +24,30 @@ export function GroupsPage({ groupId }: { groupId?: string }) {
   return (
     <div className="grid gap-6 md:grid-cols-[1fr_320px]">
       <div className="space-y-3">
-        <h1 className="text-xl font-bold">{t("groups.title")}</h1>
-        {!groups?.length ? <p className="text-sm text-slate-500">{t("groups.empty")}</p> : groups.map((g) => (
-          <a key={g.id} href={`#/groups/${g.id}`} className="block rounded-xl border border-slate-200 bg-white p-4 hover:border-brand-600">
-            <div className="font-semibold">{g.name}</div>
-            <div className="text-xs text-slate-500">{courses?.find((c) => c.courseHash === g.courseHash)?.fullname}</div>
-          </a>
-        ))}
+        <h1 className="text-2xl font-extrabold text-brand-800">👥 {t("groups.title")}</h1>
+        <p className="text-sm text-slate-600">{t("groups.intro")}</p>
+        {!groups?.length ? (
+          <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-slate-300 bg-white/60 px-6 py-10 text-center">
+            <span className="animate-float text-4xl" aria-hidden>🤝</span>
+            <p className="max-w-sm text-sm text-slate-500">{t("groups.empty")}</p>
+          </div>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {groups.map((g, i) => {
+              const c = courses?.find((x) => x.courseHash === g.courseHash);
+              return (
+                <a key={g.id} href={`#/groups/${g.id}`} style={{ animationDelay: `${i * 60}ms` }} className="lift flex animate-fade-up items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                  {c ? <CourseAvatar course={c} size={40} /> : <span className="text-3xl" aria-hidden>👥</span>}
+                  <div className="min-w-0">
+                    <div className="font-semibold">{g.name}</div>
+                    <div className="truncate text-xs text-slate-500">{c?.fullname}</div>
+                  </div>
+                  <span aria-hidden className="ms-auto text-slate-300"><span className="ltr:hidden">‹</span><span className="rtl:hidden">›</span></span>
+                </a>
+              );
+            })}
+          </div>
+        )}
       </div>
       <Card>
         <form className="space-y-3" onSubmit={async (e) => {
@@ -64,25 +82,47 @@ function GroupView({ g, courseName }: { g: Group; courseName: string }) {
   const link = inviteLink(g);
   const [qr, setQr] = useState("");
   const [copied, setCopied] = useState(false);
-  useEffect(() => { QRCode.toDataURL(link, { margin: 1, width: 220 }).then(setQr); }, [link]);
+  const course = useLiveQuery(() => db.courses.where("courseHash").equals(g.courseHash).first(), [g.courseHash]);
+  useEffect(() => { QRCode.toDataURL(link, { margin: 1, width: 440, color: { dark: "#1e3a5f", light: "#ffffff" } }).then(setQr); }, [link]);
+  const canShare = typeof navigator !== "undefined" && !!navigator.share;
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
       <div className="space-y-3">
-        <a href="#/groups" className="text-sm text-brand-700 hover:underline">← {t("common.back")}</a>
-        <h1 className="text-xl font-bold">{g.name}</h1>
-        <p className="text-xs text-slate-500">{courseName}</p>
+        <a href="#/groups" className="inline-flex items-center gap-1 text-sm text-brand-700 hover:underline"><span className="ltr:hidden" aria-hidden>→</span><span className="rtl:hidden" aria-hidden>←</span>{t("common.back")}</a>
+        <div className="flex items-center gap-3">
+          {course ? <CourseAvatar course={course} size={48} /> : <span className="text-4xl" aria-hidden>👥</span>}
+          <div className="min-w-0 flex-1">
+            <h1 className="text-2xl font-extrabold text-brand-800">{g.name}</h1>
+            <p className="text-xs text-slate-500">🔒 {t("groups.encrypted")} · {courseName}</p>
+          </div>
+          <Button variant="subtle" className="lg:hidden" onClick={() => {
+            if (canShare) navigator.share({ title: g.name, text: t("groups.shareText", { name: g.name, course: courseName }), url: link }).catch(() => {});
+            else document.getElementById("invite")?.scrollIntoView({ behavior: "smooth" });
+          }}>📨 {t("groups.inviteFriends")}</Button>
+        </div>
         <StudyRoomCard group={g} staffName={staffName} />
         <Feed courseHash={g.courseHash} groupId={g.id} context={courseName} showAds={false} staffName={staffName} />
       </div>
-      <Card className="h-fit space-y-3">
-        <h2 className="font-semibold">{t("groups.invite")}</h2>
-        {qr && <img src={qr} alt={t("groups.invite")} className="mx-auto rounded-lg" />}
-        <Input dir="ltr" readOnly value={link} onFocus={(e) => e.target.select()} />
-        <Button variant="subtle" onClick={async () => { await navigator.clipboard.writeText(link); setCopied(true); }}>{copied ? t("common.copied") : t("common.copy")}</Button>
+      <div id="invite" className="scroll-mt-20"><Card className="h-fit space-y-3 lg:sticky lg:top-20">
+        <h2 className="font-semibold">📨 {t("groups.invite")}</h2>
+        <p className="text-xs text-slate-500">{t("groups.inviteHow")}</p>
+        {qr && <div className="mx-auto w-fit animate-pop rounded-2xl bg-white p-2 shadow-inner ring-1 ring-slate-200"><img src={qr} alt={t("groups.invite")} width={200} height={200} className="rounded-lg" /></div>}
+        <div className="grid gap-2">
+          {canShare && (
+            <Button onClick={() => navigator.share({ title: g.name, text: t("groups.shareText", { name: g.name, course: courseName }), url: link }).catch(() => {})}>
+              📤 {t("groups.share")}
+            </Button>
+          )}
+          <Button variant={canShare ? "subtle" : "primary"} onClick={async () => { await navigator.clipboard.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 2000); }}>
+            {copied ? `✓ ${t("common.copied")}` : `🔗 ${t("groups.copyLink")}`}
+          </Button>
+        </div>
         <p className="text-xs text-slate-500">{t("groups.inviteNote")}</p>
-        <Button variant="danger" onClick={async () => { await db.groups.delete(g.id); go("groups"); }}>{t("groups.leave")}</Button>
-      </Card>
+        <button type="button" className="w-full rounded-lg py-1.5 text-xs text-red-600 transition hover:bg-red-50" onClick={async () => { if (confirm(t("groups.leaveConfirm"))) { await db.groups.delete(g.id); go("groups"); } }}>
+          🚪 {t("groups.leave")}
+        </button>
+      </Card></div>
     </div>
   );
 }

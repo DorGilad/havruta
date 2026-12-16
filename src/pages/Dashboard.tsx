@@ -1,13 +1,16 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLiveQuery } from "dexie-react-hooks";
-import { db } from "../db/db";
+import { db, getKV } from "../db/db";
 import { INSTITUTIONS } from "../moodle/institutions";
 import { syncAccount } from "../moodle/sync";
 import { Alert, Button, Card, errMsg, formatDate } from "../components/ui";
 import { go } from "../components/hooks";
 import { RoleBadge } from "../components/RoleBadge";
 import { UpcomingCard } from "../components/Reminders";
+import { CourseAvatar, courseLook, greetingKey } from "../components/look";
+import { toast } from "../components/fx";
+import { timeLeftText, upcoming, type DueItem } from "../reminders";
 import type { Course } from "../db/db";
 
 export function Dashboard() {
@@ -15,73 +18,144 @@ export function Dashboard() {
   const lang = i18n.language as "he" | "en";
   const accounts = useLiveQuery(() => db.accounts.toArray(), []);
   const courses = useLiveQuery(() => db.courses.toArray(), []);
+  const groups = useLiveQuery(() => db.groups.count(), []);
+  const name = useLiveQuery(() => getKV<string>("settings.displayName", ""), []);
+  const [due, setDue] = useState<DueItem[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const stamp = courses?.map((c) => c.lastSync).join();
+  useEffect(() => { void upcoming(30).then(setDue); }, [stamp]);
 
   async function syncAll() {
     setBusy(true); setErr("");
-    try { for (const a of accounts ?? []) await syncAccount(a); }
-    catch (e) { setErr(errMsg(e)); }
+    try {
+      let n = 0;
+      for (const a of accounts ?? []) n += await syncAccount(a);
+      toast(t("dash.synced", { count: n }));
+    } catch (e) { setErr(errMsg(e)); }
     finally { setBusy(false); }
   }
 
   if (!accounts) return null;
+  const hello = name ? t(`dash.greeting.${greetingKey()}`, { name }) : t(`dash.greetingNoName.${greetingKey()}`);
+  const today = new Intl.DateTimeFormat(lang === "he" ? "he-IL" : "en-GB", { weekday: "long", day: "numeric", month: "long" }).format(new Date());
+
   if (accounts.length === 0) {
     return (
-      <Card className="mx-auto max-w-lg text-center">
-        <h1 className="mb-2 text-xl font-bold">{t("app.tagline")}</h1>
-        <p className="mb-4 text-slate-600">{t("dash.noAccounts")}</p>
-        <Button onClick={() => go("connect")}>{t("dash.connect")}</Button>
-      </Card>
+      <div className="mx-auto max-w-xl space-y-5 text-center">
+        <div>
+          <p className="text-sm text-slate-500">{today}</p>
+          <h1 className="text-2xl font-extrabold text-brand-800">{hello}</h1>
+        </div>
+        <Card className="space-y-4 p-8">
+          <div className="mx-auto flex h-16 w-16 animate-float items-center justify-center rounded-2xl bg-brand-50 text-4xl" aria-hidden>🎓</div>
+          <h2 className="text-lg font-bold">{t("dash.emptyTitle")}</h2>
+          <p className="text-slate-600">{t("dash.noAccounts")}</p>
+          <Button onClick={() => go("connect")} className="shine !rounded-full !px-6 !py-3 text-base">{t("dash.connect")}</Button>
+          <p className="text-xs text-slate-500">{t("dash.emptyHint")}</p>
+        </Card>
+      </div>
     );
   }
 
   const instName = (id: string) => INSTITUTIONS.find((i) => i.id === id)?.name[lang] ?? id.replace(/^custom-/, "");
+  const nowSec = Date.now() / 1000;
+  const thisWeek = due.filter((d) => d.due - nowSec < 7 * 86400).length;
+  const nextFor = (courseId: string) => due.find((d) => d.courseId === courseId);
+
+  const stats = [
+    { icon: "📚", value: courses?.length ?? 0, label: t("dash.stats.courses") },
+    { icon: "⏰", value: thisWeek, label: t("dash.stats.week"), warn: thisWeek > 0 },
+    { icon: "👥", value: groups ?? 0, label: t("dash.stats.groups"), href: "#/groups" },
+  ];
+
+  const grid = (items: Course[]) => (
+    <div className="grid gap-3 sm:grid-cols-2">
+      {items.map((c, i) => {
+        const look = courseLook(c);
+        const next = nextFor(c.id);
+        return (
+          <a key={c.id} href={`#/course/${encodeURIComponent(c.id)}`} style={{ animationDelay: `${Math.min(i, 8) * 60}ms`, borderColor: look.ring }}
+            className="lift group block animate-fade-up overflow-hidden rounded-2xl border bg-white shadow-sm">
+            <div className="h-1.5" style={{ background: look.gradient }} aria-hidden />
+            <div className="flex items-start gap-3 p-4">
+              <CourseAvatar course={c} />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="font-semibold leading-snug group-hover:text-brand-700">{c.fullname}</div>
+                  <RoleBadge role={c.role} names={c.roleNames} />
+                </div>
+                <div className="mt-0.5 text-xs text-slate-500"><bdi>{c.shortname}</bdi></div>
+                {next ? (
+                  <div className={`mt-2 inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-xs ${next.due - nowSec < 86400 ? "bg-red-50 text-red-700" : next.due - nowSec < 3 * 86400 ? "bg-amber-50 text-amber-800" : "bg-slate-100 text-slate-600"}`}>
+                    ⏰ <span className="truncate">{next.name}</span> · {timeLeftText(next.due - nowSec, lang)}
+                  </div>
+                ) : (
+                  <div className="mt-2 text-xs text-slate-400">{t("dash.lastSync", { date: formatDate(c.lastSync, lang) })}</div>
+                )}
+              </div>
+            </div>
+          </a>
+        );
+      })}
+    </div>
+  );
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-      <div className="space-y-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-xl font-bold">{t("dash.title")}</h1>
-          <div className="ms-auto flex gap-2">
-            <Button variant="subtle" onClick={() => go("connect")}>{t("dash.connect")}</Button>
-            <Button onClick={syncAll} disabled={busy}>{busy ? t("common.syncing") : t("dash.syncAll")}</Button>
-          </div>
+    <div className="space-y-6">
+      <section className="flex flex-col gap-3 sm:flex-row sm:items-end">
+        <div className="min-w-0 flex-1">
+          <p className="text-sm text-slate-500">{today}</p>
+          <h1 className="text-2xl font-extrabold text-brand-800 sm:text-3xl">{hello}</h1>
+          <p className="mt-1 text-sm text-slate-600">{thisWeek ? t("dash.weekSummary", { count: thisWeek }) : t("dash.weekClear")}</p>
         </div>
-        {err && <Alert tone="error">{err}</Alert>}
-        {accounts.map((a) => {
-          const list = (courses ?? []).filter((c) => c.accountId === a.id);
-          const teaching = list.filter((c) => c.role === "staff");
-          const learning = list.filter((c) => c.role !== "staff");
-          const grid = (items: Course[]) => (
-            <div className="grid gap-3 sm:grid-cols-2">
-              {items.map((c, i) => (
-                <a key={c.id} href={`#/course/${encodeURIComponent(c.id)}`} style={{ animationDelay: `${Math.min(i, 8) * 70}ms` }} className={`lift block animate-fade-up rounded-xl border bg-white p-4 shadow-sm hover:border-brand-600 ${c.role === "staff" ? "border-violet-200" : "border-slate-200"}`}>
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="font-semibold">{c.fullname}</div>
-                    <RoleBadge role={c.role} names={c.roleNames} />
-                  </div>
-                  <div className="text-xs text-slate-500">{c.shortname} · {t("dash.lastSync", { date: formatDate(c.lastSync, lang) })}</div>
-                </a>
-              ))}
-            </div>
+        <div className="grid grid-cols-2 gap-2 sm:flex">
+          <Button variant="subtle" onClick={() => go("connect")}>＋ {t("dash.connectShort")}</Button>
+          <Button onClick={syncAll} disabled={busy}>
+            <span aria-hidden className={busy ? "inline-block animate-spin" : ""}>🔄</span>{busy ? t("common.syncing") : t("dash.syncAll")}
+          </Button>
+        </div>
+      </section>
+
+      <ul className="grid grid-cols-3 gap-3">
+        {stats.map((s, i) => {
+          const body = (
+            <>
+              <span className="text-2xl" aria-hidden>{s.icon}</span>
+              <span className={`text-2xl font-extrabold tabular-nums ${s.warn ? "text-amber-600" : "text-brand-800"}`}>{s.value}</span>
+              <span className="text-xs text-slate-500">{s.label}</span>
+            </>
           );
-          return (
-            <div key={a.id} className="space-y-3">
-              <h2 className="text-sm font-semibold text-slate-500">{instName(a.institutionId)} · {a.fullname}</h2>
-              {list.length === 0 ? <p className="text-sm text-slate-500">{t("dash.noCourses")}</p> : (
-                <>
-                  {teaching.length > 0 && <div className="space-y-2"><h3 className="text-sm font-medium text-violet-800">🎓 {t("roles.teaching")}</h3>{grid(teaching)}</div>}
-                  {learning.length > 0 && <div className="space-y-2">{teaching.length > 0 && <h3 className="text-sm font-medium text-slate-700">📚 {t("roles.learning")}</h3>}{grid(learning)}</div>}
-                </>
-              )}
-            </div>
-          );
+          const cls = "flex h-full animate-pop flex-col items-center gap-0.5 rounded-2xl bg-white p-3 text-center shadow-sm ring-1 ring-slate-200 sm:flex-row sm:gap-3 sm:text-start";
+          return <li key={s.label} style={{ animationDelay: `${i * 80}ms` }}>{s.href ? <a href={s.href} className={`${cls} lift`}>{body}</a> : <div className={cls}>{body}</div>}</li>;
         })}
+      </ul>
+
+      {err && <Alert tone="error">{err}</Alert>}
+
+      <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
+        <div className="space-y-6">
+          {accounts.map((a) => {
+            const list = (courses ?? []).filter((c) => c.accountId === a.id);
+            const teaching = list.filter((c) => c.role === "staff");
+            const learning = list.filter((c) => c.role !== "staff");
+            return (
+              <section key={a.id} className="space-y-3">
+                <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-500"><span aria-hidden>🏛️</span>{instName(a.institutionId)} · {a.fullname}</h2>
+                {list.length === 0 ? <p className="text-sm text-slate-500">{t("dash.noCourses")}</p> : (
+                  <>
+                    {teaching.length > 0 && <div className="space-y-2"><h3 className="text-sm font-medium text-violet-800">🎓 {t("roles.teaching")}</h3>{grid(teaching)}</div>}
+                    {learning.length > 0 && <div className="space-y-2">{teaching.length > 0 && <h3 className="text-sm font-medium text-slate-700">📚 {t("roles.learning")}</h3>}{grid(learning)}</div>}
+                  </>
+                )}
+              </section>
+            );
+          })}
+        </div>
+        <aside className="space-y-4">
+          <UpcomingCard />
+        </aside>
       </div>
-      <aside className="space-y-4">
-        <UpcomingCard />
-      </aside>
     </div>
   );
 }

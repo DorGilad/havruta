@@ -8,6 +8,8 @@ import { prompts } from "../llm/client";
 import { Feed } from "../components/Feed";
 import { AiPanel } from "../components/AiPanel";
 import { Alert, Button, Card, Field, Input, Tabs, Textarea, errMsg, formatDate } from "../components/ui";
+import { CourseAvatar, MODULE_ICON, courseLook, fileIcon } from "../components/look";
+import { timeLeftText } from "../reminders";
 
 type Tab = "materials" | "assignments" | "feed" | "ai";
 
@@ -44,50 +46,75 @@ export function CoursePage({ courseId }: { courseId: string }) {
   }
 
   if (!course) return null;
+  const look = courseLook(course);
+  const nowSec = Date.now() / 1000;
+  const nextDue = course.role !== "staff" ? assignments?.find((a) => a.duedate > nowSec && a.submissionStatus !== "submitted") : undefined;
+  const openAssignments = course.role !== "staff" ? assignments?.filter((a) => a.duedate > nowSec && a.submissionStatus !== "submitted").length : 0;
   const isStaff = course.role === "staff";
   const staffName = isStaff ? account?.fullname : undefined;
   const material = (sections ?? []).map((s) => `## ${s.name}\n${stripHtml(s.summary)}\n${s.modules.map((m) => `- ${m.name} (${m.modname})${m.description ? `: ${stripHtml(m.description)}` : ""}`).join("\n")}`).join("\n\n");
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-start gap-2">
-        <div>
-          <a href="#/" className="text-sm text-brand-700 hover:underline">← {t("common.back")}</a>
-          <h1 className="flex flex-wrap items-center gap-2 text-xl font-bold">{course.fullname} <RoleBadge role={course.role} names={course.roleNames} /></h1>
-          <p className="text-xs text-slate-500">{course.shortname}{verified && <> · ✓ {t("course.verified")}</>} · {t("course.members")}: <code dir="ltr">{course.courseHash.slice(0, 10)}</code></p>
+      <a href="#/" className="inline-flex items-center gap-1 text-sm text-brand-700 hover:underline"><span className="ltr:hidden" aria-hidden>→</span><span className="rtl:hidden" aria-hidden>←</span>{t("common.back")}</a>
+      <header className="relative overflow-hidden rounded-3xl p-5 shadow-sm ring-1 ring-black/5 sm:p-6" style={{ background: look.gradient }}>
+        <span className="pointer-events-none absolute -end-6 -top-8 select-none text-[120px] leading-none opacity-15" aria-hidden>{look.emoji}</span>
+        <div className="relative flex flex-wrap items-start gap-4">
+          <CourseAvatar course={course} size={48} />
+          <div className="min-w-0 flex-1 pe-10 sm:pe-0">
+            <h1 className="flex flex-wrap items-center gap-2 text-xl font-extrabold text-slate-900 sm:text-2xl">{course.fullname} <RoleBadge role={course.role} names={course.roleNames} /></h1>
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
+              <span className="rounded-full bg-white/70 px-2 py-0.5 text-slate-700"><bdi>{course.shortname}</bdi></span>
+              {verified && <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-medium text-emerald-800" title={`${t("course.members")}: ${course.courseHash.slice(0, 10)}`}>✓ {t("course.verified")}</span>}
+              {nextDue && <span className="rounded-full bg-white/70 px-2 py-0.5 text-slate-700">⏰ {t("course.nextDue", { when: timeLeftText(nextDue.duedate - Date.now() / 1000, i18n.language) })}</span>}
+            </div>
+          </div>
+          <Button variant="subtle" className="absolute -top-1 -end-1 !bg-white/80 !px-2.5 backdrop-blur sm:static sm:!px-3.5" onClick={refresh} disabled={busy} title={t("course.refresh")}>
+            <span aria-hidden className={busy ? "inline-block animate-spin" : ""}>🔄</span>
+            <span className="sr-only sm:not-sr-only">{busy ? t("common.syncing") : t("course.refresh")}</span>
+          </Button>
         </div>
-        <Button variant="subtle" className="ms-auto" onClick={refresh} disabled={busy}>{busy ? t("common.syncing") : t("course.refresh")}</Button>
-      </div>
+      </header>
       {err && <Alert tone="error">{err}</Alert>}
       <Tabs value={tab} onChange={setTab} items={[
-        { id: "materials", label: t("course.materials") },
-        { id: "assignments", label: t("course.assignments") },
-        { id: "feed", label: t("course.feed") },
-        { id: "ai", label: t("course.ai") },
+        { id: "materials", label: t("course.materials"), icon: "📂" },
+        { id: "assignments", label: t("course.assignments"), icon: "📝", badge: openAssignments },
+        { id: "feed", label: t("course.feed"), icon: "💬" },
+        { id: "ai", label: t("course.ai"), icon: "✨" },
       ]} />
       {tab === "materials" && (
-        !sections?.length ? <p className="text-sm text-slate-500">{t("course.noMaterials")}</p> : (
+        !sections?.length ? (busy ? <MaterialsSkeleton /> : <EmptyState icon="📂" text={t("course.noMaterials")} />) : (
           <div className="space-y-3">
-            {sections.map((s) => (
-              <Card key={s.id}>
-                <h2 className="font-semibold">{s.name}</h2>
-                {s.summary && <p className="mt-1 text-sm text-slate-600">{stripHtml(s.summary)}</p>}
-                <ul className="mt-2 space-y-1">
+            {sections.map((s, i) => (
+              <details key={s.id} open={i < 4} className="group animate-fade-up rounded-2xl border border-slate-200/80 bg-white shadow-sm open:shadow" style={{ animationDelay: `${Math.min(i, 8) * 50}ms` }}>
+                <summary className="flex cursor-pointer list-none items-center gap-3 p-4 [&::-webkit-details-marker]:hidden">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-bold" style={{ background: look.soft, color: look.strong }}>{i + 1}</span>
+                  <div className="min-w-0 flex-1">
+                    <h2 className="font-semibold">{s.name}</h2>
+                    {s.summary && <p className="line-clamp-1 text-xs text-slate-500 group-open:line-clamp-none">{stripHtml(s.summary)}</p>}
+                  </div>
+                  <span className="rounded-full bg-slate-100 px-2 text-xs text-slate-500">{s.modules.length}</span>
+                  <span aria-hidden className="text-slate-400 transition group-open:rotate-180">⌄</span>
+                </summary>
+                <ul className="space-y-1 border-t border-slate-100 p-3">
                   {s.modules.map((m) => (
-                    <li key={m.id} className="text-sm">
-                      <span className="me-2 rounded bg-slate-100 px-1.5 text-xs text-slate-600">{m.modname}</span>
-                      {m.url ? <a href={m.url} target="_blank" rel="noopener noreferrer" className="text-brand-700 hover:underline">{m.name}</a> : m.name}
+                    <li key={m.id} className="flex flex-wrap items-center gap-2 rounded-xl px-2 py-1.5 text-sm hover:bg-slate-50">
+                      <span aria-hidden className="text-lg">{MODULE_ICON[m.modname] ?? "📌"}</span>
+                      <span className="min-w-0 flex-1">
+                        {m.url ? <a href={m.url} target="_blank" rel="noopener noreferrer" className="font-medium text-slate-800 hover:text-brand-700 hover:underline">{m.name}</a> : <span className="font-medium text-slate-800">{m.name}</span>}
+                        <span className="ms-2 text-xs text-slate-400">{t(`mod.${m.modname}`, { defaultValue: m.modname })}</span>
+                      </span>
                       {m.files?.map((f) => <FileLink key={f.fileurl} courseId={courseId} file={f} />)}
                     </li>
                   ))}
                 </ul>
-              </Card>
+              </details>
             ))}
           </div>
         )
       )}
       {tab === "assignments" && (
-        !assignments?.length ? <p className="text-sm text-slate-500">{t("course.noAssignments")}</p> :
+        !assignments?.length ? <EmptyState icon="🎉" text={t("course.noAssignments")} /> :
           <div className="space-y-3">{assignments.map((a) => <AssignmentCard key={a.id} a={a} lang={i18n.language} isStaff={isStaff} />)}</div>
       )}
       {tab === "feed" && <Feed courseHash={course.courseHash} context={`${course.fullname} ${course.shortname}`} staffName={staffName} />}
@@ -125,11 +152,11 @@ export function CoursePage({ courseId }: { courseId: string }) {
 
 function FileLink({ courseId, file }: { courseId: string; file: { filename: string; fileurl: string } }) {
   return (
-    <button className="ms-2 text-xs text-sky-700 hover:underline" onClick={async () => {
+    <button className="inline-flex max-w-full items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-700 transition hover:border-brand-600 hover:text-brand-700 active:scale-95" onClick={async () => {
       const course = await db.courses.get(courseId);
       const acc = course && (await db.accounts.get(course.accountId));
       if (acc) window.open((await clientFor(acc)).fileUrl(file.fileurl), "_blank", "noopener");
-    }}>📎 {file.filename}</button>
+    }}><span aria-hidden>{fileIcon(file.filename)}</span><bdi className="truncate">{file.filename}</bdi></button>
   );
 }
 
@@ -137,19 +164,22 @@ function AssignmentCard({ a, lang, isStaff }: { a: Assignment; lang: string; isS
   const { t } = useTranslation();
   const [mode, setMode] = useState<"none" | "plan" | "submit">("none");
   return (
-    <Card>
-      <div className="flex flex-wrap items-start gap-2">
-        <div>
+    <Card className="animate-fade-up">
+      <div className="flex flex-wrap items-start gap-3">
+        <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-xl">📝</span>
+        <div className="min-w-0 flex-1">
           <h3 className="font-semibold">{a.name}</h3>
-          <p className="text-xs text-amber-700">{a.duedate ? t("dash.due", { date: formatDate(a.duedate * 1000, lang) }) : t("assign.noDue")}</p>
-          {a.submissionStatus && <p className="text-xs text-slate-500">{t("assign.status", { status: a.submissionStatus })}</p>}
+          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+            <DueChip due={a.duedate} lang={lang} submitted={a.submissionStatus === "submitted"} />
+            {a.submissionStatus && <StatusChip status={a.submissionStatus} />}
+          </div>
         </div>
         {isStaff ? (
           <span className="ms-auto text-xs text-slate-500">{t("roles.staffAssignmentNote")}</span>
         ) : (
           <div className="ms-auto flex gap-2">
-            <Button variant="subtle" onClick={() => setMode(mode === "plan" ? "none" : "plan")}>{t("assign.plan")}</Button>
-            <Button variant="subtle" onClick={() => setMode(mode === "submit" ? "none" : "submit")}>{t("assign.submit")}</Button>
+            <Button variant={mode === "plan" ? "primary" : "subtle"} onClick={() => setMode(mode === "plan" ? "none" : "plan")}>✨ {t("assign.plan")}</Button>
+            <Button variant={mode === "submit" ? "primary" : "subtle"} onClick={() => setMode(mode === "submit" ? "none" : "submit")}>📤 {t("assign.submit")}</Button>
           </div>
         )}
       </div>
@@ -216,4 +246,32 @@ function GuidedSubmit({ a }: { a: Assignment }) {
       {msg && <Alert tone={msg.tone}>{msg.text}</Alert>}
     </div>
   );
+}
+
+function DueChip({ due, lang, submitted }: { due: number; lang: string; submitted: boolean }) {
+  const { t } = useTranslation();
+  if (!due) return <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-600">{t("assign.noDue")}</span>;
+  const left = due - Date.now() / 1000;
+  const cls = submitted ? "bg-slate-100 text-slate-600" : left < 0 ? "bg-slate-200 text-slate-600" : left < 86400 ? "bg-red-50 text-red-700" : left < 3 * 86400 ? "bg-amber-50 text-amber-800" : "bg-sky-50 text-sky-800";
+  return <span className={`rounded-full px-2 py-0.5 ${cls}`} title={formatDate(due * 1000, lang)}>⏰ {formatDate(due * 1000, lang)}{left > 0 && !submitted ? ` · ${timeLeftText(left, lang)}` : ""}</span>;
+}
+
+function StatusChip({ status }: { status: string }) {
+  const { t } = useTranslation();
+  const cls = status === "submitted" ? "bg-emerald-50 text-emerald-800" : status === "draft" ? "bg-violet-50 text-violet-800" : "bg-slate-100 text-slate-600";
+  const icon = status === "submitted" ? "✓" : status === "draft" ? "✎" : "•";
+  return <span className={`rounded-full px-2 py-0.5 font-medium ${cls}`}>{icon} {t(`assign.statusName.${status}`, { defaultValue: status })}</span>;
+}
+
+export function EmptyState({ icon, text }: { icon: string; text: string }) {
+  return (
+    <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-slate-300 bg-white/60 px-6 py-10 text-center">
+      <span className="animate-float text-4xl" aria-hidden>{icon}</span>
+      <p className="max-w-sm text-sm text-slate-500">{text}</p>
+    </div>
+  );
+}
+
+function MaterialsSkeleton() {
+  return <div className="animate-pulse space-y-3" aria-hidden>{[0, 1, 2].map((i) => <div key={i} className="h-16 rounded-2xl bg-slate-200/70" />)}</div>;
 }
