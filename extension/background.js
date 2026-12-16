@@ -72,6 +72,15 @@ export function parseLaunchRedirect(redirectUrl, siteUrl, passport) {
   return { token, privateToken: privateToken || undefined, verified };
 }
 
+/** Save which tab is doing the login *before* navigating, so a fast redirect can't be missed. */
+async function startLaunch(req, tabId) {
+  req.passport = String(crypto.getRandomValues(new Uint32Array(1))[0]);
+  req.launchTabId = tabId;
+  await setReq(req);
+  const url = `${req.siteUrl}/admin/tool/mobile/launch.php?service=moodle_mobile_app&passport=${req.passport}&urlscheme=moodlemobile`;
+  await chrome.tabs.update(tabId, { url });
+}
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   (async () => {
     if (msg?.type === "havruta:request-token") {
@@ -79,8 +88,15 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       let siteUrl;
       try { siteUrl = normaliseSite(msg.siteUrl); } catch (e) { return sendResponse({ ok: false, error: e.message }); }
       const id = crypto.randomUUID();
-      await setReq({ id, siteUrl, requestId: msg.requestId, replyTabId: sender.tab.id, created: Date.now() });
-      await chrome.tabs.create({ url: chrome.runtime.getURL(`connect.html?id=${id}`), openerTabId: sender.tab.id });
+      const req = { id, siteUrl, requestId: msg.requestId, replyTabId: sender.tab.id, created: Date.now() };
+      await setReq(req);
+      // Already approved this Moodle site before: skip the approval page and go straight to Moodle.
+      if (await chrome.permissions.contains({ origins: [`${new URL(siteUrl).origin}/*`] })) {
+        const tab = await chrome.tabs.create({ url: "about:blank", openerTabId: sender.tab.id });
+        await startLaunch(req, tab.id);
+      } else {
+        await chrome.tabs.create({ url: chrome.runtime.getURL(`connect.html?id=${id}`), openerTabId: sender.tab.id });
+      }
       return sendResponse({ ok: true });
     }
 
@@ -92,12 +108,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (msg?.type === "havruta:launch") {
       const req = await getReq(msg.id);
       if (!req || !sender.tab) return sendResponse({ ok: false, error: "EXPIRED" });
-      const passport = String(Math.floor(Math.random() * 1e9));
-      req.passport = passport;
-      req.launchTabId = sender.tab.id;
-      await setReq(req);
-      const url = `${req.siteUrl}/admin/tool/mobile/launch.php?service=moodle_mobile_app&passport=${passport}&urlscheme=moodlemobile`;
-      await chrome.tabs.update(sender.tab.id, { url });
+      await startLaunch(req, sender.tab.id);
       return sendResponse({ ok: true });
     }
 

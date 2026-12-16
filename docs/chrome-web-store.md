@@ -1,0 +1,19 @@
+# Publishing the extension to the Chrome Web Store
+
+Publishing turns installation into one click on **Add to Chrome**: no zip file and no Developer mode. Microsoft Edge can install from the Chrome Web Store too.
+
+1. Register at https://chrome.google.com/webstore/devconsole. This costs a one-time $5 fee.
+2. **New item** → upload `havruta-extension.zip`. The site build produces it at `dist/havruta-extension.zip`, and the live site serves it at `/havruta-extension.zip`.
+3. Fill in the listing:
+   - **Name:** Havruta – Moodle connector (חברותא – מחבר Moodle)
+   - **Short description:** Gets your Moodle token after you log in (SSO included) and hands it only to Havruta.
+   - **Category:** Education
+   - **Single purpose:** Connect a student's own Moodle account to the Havruta study app.
+   - **Permissions justification:**
+     - `webRequest`: read Moodle's `moodlemobile://token=` redirect on the user's own Moodle site.
+     - `storage`: keep the login request while the user signs in.
+     - Optional host permission: requested per Moodle site, only after the user clicks Allow.
+   - **Privacy policy URL:** https://dorgilad.github.io/havruta/privacy.html
+   - **Data usage:** collects "Authentication information" (the Moodle token), which is passed only to the user's own Havruta tab and never sold or transferred.
+4. Submit for review. The first review usually takes a few days.
+5. After approval, replace the "Download extension" link in `src/pages/Connect.tsx` with the store URL.

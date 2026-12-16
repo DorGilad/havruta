@@ -46,11 +46,11 @@ export async function decryptForGroup(rawB64: string, payload: string) {
   return new TextDecoder().decode(pt);
 }
 
-interface Draft { courseHash: string; kind: PostKind; title?: string; body: string; tags: string[]; authorName?: string; groupId?: string }
+interface Draft { courseHash: string; kind: PostKind; title?: string; body: string; tags: string[]; authorName?: string; groupId?: string; staffName?: string }
 
 export async function createPost(d: Draft): Promise<Post> {
   const { sk, pk } = await identity();
-  let content = JSON.stringify({ title: d.title, body: d.body, kind: d.kind, name: d.authorName });
+  let content = JSON.stringify({ title: d.title, body: d.body, kind: d.kind, name: d.authorName, staff: d.staffName });
   const tags: string[][] = [["t", APP_TAG], ["r", d.courseHash], ...d.tags.map((t) => ["unit", t])];
   if (d.groupId) {
     const g = await db.groups.get(d.groupId);
@@ -59,7 +59,7 @@ export async function createPost(d: Draft): Promise<Post> {
     tags.push(["g", d.groupId]);
   }
   const ev = finalizeEvent({ kind: KIND, created_at: Math.floor(Date.now() / 1000), tags, content }, sk);
-  const post: Post = { id: ev.id, courseHash: d.courseHash, kind: d.kind, author: pk, authorName: d.authorName, title: d.title, body: d.body, tags: d.tags, createdAt: ev.created_at, upvotes: 0, pending: true, groupId: d.groupId };
+  const post: Post = { id: ev.id, courseHash: d.courseHash, kind: d.kind, author: pk, authorName: d.authorName, title: d.title, body: d.body, tags: d.tags, createdAt: ev.created_at, upvotes: 0, pending: true, groupId: d.groupId, staffClaim: d.staffName };
   await db.posts.put(post);
   await enqueue("nostr-publish", ev);
   return post;
@@ -70,6 +70,14 @@ registerOutboxHandler("nostr-publish", async (ev: Event) => {
   if (!results.some((r) => r.status === "fulfilled")) throw new Error("No relay accepted the event");
   if (ev.kind === KIND) await db.posts.update(ev.id, { pending: false });
 });
+
+/** Teaching staff mark an answer as verified: a reaction carrying the staff member's Moodle name. */
+export async function verifyAsStaff(post: Post, staffName: string) {
+  const { sk, pk } = await identity();
+  const ev = finalizeEvent({ kind: 7, created_at: Math.floor(Date.now() / 1000), tags: [["e", post.id], ["p", post.author], ["t", APP_TAG], ["r", post.courseHash], ["havruta", "verified"], ["staff", staffName]], content: "✓" }, sk);
+  await db.posts.update(post.id, { staffVerifications: { ...(post.staffVerifications ?? {}), [pk]: staffName } });
+  await enqueue("nostr-publish", ev);
+}
 
 /** Upvote = NIP-25 reaction ("+") referencing the post. */
 export async function upvote(post: Post) {
@@ -90,7 +98,13 @@ async function ingest(ev: Event, myPk: string) {
     if (!target || (await getKV(seenKey, false))) return;
     await setKV(seenKey, true);
     const p = await db.posts.get(target);
-    if (p) await db.posts.update(target, { upvotes: p.upvotes + 1, votedByMe: p.votedByMe || ev.pubkey === myPk });
+    if (!p) return;
+    const staffName = ev.tags.find((t) => t[0] === "staff")?.[1];
+    if (ev.tags.some((t) => t[0] === "havruta" && t[1] === "verified") && staffName) {
+      await db.posts.update(target, { staffVerifications: { ...(p.staffVerifications ?? {}), [ev.pubkey]: staffName.slice(0, 80) } });
+    } else {
+      await db.posts.update(target, { upvotes: p.upvotes + 1, votedByMe: p.votedByMe || ev.pubkey === myPk });
+    }
     return;
   }
   if (await db.posts.get(ev.id)) return;
@@ -101,14 +115,14 @@ async function ingest(ev: Event, myPk: string) {
     if (!g) return; // not a member: cannot read
     try { raw = await decryptForGroup(g.key, raw); } catch { return; }
   }
-  let parsed: { title?: string; body?: string; kind?: PostKind; name?: string };
+  let parsed: { title?: string; body?: string; kind?: PostKind; name?: string; staff?: string };
   try { parsed = JSON.parse(raw); } catch { return; }
   if (!parsed.body) return;
   const blocked = await getKV<string[]>("moderation.blockedAuthors", []);
   await db.posts.put({
     id: ev.id, courseHash, kind: parsed.kind ?? "discussion", author: ev.pubkey, authorName: parsed.name?.slice(0, 60),
     title: parsed.title?.slice(0, 200), body: parsed.body.slice(0, 20_000), tags: ev.tags.filter((t) => t[0] === "unit").map((t) => t[1]),
-    createdAt: ev.created_at, upvotes: 0, groupId, hidden: blocked.includes(ev.pubkey),
+    createdAt: ev.created_at, upvotes: 0, groupId, hidden: blocked.includes(ev.pubkey), staffClaim: parsed.staff?.slice(0, 80),
   });
 }
 

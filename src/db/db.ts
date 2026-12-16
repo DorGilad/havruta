@@ -21,6 +21,9 @@ export interface Course {
   /** Deterministic SHA-256 course hash (institution + shortname + semester) used as the social room id. */
   courseHash: string;
   category?: string;
+  /** My role in this course, detected from Moodle. */
+  role?: "staff" | "student" | "unknown";
+  roleNames?: string[];
   lastSync: number;
 }
 
@@ -60,6 +63,10 @@ export interface Post {
   hidden?: boolean; // client-side moderation
   pending?: boolean; // waiting in outbox
   groupId?: string;
+  /** Signed claim "I am teaching staff in this course" + Moodle full name. Readers verify it against their own participant list. */
+  staffClaim?: string;
+  /** Staff who marked this post as a verified answer: pubkey -> claimed Moodle name. */
+  staffVerifications?: Record<string, string>;
 }
 
 export interface Group {

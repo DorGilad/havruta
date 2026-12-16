@@ -2,7 +2,8 @@ import { Fragment, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, getKV, setKV, type Post, type PostKind } from "../db/db";
-import { createPost, subscribeCourse, upvote } from "../social/nostr";
+import { createPost, subscribeCourse, upvote, verifyAsStaff } from "../social/nostr";
+import { normaliseName } from "../moodle/roles";
 import { saveTextFile } from "../onedrive/graph";
 import { AdSlot } from "../ads/AdSlot";
 import { Alert, Button, Input, Select, Textarea, errMsg, formatDate } from "./ui";
@@ -10,8 +11,11 @@ import { Alert, Button, Input, Select, Textarea, errMsg, formatDate } from "./ui
 const KINDS: PostKind[] = ["summary", "question", "answer", "solution", "discussion"];
 const AD_EVERY = 8;
 
-export function Feed({ courseHash, context, groupId, showAds = true }: { courseHash: string; context: string; groupId?: string; showAds?: boolean }) {
+/** `me.staffName` is set when I am teaching staff in this course (my Moodle full name). */
+export function Feed({ courseHash, context, groupId, showAds = true, staffName }: { courseHash: string; context: string; groupId?: string; showAds?: boolean; staffName?: string }) {
   const { t, i18n } = useTranslation();
+  const roster = useLiveQuery(() => getKV<string[]>(`roster.${courseHash}`, []), [courseHash]) ?? [];
+  const isStaff = (name?: string) => !!name && roster.includes(normaliseName(name));
   const [filter, setFilter] = useState<PostKind | "all">("all");
   const [msg, setMsg] = useState("");
   const posts = useLiveQuery(
@@ -29,7 +33,7 @@ export function Feed({ courseHash, context, groupId, showAds = true }: { courseH
 
   return (
     <div className="space-y-4">
-      <Composer courseHash={courseHash} groupId={groupId} />
+      <Composer courseHash={courseHash} groupId={groupId} staffName={staffName} />
       {!groupId && <p className="text-xs text-slate-500">{t("feed.publicNote")}</p>}
       <div className="flex flex-wrap gap-1">
         {(["all", ...KINDS] as const).map((k) => (
@@ -43,7 +47,7 @@ export function Feed({ courseHash, context, groupId, showAds = true }: { courseH
         <ul className="space-y-3">
           {sorted.map((p, i) => (
             <Fragment key={p.id}>
-              <li><PostCard post={p} lang={i18n.language} onInfo={setMsg} /></li>
+              <li><PostCard post={p} lang={i18n.language} onInfo={setMsg} isStaff={isStaff} myStaffName={staffName} /></li>
               {showAds && (i + 1) % AD_EVERY === 0 && <li><AdSlot context={context} seed={i} /></li>}
             </Fragment>
           ))}
@@ -53,8 +57,9 @@ export function Feed({ courseHash, context, groupId, showAds = true }: { courseH
   );
 }
 
-function Composer({ courseHash, groupId }: { courseHash: string; groupId?: string }) {
+function Composer({ courseHash, groupId, staffName }: { courseHash: string; groupId?: string; staffName?: string }) {
   const { t } = useTranslation();
+  const [asStaff, setAsStaff] = useState(true);
   const [kind, setKind] = useState<PostKind>("question");
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
@@ -66,7 +71,7 @@ function Composer({ courseHash, groupId }: { courseHash: string; groupId?: strin
     if (!body.trim()) return;
     setErr("");
     try {
-      await createPost({ courseHash, kind, title: title.trim() || undefined, body: body.trim(), tags: unit.trim() ? [unit.trim()] : [], authorName: await getKV<string>("settings.displayName", "") || undefined, groupId });
+      await createPost({ courseHash, kind, title: title.trim() || undefined, body: body.trim(), tags: unit.trim() ? [unit.trim()] : [], authorName: (staffName && asStaff ? staffName : await getKV<string>("settings.displayName", "")) || undefined, groupId, staffName: staffName && asStaff ? staffName : undefined });
       setTitle(""); setBody(""); setUnit("");
     } catch (e) { setErr(errMsg(e)); }
   }
@@ -80,6 +85,12 @@ function Composer({ courseHash, groupId }: { courseHash: string; groupId?: strin
         <Input placeholder={t("feed.titlePh")} value={title} onChange={(e) => setTitle(e.target.value)} className="flex-1" />
       </div>
       <Textarea rows={3} placeholder={t("feed.bodyPh")} value={body} onChange={(e) => setBody(e.target.value)} />
+      {staffName && (
+        <label className="flex items-center gap-2 text-xs text-slate-600">
+          <input type="checkbox" checked={asStaff} onChange={(e) => setAsStaff(e.target.checked)} />
+          {t("roles.postAsStaff", { name: staffName })}
+        </label>
+      )}
       <div className="flex gap-2">
         <Input placeholder={t("feed.unitPh")} value={unit} onChange={(e) => setUnit(e.target.value)} className="flex-1" />
         <Button type="submit" disabled={!body.trim()}>{t("feed.post")}</Button>
@@ -89,22 +100,30 @@ function Composer({ courseHash, groupId }: { courseHash: string; groupId?: strin
   );
 }
 
-function PostCard({ post, lang, onInfo }: { post: Post; lang: string; onInfo: (s: string) => void }) {
+function PostCard({ post, lang, onInfo, isStaff, myStaffName }: { post: Post; lang: string; onInfo: (s: string) => void; isStaff: (n?: string) => boolean; myStaffName?: string }) {
   const { t } = useTranslation();
+  const authorIsStaff = isStaff(post.staffClaim);
+  const verifiers = Object.values(post.staffVerifications ?? {}).filter((n) => isStaff(n));
+  const iVerified = !!myStaffName && Object.values(post.staffVerifications ?? {}).includes(myStaffName);
   return (
-    <article className="rounded-xl border border-slate-200 bg-white p-4">
+    <article className={`rounded-xl border bg-white p-4 ${verifiers.length ? "border-emerald-300" : "border-slate-200"}`}>
       <header className="mb-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
         <span className="rounded bg-brand-50 px-1.5 py-0.5 font-medium text-brand-700">{t(`feed.kind.${post.kind}`)}</span>
         <span>{post.authorName || `${t("feed.anonymous")} ${post.author.slice(0, 6)}`}</span>
+        {authorIsStaff && <span className="rounded bg-violet-100 px-1.5 py-0.5 font-medium text-violet-800" title={t("roles.staffBadgeHint")}>🎓 {t("roles.staffBadge")}</span>}
         <span>·</span>
         <time>{formatDate(post.createdAt * 1000, lang)}</time>
         {post.tags.map((tag) => <span key={tag} className="rounded bg-slate-100 px-1.5">#{tag}</span>)}
         {post.pending && <span className="text-amber-700">{t("feed.pending")}</span>}
       </header>
+      {verifiers.length > 0 && <div className="mb-1 text-xs font-medium text-emerald-700">✓ {t("roles.verifiedBy", { names: verifiers.join(", ") })}</div>}
       {post.title && <h3 className="font-semibold">{post.title}</h3>}
       <p className="prose-pre text-sm text-slate-800">{post.body}</p>
       <footer className="mt-2 flex flex-wrap gap-1">
         <Button variant={post.votedByMe ? "primary" : "subtle"} className="!px-2 !py-1 text-xs" onClick={() => upvote(post)}>▲ {t("feed.upvote")} {post.upvotes > 0 && post.upvotes}</Button>
+        {myStaffName && !iVerified && (post.kind === "answer" || post.kind === "solution" || post.kind === "summary") && (
+          <Button variant="subtle" className="!px-2 !py-1 text-xs" onClick={() => verifyAsStaff(post, myStaffName)}>✓ {t("roles.markVerified")}</Button>
+        )}
         <Button variant="ghost" className="!px-2 !py-1 text-xs" onClick={async () => {
           try { await saveTextFile(post.title ?? post.id.slice(0, 8), `# ${post.title ?? ""}\n\n${post.body}`); onInfo(t("feed.saved")); }
           catch (e) { onInfo(errMsg(e)); }

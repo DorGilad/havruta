@@ -92,7 +92,17 @@ export class MoodleClient {
   }
 
   enrolledUsers(courseid: number) {
-    return this.call<{ id: number; fullname: string }[]>("core_enrol_get_enrolled_users", { courseid, options: [{ name: "userfields", value: "id,fullname" }] });
+    return this.call<{ id: number; fullname: string; roles?: { roleid: number; name: string; shortname: string }[] }[]>("core_enrol_get_enrolled_users", { courseid, options: [{ name: "userfields", value: "id,fullname,roles" }] });
+  }
+
+  /** My own profile in several courses at once, including my roles there. */
+  myCourseProfiles(userid: number, courseids: number[]) {
+    return this.call<{ id: number; enrolledcourses?: unknown; roles?: { roleid: number; name: string; shortname: string }[] }[]>(
+      "core_user_get_course_user_profiles", { userlist: courseids.map((courseid) => ({ userid, courseid })) });
+  }
+
+  administrationOptions(courseids: number[]) {
+    return this.call<{ courses: { id: number; options: { name: string; available: boolean }[] }[] }>("core_course_get_user_administration_options", { courseids });
   }
 
   /** Append the token so the browser can download pluginfile.php resources. */

@@ -132,3 +132,28 @@ describe("snapshot merge", () => {
     expect(await getKV("settings.displayName", "")).toBe("new");
   });
 });
+
+import { classifyRoles, roleFromAdminOptions, normaliseName } from "../src/moodle/roles";
+
+describe("course roles", () => {
+  it("recognises default and Hebrew custom staff roles", () => {
+    expect(classifyRoles([{ shortname: "editingteacher", name: "Teacher" }])).toBe("staff");
+    expect(classifyRoles([{ shortname: "teacher", name: "Non-editing teacher" }])).toBe("staff");
+    expect(classifyRoles([{ shortname: "tirgul", name: "מתרגל/ת" }])).toBe("staff");
+    expect(classifyRoles([{ shortname: "x1", name: "עוזר הוראה" }])).toBe("staff");
+    expect(classifyRoles([{ shortname: "student", name: "Student" }])).toBe("student");
+    expect(classifyRoles([{ shortname: "stud", name: "סטודנט" }])).toBe("student");
+    expect(classifyRoles([{ shortname: "guest", name: "Guest" }])).toBe("unknown");
+    // A TA who is also enrolled as student counts as staff.
+    expect(classifyRoles([{ shortname: "student" }, { shortname: "teacher" }])).toBe("staff");
+  });
+
+  it("falls back to course administration options", () => {
+    expect(roleFromAdminOptions([{ name: "update", available: true }])).toBe("staff");
+    expect(roleFromAdminOptions([{ name: "gradebook", available: false }, { name: "notes", available: true }])).toBe("student");
+  });
+
+  it("normalises names for roster matching", () => {
+    expect(normaliseName("  Dana   Levi ")).toBe("dana levi");
+  });
+});

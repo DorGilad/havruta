@@ -6,6 +6,8 @@ import { INSTITUTIONS } from "../moodle/institutions";
 import { syncAccount } from "../moodle/sync";
 import { Alert, Button, Card, errMsg, formatDate } from "../components/ui";
 import { go } from "../components/hooks";
+import { RoleBadge } from "../components/RoleBadge";
+import type { Course } from "../db/db";
 
 export function Dashboard() {
   const { t, i18n } = useTranslation();
@@ -35,7 +37,7 @@ export function Dashboard() {
     );
   }
 
-  const instName = (id: string) => INSTITUTIONS.find((i) => i.id === id)?.name[lang] ?? id;
+  const instName = (id: string) => INSTITUTIONS.find((i) => i.id === id)?.name[lang] ?? id.replace(/^custom-/, "");
   const courseName = (id: string) => courses?.find((c) => c.id === id)?.fullname ?? "";
 
   return (
@@ -51,18 +53,29 @@ export function Dashboard() {
         {err && <Alert tone="error">{err}</Alert>}
         {accounts.map((a) => {
           const list = (courses ?? []).filter((c) => c.accountId === a.id);
+          const teaching = list.filter((c) => c.role === "staff");
+          const learning = list.filter((c) => c.role !== "staff");
+          const grid = (items: Course[]) => (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {items.map((c) => (
+                <a key={c.id} href={`#/course/${encodeURIComponent(c.id)}`} className={`block rounded-xl border bg-white p-4 shadow-sm transition hover:border-brand-600 hover:shadow ${c.role === "staff" ? "border-violet-200" : "border-slate-200"}`}>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="font-semibold">{c.fullname}</div>
+                    <RoleBadge role={c.role} names={c.roleNames} />
+                  </div>
+                  <div className="text-xs text-slate-500">{c.shortname} · {t("dash.lastSync", { date: formatDate(c.lastSync, lang) })}</div>
+                </a>
+              ))}
+            </div>
+          );
           return (
-            <div key={a.id} className="space-y-2">
+            <div key={a.id} className="space-y-3">
               <h2 className="text-sm font-semibold text-slate-500">{instName(a.institutionId)} · {a.fullname}</h2>
               {list.length === 0 ? <p className="text-sm text-slate-500">{t("dash.noCourses")}</p> : (
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {list.map((c) => (
-                    <a key={c.id} href={`#/course/${encodeURIComponent(c.id)}`} className="block rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-brand-600 hover:shadow">
-                      <div className="font-semibold">{c.fullname}</div>
-                      <div className="text-xs text-slate-500">{c.shortname} · {t("dash.lastSync", { date: formatDate(c.lastSync, lang) })}</div>
-                    </a>
-                  ))}
-                </div>
+                <>
+                  {teaching.length > 0 && <div className="space-y-2"><h3 className="text-sm font-medium text-violet-800">🎓 {t("roles.teaching")}</h3>{grid(teaching)}</div>}
+                  {learning.length > 0 && <div className="space-y-2">{teaching.length > 0 && <h3 className="text-sm font-medium text-slate-700">📚 {t("roles.learning")}</h3>}{grid(learning)}</div>}
+                </>
               )}
             </div>
           );

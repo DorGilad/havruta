@@ -17,6 +17,7 @@ export function GroupsPage({ groupId }: { groupId?: string }) {
   const current = groups?.find((g) => g.id === groupId);
 
   if (current) return <GroupView g={current} courseName={courses?.find((c) => c.courseHash === current.courseHash)?.fullname ?? ""} />;
+  // (staff features in groups use the same course role; see GroupView)
 
   return (
     <div className="grid gap-6 md:grid-cols-[1fr_320px]">
@@ -54,6 +55,11 @@ export function GroupsPage({ groupId }: { groupId?: string }) {
 
 function GroupView({ g, courseName }: { g: Group; courseName: string }) {
   const { t } = useTranslation();
+  const staffName = useLiveQuery(async () => {
+    const c = await db.courses.where("courseHash").equals(g.courseHash).first();
+    if (c?.role !== "staff") return undefined;
+    return (await db.accounts.get(c.accountId))?.fullname;
+  }, [g.courseHash]);
   const link = inviteLink(g);
   const [qr, setQr] = useState("");
   const [copied, setCopied] = useState(false);
@@ -65,7 +71,7 @@ function GroupView({ g, courseName }: { g: Group; courseName: string }) {
         <a href="#/groups" className="text-sm text-brand-700 hover:underline">← {t("common.back")}</a>
         <h1 className="text-xl font-bold">{g.name}</h1>
         <p className="text-xs text-slate-500">{courseName}</p>
-        <Feed courseHash={g.courseHash} groupId={g.id} context={courseName} showAds={false} />
+        <Feed courseHash={g.courseHash} groupId={g.id} context={courseName} showAds={false} staffName={staffName} />
       </div>
       <Card className="h-fit space-y-3">
         <h2 className="font-semibold">{t("groups.invite")}</h2>

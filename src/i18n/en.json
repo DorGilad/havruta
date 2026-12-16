@@ -67,8 +67,8 @@
     "tokenField": "Moodle web-service token",
     "submit": "Connect",
     "passwordNote": "Your password is sent only to your institution's Moodle and is never stored. Only the resulting token is saved, encrypted.",
-    "ssoTitle": "Does your institution use single sign-on (SSO)?",
-    "ssoBody": "Then a password won't work here. Get a token instead: in Moodle open Preferences → Security keys and copy the \"Moodle mobile web service\" key. If you don't see it, your institution may have disabled it — try the optional proxy in Settings.",
+    "ssoTitle": "Can't use the extension?",
+    "ssoBody": "Some sites let you copy a token from Moodle → Preferences → Security keys (\"Moodle mobile web service\"), but most universities show that page only to staff. If your site has no username/password login and no Security keys page, the browser extension is the way to connect.",
     "cors": "Your browser couldn't reach this Moodle (blocked by the site's CORS policy or network). Try pasting a token, or set a personal proxy in Settings.",
     "success": "Connected as {{name}}",
     "auto": "Get token automatically",
@@ -79,7 +79,9 @@
     "download": "Download extension",
     "extCancelled": "Cancelled.",
     "extUnverified": "Token received, but Moodle's signature didn't match this address exactly. Checking it with Moodle…",
-    "extError": "The extension couldn't get a token ({{code}})."
+    "extError": "The extension couldn't get a token ({{code}}).",
+    "viaUniversity": "Log in through my university",
+    "otherMethods": "Or connect another way"
   },
   "course": {
     "materials": "Materials",
@@ -196,5 +198,24 @@
   "ads": {
     "sponsored": "Sponsored",
     "tip": "Tip"
+  },
+  "roles": {
+    "staff": "Teaching staff",
+    "student": "Student",
+    "teaching": "Courses I teach",
+    "learning": "Courses I take",
+    "staffBadge": "Teaching staff",
+    "staffBadgeHint": "This name appears as teaching staff in your own Moodle participant list for this course.",
+    "verifiedBy": "Verified by teaching staff: {{names}}",
+    "markVerified": "Mark as verified",
+    "postAsStaff": "Post as teaching staff ({{name}})",
+    "staffAssignmentNote": "You're on the teaching staff of this course",
+    "recitationTitle": "Prepare a recitation",
+    "recitationBody": "Session plan, worked examples with solutions and common mistakes, based on the course material.",
+    "recitation": "Prepare recitation (AI)",
+    "faqTitle": "FAQ from student questions",
+    "faqBody": "Groups the {{count}} questions in the course feed into themes, with suggested answers.",
+    "faq": "Build FAQ (AI)",
+    "noQuestions": "No questions in the course feed yet."
   }
 }

@@ -20,6 +20,7 @@ Course-centric social learning that runs entirely in the browser. It works with 
 | Ads: on-device contextual matching, "Sponsored" label, lazy loading, collapses when offline, static JSON manifest | ✅ |
 | PWA with offline app shell | ✅ |
 | **Browser extension**: one-click Moodle token, SSO included (`extension/`) | ✅ (tested end to end with a fake SSO Moodle) |
+| **Course roles**: detects whether you teach a course (lecturer / TA) or take it; separate dashboard sections; staff badge and "verified answer" in the feed; recitation and FAQ AI tools for staff | ✅ |
 
 ## Run
 
@@ -50,6 +51,16 @@ The extension stores nothing, sends nothing anywhere else, and runs its bridge s
 **Install (until it's on the Chrome Web Store):** download `havruta-extension.zip` from the site's Connect page → unzip → `chrome://extensions` → turn on Developer mode → **Load unpacked** → choose the folder.
 
 If you host Havruta somewhere else, add that address to `content_scripts.matches` in `extension/manifest.json` and to `APP_ORIGINS` in `extension/background.js`.
+
+## Course roles
+
+Havruta asks Moodle for *your* roles in each course (`core_user_get_course_user_profiles`). If that fails, it falls back to the course administration options: someone who can edit the course or open the gradebook counts as staff. Roles are classified in `src/moodle/roles.ts`. That file covers Moodle's defaults and common Hebrew custom role names (מרצה, מתרגל/ת, עוזר/ת הוראה, בודק/ת). Add your institution's role names there if needed.
+
+**Staff badges in the feed:** a staff member's post carries their Moodle name. Each reader's Havruta checks that name against the reader's *own* Moodle participant list for the course, and shows the 🎓 badge only if the name is listed as teaching staff. This blocks people who aren't staff, but someone could still copy a real staff member's name. Stronger, key-based verification is future work.
+
+## Why connecting can't be fully automatic
+
+Moodle deliberately gives tokens only to its official app: `launch.php` redirects to the `moodlemobile://` scheme, which is the default `forcedurlscheme`. Students usually can't see "Security keys" either, because only managers have `moodle/webservice:createtoken` by default. A web page can't read another site's redirect, so a browser extension, or the institution's cooperation, is required. To make installation one click, publish the extension to the Chrome Web Store (see `docs/chrome-web-store.md`). For a zero-click login, the university's Moodle admin would need to partner with Havruta.
 
 ## Known limits
 

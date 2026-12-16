@@ -89,8 +89,14 @@ export function Connect() {
         <Field label={t("connect.siteUrl")} hint={inst && !inst.verified ? `⚠ ${t("common.unverified")}` : inst?.notes}>
           <Input dir="ltr" type="url" required value={siteUrl} onChange={(e) => setSiteUrl(e.target.value)} />
         </Field>
+        {hasExt && (
+          <div className="space-y-1 rounded-xl border border-brand-100 bg-brand-50 p-4">
+            <Button type="button" className="w-full" onClick={viaExtension} disabled={busy}>🎓 {t("connect.viaUniversity")}</Button>
+            <p className="text-xs text-slate-600">{t("connect.autoHint")}</p>
+          </div>
+        )}
         <div>
-          <span className="text-sm font-medium text-slate-700">{t("connect.method")}</span>
+          <span className="text-sm font-medium text-slate-700">{hasExt ? t("connect.otherMethods") : t("connect.method")}</span>
           <Tabs value={method} onChange={setMethod} items={[{ id: "password", label: t("connect.password") }, { id: "token", label: t("connect.token") }]} />
         </div>
         {method === "password" ? (
@@ -100,12 +106,7 @@ export function Connect() {
           </>
         ) : (
           <>
-            {hasExt ? (
-              <div className="space-y-1 rounded-lg border border-brand-100 bg-brand-50 p-3">
-                <Button type="button" onClick={viaExtension} disabled={busy}>🔑 {t("connect.auto")}</Button>
-                <p className="text-xs text-slate-600">{t("connect.autoHint")}</p>
-              </div>
-            ) : (
+            {hasExt ? null : (
               <div className="space-y-1 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
                 <p>{t("connect.installExt")}</p>
                 <p className="text-xs text-slate-500">{t("connect.installSteps")}</p>

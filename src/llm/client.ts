@@ -163,6 +163,12 @@ export const prompts = {
   summarize(courseName: string, material: string) {
     return `Course: ${courseName}\n\nCourse material (sections, activity names and descriptions from Moodle):\n<material>\n${material}\n</material>\n\nWrite a structured study summary: key topics per section, core concepts with one-line explanations, and 5 self-check questions at the end.`;
   },
+  recitation(courseName: string, material: string) {
+    return `I am on the teaching staff (TA / lecturer) of: ${courseName}\n\nCourse material (sections, activity names and descriptions from Moodle):\n<material>\n${material}\n</material>\n\nHelp me prepare a recitation (tutorial session) for the current topics: learning goals, a 45–90 minute session outline, 4–6 worked examples that build in difficulty with full solutions, common student mistakes to address, and 3 short exit questions.`;
+  },
+  faq(courseName: string, questions: string) {
+    return `I am on the teaching staff of: ${courseName}\n\nThese are recent student questions from the course feed:\n<questions>\n${questions}\n</questions>\n\nGroup them into themes, write a concise FAQ answer for each theme, and point out which topics students seem to struggle with most so I can address them in class.`;
+  },
   assignmentHelp(assignmentName: string, intro: string) {
     return `Assignment: ${assignmentName}\n\nInstructions from Moodle:\n<instructions>\n${intro}\n</instructions>\n\nHelp me plan this assignment: restate what is being asked, list the concepts I need, propose a step-by-step work plan and a checklist to verify before submitting. Do not write the final answer for me.`;
   },
