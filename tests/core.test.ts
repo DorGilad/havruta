@@ -157,3 +157,24 @@ describe("course roles", () => {
     expect(normaliseName("  Dana   Levi ")).toBe("dana levi");
   });
 });
+
+describe("Moodle calendar deadlines", () => {
+  it("sends the parameter names Moodle accepts and pages past 50 events", async () => {
+    const bodies: URLSearchParams[] = [];
+    const page = (from: number, n: number) => Array.from({ length: n }, (_, i) => ({ id: from + i, name: `e${from + i}`, timesort: 1000 + from + i, course: { id: 1 } }));
+    const fake = (async (_url: string, init: RequestInit) => {
+      const b = new URLSearchParams(String(init.body));
+      bodies.push(b);
+      const events = b.get("aftereventid") === "0" ? page(1, 50) : page(51, 3);
+      return new Response(JSON.stringify({ events, firstid: events[0].id, lastid: events[events.length - 1].id }));
+    }) as unknown as typeof fetch;
+    const c = new MoodleClient({ siteUrl: "https://moodle.example.ac.il", token: "T", fetchImpl: fake });
+    const { events } = await c.actionEvents(100, 200);
+    expect(events).toHaveLength(53);
+    expect(bodies).toHaveLength(2);
+    expect(bodies[0].get("limitnum")).toBe("50");
+    expect(bodies[0].has("limittonum")).toBe(false);
+    expect(bodies[0].get("timesortfrom")).toBe("100");
+    expect(bodies[1].get("aftereventid")).toBe("50");
+  });
+});

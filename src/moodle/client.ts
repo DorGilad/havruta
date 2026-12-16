@@ -87,11 +87,23 @@ export class MoodleClient {
     return this.call<{ courses: { id: number; assignments: { id: number; cmid: number; name: string; intro: string; duedate: number }[] }[] }>("mod_assign_get_assignments", { courseids });
   }
 
-  /** Calendar "action events": everything with a due time that still needs the user (quizzes, assignments, forums…). */
-  actionEvents(from: number, to: number) {
-    return this.call<{ events: { id: number; name: string; timesort: number; modulename?: string; instance?: number; url?: string; course?: { id: number } }[] }>(
-      "core_calendar_get_action_events_by_timesort", { timesortfrom: from, timesortto: to, limittonum: 50 },
-    );
+  /**
+   * Calendar "action events": everything with a due time that still needs the user (quizzes, assignments, forums…).
+   * Moodle returns at most 50 per call (limitnum 1–50), so page with aftereventid.
+   */
+  async actionEvents(from: number, to: number, maxPages = 6) {
+    type Ev = { id: number; name: string; timesort: number; modulename?: string; instance?: number; url?: string; course?: { id: number } };
+    const events: Ev[] = [];
+    let after = 0;
+    for (let page = 0; page < maxPages; page++) {
+      const r = await this.call<{ events: Ev[]; lastid?: number }>("core_calendar_get_action_events_by_timesort", {
+        timesortfrom: from, timesortto: to, aftereventid: after, limitnum: 50, limittononsuspendedevents: true,
+      });
+      events.push(...r.events);
+      if (r.events.length < 50 || !r.lastid) break;
+      after = r.lastid;
+    }
+    return { events };
   }
 
   submissionStatus(assignid: number) {
