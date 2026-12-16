@@ -48,6 +48,8 @@ export interface Assignment {
 
 export type PostKind = "summary" | "question" | "answer" | "solution" | "discussion";
 
+export interface Attachment { name: string; url: string; size?: number }
+
 export interface Post {
   id: string; // nostr event id or local uuid
   courseHash: string;
@@ -60,6 +62,12 @@ export interface Post {
   createdAt: number; // unix seconds
   upvotes: number;
   votedByMe?: boolean;
+  /** Pubkeys that upvoted: one vote per person, and my own vote is not counted twice when the relay echoes it. */
+  voters?: string[];
+  /** Set on replies: the question or post this answers. */
+  parentId?: string;
+  /** Files shared through the author's cloud (view links). */
+  attachments?: Attachment[];
   hidden?: boolean; // client-side moderation
   pending?: boolean; // waiting in outbox
   groupId?: string;
@@ -133,7 +141,7 @@ export async function setKV(key: string, value: unknown) {
  * Keys that belong to this device only and never go into a backup:
  * the vault (travels separately, and only if the user allows it), cloud handles/tokens, usage counters.
  */
-export const isDeviceLocalKey = (k: string) => /^(vault\.|cloud\.|onedrive\.)/.test(k);
+export const isDeviceLocalKey = (k: string) => /^(vault\.|cloud\.|onedrive\.|votes\.parked\.|vote\.)/.test(k);
 
 /** Export everything except secrets and device-local state. */
 export async function exportSnapshot() {

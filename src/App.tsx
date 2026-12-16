@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { LANGUAGES } from "./i18n";
 import { vault } from "./crypto/vault";
@@ -7,11 +7,13 @@ import { parseInvite } from "./social/groups";
 import type { Group } from "./db/db";
 import { LockScreen } from "./pages/LockScreen";
 import { Dashboard } from "./pages/Dashboard";
-import { Connect } from "./pages/Connect";
-import { CoursePage } from "./pages/CoursePage";
-import { GroupsPage } from "./pages/GroupsPage";
-import { SettingsPage } from "./pages/SettingsPage";
-import { JoinGroup } from "./pages/JoinGroup";
+
+// Pages past the dashboard load on demand, so the first screen downloads less.
+const Connect = lazy(() => import("./pages/Connect").then((m) => ({ default: m.Connect })));
+const CoursePage = lazy(() => import("./pages/CoursePage").then((m) => ({ default: m.CoursePage })));
+const GroupsPage = lazy(() => import("./pages/GroupsPage").then((m) => ({ default: m.GroupsPage })));
+const SettingsPage = lazy(() => import("./pages/SettingsPage").then((m) => ({ default: m.SettingsPage })));
+const JoinGroup = lazy(() => import("./pages/JoinGroup").then((m) => ({ default: m.JoinGroup })));
 import { AdSlot } from "./ads/AdSlot";
 
 export default function App() {
@@ -69,7 +71,7 @@ export default function App() {
           </div>
         </div>
       </header>
-      <main className="mx-auto max-w-6xl px-4 py-6">{page}</main>
+      <main className="mx-auto max-w-6xl px-4 py-6"><Suspense fallback={<p className="py-10 text-center text-sm text-slate-500">{t("common.loading")}</p>}>{page}</Suspense></main>
       {unlocked && (
         <footer className="mx-auto max-w-6xl px-4 pb-8">
           <AdSlot variant="banner" context="general" seed={new Date().getDate()} />

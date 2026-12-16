@@ -74,7 +74,10 @@ export function CloudSettings() {
       {p && st && (
         <div className="space-y-3 rounded-xl bg-slate-50 p-4">
           {!st.available ? (
-            <Alert tone="warn">{p.id === "folder" ? t("cloud.folderUnsupported") : t("cloud.notSetUpLong", { name: p.name })}</Alert>
+            <>
+              <Alert tone="warn">{p.id === "folder" ? t("cloud.folderUnsupported") : t("cloud.notSetUpLong", { name: p.name })}</Alert>
+              {p.id === "onedrive" && <Alert tone="info">{t("cloud.onedriveFolderTip")}</Alert>}
+            </>
           ) : st.account ? (
             <>
               <p className="text-sm">{t("cloud.connectedAs", { account: st.account })}</p>

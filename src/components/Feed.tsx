@@ -1,26 +1,51 @@
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLiveQuery } from "dexie-react-hooks";
-import { db, getKV, setKV, type Post, type PostKind } from "../db/db";
+import { db, getKV, setKV, type Attachment, type Post, type PostKind } from "../db/db";
 import { createPost, subscribeCourse, upvote, verifyAsStaff } from "../social/nostr";
 import { normaliseName } from "../moodle/roles";
-import { saveToCloud } from "../cloud";
+import { saveToCloud, shareToCloud } from "../cloud";
 import { AdSlot } from "../ads/AdSlot";
 import { Alert, Button, Input, Select, Textarea, errMsg, formatDate } from "./ui";
 
 const KINDS: PostKind[] = ["summary", "question", "answer", "solution", "discussion"];
 const AD_EVERY = 8;
+type Sort = "new" | "top";
 
-/** `me.staffName` is set when I am teaching staff in this course (my Moodle full name). */
+interface Ctx {
+  lang: string;
+  isStaff: (n?: string) => boolean;
+  myStaffName?: string;
+  onInfo: (s: string) => void;
+  onTag: (tag: string) => void;
+  groupId?: string;
+  courseHash: string;
+}
+
+/** Syllabus anchors from Moodle for this course: section names and assignment names. */
+function useAnchors(courseHash: string) {
+  return useLiveQuery(async () => {
+    const ids = (await db.courses.where("courseHash").equals(courseHash).toArray()).map((c) => c.id);
+    const units = (await db.sections.where("courseId").anyOf(ids).toArray()).map((s) => s.name).filter(Boolean);
+    const assignments = (await db.assignments.where("courseId").anyOf(ids).sortBy("duedate")).map((a) => a.name);
+    return { units: [...new Set(units)], assignments: [...new Set(assignments)] };
+  }, [courseHash]) ?? { units: [], assignments: [] };
+}
+
+const verifiedCount = (p: Post, isStaff: (n?: string) => boolean) => Object.values(p.staffVerifications ?? {}).filter((n) => isStaff(n)).length;
+
+/** `staffName` is set when I am teaching staff in this course (my Moodle full name). */
 export function Feed({ courseHash, context, groupId, showAds = true, staffName }: { courseHash: string; context: string; groupId?: string; showAds?: boolean; staffName?: string }) {
   const { t, i18n } = useTranslation();
   const roster = useLiveQuery(() => getKV<string[]>(`roster.${courseHash}`, []), [courseHash]) ?? [];
   const isStaff = (name?: string) => !!name && roster.includes(normaliseName(name));
   const [filter, setFilter] = useState<PostKind | "all">("all");
+  const [tag, setTag] = useState("");
+  const [sort, setSort] = useState<Sort>("new");
   const [msg, setMsg] = useState("");
-  const posts = useLiveQuery(
-    () => db.posts.where("courseHash").equals(courseHash).filter((p) => !p.hidden && (groupId ? p.groupId === groupId : !p.groupId) && (filter === "all" || p.kind === filter)).reverse().sortBy("createdAt"),
-    [courseHash, groupId, filter],
+  const all = useLiveQuery(
+    () => db.posts.where("courseHash").equals(courseHash).filter((p) => !p.hidden && (groupId ? p.groupId === groupId : !p.groupId)).toArray(),
+    [courseHash, groupId],
   );
 
   useEffect(() => {
@@ -29,25 +54,42 @@ export function Feed({ courseHash, context, groupId, showAds = true, staffName }
     return () => close?.();
   }, [courseHash]);
 
-  const sorted = posts?.slice().sort((a, b) => b.createdAt - a.createdAt) ?? [];
+  const replies = new Map<string, Post[]>();
+  for (const p of all ?? []) if (p.parentId) replies.set(p.parentId, [...(replies.get(p.parentId) ?? []), p]);
+  const top = (all ?? [])
+    .filter((p) => !p.parentId && (filter === "all" || p.kind === filter) && (!tag || p.tags.includes(tag)))
+    .sort(sort === "new"
+      ? (a, b) => b.createdAt - a.createdAt
+      : (a, b) => verifiedCount(b, isStaff) - verifiedCount(a, isStaff) || b.upvotes - a.upvotes || (replies.get(b.id)?.length ?? 0) - (replies.get(a.id)?.length ?? 0) || b.createdAt - a.createdAt);
+
+  const ctx: Ctx = { lang: i18n.language, isStaff, myStaffName: staffName, onInfo: setMsg, onTag: setTag, groupId, courseHash };
+  const chip = (active: boolean) => `rounded-full px-3 py-1 text-xs ${active ? "bg-brand-700 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}`;
 
   return (
     <div className="space-y-4">
       <Composer courseHash={courseHash} groupId={groupId} staffName={staffName} />
       {!groupId && <p className="text-xs text-slate-500">{t("feed.publicNote")}</p>}
-      <div className="flex flex-wrap gap-1">
+      <div className="flex flex-wrap items-center gap-1">
         {(["all", ...KINDS] as const).map((k) => (
-          <button key={k} onClick={() => setFilter(k)} className={`rounded-full px-3 py-1 text-xs ${filter === k ? "bg-brand-700 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}`}>
-            {k === "all" ? t("feed.all") : t(`feed.kind.${k}`)}
-          </button>
+          <button key={k} onClick={() => setFilter(k)} className={chip(filter === k)}>{k === "all" ? t("feed.all") : t(`feed.kind.${k}`)}</button>
         ))}
+        <span className="ms-auto flex gap-1">
+          {(["new", "top"] as const).map((s) => <button key={s} onClick={() => setSort(s)} className={chip(sort === s)}>{t(`feed.sort.${s}`)}</button>)}
+        </span>
       </div>
+      {tag && (
+        <div className="flex items-center gap-2 text-sm">
+          <span>{t("feed.filteredBy")}</span>
+          <span className="rounded bg-slate-100 px-2">#{tag}</span>
+          <button className="text-brand-700 underline" onClick={() => setTag("")}>{t("feed.clearFilter")}</button>
+        </div>
+      )}
       {msg && <Alert tone="info">{msg}</Alert>}
-      {sorted.length === 0 ? <p className="py-6 text-center text-sm text-slate-500">{t("feed.empty")}</p> : (
+      {top.length === 0 ? <p className="py-6 text-center text-sm text-slate-500">{t("feed.empty")}</p> : (
         <ul className="space-y-3">
-          {sorted.map((p, i) => (
+          {top.map((p, i) => (
             <Fragment key={p.id}>
-              <li><PostCard post={p} lang={i18n.language} onInfo={setMsg} isStaff={isStaff} myStaffName={staffName} /></li>
+              <li><PostCard post={p} replies={replies.get(p.id) ?? []} ctx={ctx} /></li>
               {showAds && (i + 1) % AD_EVERY === 0 && <li><AdSlot context={context} seed={i} /></li>}
             </Fragment>
           ))}
@@ -57,25 +99,73 @@ export function Feed({ courseHash, context, groupId, showAds = true, staffName }
   );
 }
 
+/** Attach files: each is uploaded to the author's cloud right away and posted as a view link. */
+function AttachButton({ files, setFiles, groupId }: { files: Attachment[]; setFiles: (f: Attachment[]) => void; groupId?: string }) {
+  const { t } = useTranslation();
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+
+  async function pick(list: FileList | null) {
+    if (!list?.length) return;
+    setBusy(true); setErr("");
+    const added: Attachment[] = [];
+    try {
+      for (const f of [...list].slice(0, 5 - files.length)) added.push(await shareToCloud(f));
+    } catch (e) {
+      const code = errMsg(e);
+      setErr({ NO_CLOUD: t("feed.attachNoCloud"), NO_SHARE: t("feed.attachNoShare"), TOO_BIG: t("feed.attachTooBig"), DROPBOX_SHARING_SCOPE: t("feed.dropboxScope"), CANCELLED: "" }[code] ?? code);
+    } finally {
+      setFiles([...files, ...added]);
+      setBusy(false);
+      if (input.current) input.current.value = "";
+    }
+  }
+
+  return (
+    <div className="space-y-1">
+      <div className="flex flex-wrap items-center gap-2">
+        <input ref={input} type="file" multiple hidden onChange={(e) => pick(e.target.files)} />
+        <Button type="button" variant="subtle" className="!px-2 !py-1 text-xs" disabled={busy || files.length >= 5} onClick={() => input.current?.click()}>
+          📎 {busy ? t("feed.attaching") : t("feed.attach")}
+        </Button>
+        {files.map((f) => (
+          <span key={f.url} className="flex items-center gap-1 rounded bg-slate-100 px-2 py-0.5 text-xs">
+            {f.name}
+            <button type="button" aria-label={t("feed.removeFile")} onClick={() => setFiles(files.filter((x) => x.url !== f.url))}>×</button>
+          </span>
+        ))}
+      </div>
+      {files.length > 0 && <p className="text-xs text-slate-500">{groupId ? t("feed.groupFileNote") : t("feed.fileNote")}</p>}
+      {err && <Alert tone="error">{err}</Alert>}
+    </div>
+  );
+}
+
 function Composer({ courseHash, groupId, staffName }: { courseHash: string; groupId?: string; staffName?: string }) {
   const { t } = useTranslation();
+  const anchors = useAnchors(courseHash);
   const [asStaff, setAsStaff] = useState(true);
   const [kind, setKind] = useState<PostKind>("question");
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [unit, setUnit] = useState("");
+  const [files, setFiles] = useState<Attachment[]>([]);
   const [err, setErr] = useState("");
+  const [round, setRound] = useState(0); // remounts the attach button after a post, clearing its messages
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!body.trim()) return;
     setErr("");
     try {
-      await createPost({ courseHash, kind, title: title.trim() || undefined, body: body.trim(), tags: unit.trim() ? [unit.trim()] : [], authorName: (staffName && asStaff ? staffName : await getKV<string>("settings.displayName", "")) || undefined, groupId, staffName: staffName && asStaff ? staffName : undefined });
-      setTitle(""); setBody(""); setUnit("");
+      const asStaffNow = !!staffName && asStaff;
+      await createPost({ courseHash, kind, title: title.trim() || undefined, body: body.trim(), tags: unit.trim() ? [unit.trim()] : [], authorName: (asStaffNow ? staffName : await getKV<string>("settings.displayName", "")) || undefined, groupId, staffName: asStaffNow ? staffName : undefined, attachments: files.length ? files : undefined });
+      setTitle(""); setBody(""); setUnit(""); setFiles([]); setRound((r) => r + 1);
     } catch (e) { setErr(errMsg(e)); }
   }
 
+  const hasAnchors = anchors.units.length + anchors.assignments.length > 0;
   return (
     <form onSubmit={submit} className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">
       <div className="flex flex-wrap gap-2">
@@ -91,8 +181,17 @@ function Composer({ courseHash, groupId, staffName }: { courseHash: string; grou
           {t("roles.postAsStaff", { name: staffName })}
         </label>
       )}
+      <AttachButton key={round} files={files} setFiles={setFiles} groupId={groupId} />
       <div className="flex gap-2">
-        <Input placeholder={t("feed.unitPh")} value={unit} onChange={(e) => setUnit(e.target.value)} className="flex-1" />
+        {hasAnchors ? (
+          <Select value={unit} onChange={(e) => setUnit(e.target.value)} className="flex-1" aria-label={t("feed.anchor")}>
+            <option value="">{t("feed.anchorNone")}</option>
+            {anchors.units.length > 0 && <optgroup label={t("feed.anchorUnits")}>{anchors.units.map((u) => <option key={`u-${u}`} value={u}>{u}</option>)}</optgroup>}
+            {anchors.assignments.length > 0 && <optgroup label={t("feed.anchorAssignments")}>{anchors.assignments.map((a) => <option key={`a-${a}`} value={a}>{a}</option>)}</optgroup>}
+          </Select>
+        ) : (
+          <Input placeholder={t("feed.unitPh")} value={unit} onChange={(e) => setUnit(e.target.value)} className="flex-1" />
+        )}
         <Button type="submit" disabled={!body.trim()}>{t("feed.post")}</Button>
       </div>
       {err && <Alert tone="error">{err}</Alert>}
@@ -100,41 +199,102 @@ function Composer({ courseHash, groupId, staffName }: { courseHash: string; grou
   );
 }
 
-function PostCard({ post, lang, onInfo, isStaff, myStaffName }: { post: Post; lang: string; onInfo: (s: string) => void; isStaff: (n?: string) => boolean; myStaffName?: string }) {
+function ReplyComposer({ parent, ctx, onDone }: { parent: Post; ctx: Ctx; onDone: () => void }) {
   const { t } = useTranslation();
-  const authorIsStaff = isStaff(post.staffClaim);
-  const verifiers = Object.values(post.staffVerifications ?? {}).filter((n) => isStaff(n));
-  const iVerified = !!myStaffName && Object.values(post.staffVerifications ?? {}).includes(myStaffName);
+  const [body, setBody] = useState("");
+  const [files, setFiles] = useState<Attachment[]>([]);
+  const [err, setErr] = useState("");
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!body.trim()) return;
+    try {
+      const staff = ctx.myStaffName;
+      await createPost({ courseHash: parent.courseHash, kind: "answer", body: body.trim(), tags: parent.tags, authorName: staff || (await getKV<string>("settings.displayName", "")) || undefined, groupId: ctx.groupId, staffName: staff, parentId: parent.id, attachments: files.length ? files : undefined });
+      setBody(""); setFiles([]); onDone();
+    } catch (e) { setErr(errMsg(e)); }
+  }
   return (
-    <article className={`rounded-xl border bg-white p-4 ${verifiers.length ? "border-emerald-300" : "border-slate-200"}`}>
+    <form onSubmit={submit} className="space-y-2">
+      <Textarea rows={2} placeholder={t("feed.replyPh")} value={body} onChange={(e) => setBody(e.target.value)} />
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <AttachButton files={files} setFiles={setFiles} groupId={ctx.groupId} />
+        <Button type="submit" className="!py-1 text-xs" disabled={!body.trim()}>{t("feed.sendReply")}</Button>
+      </div>
+      {err && <Alert tone="error">{err}</Alert>}
+    </form>
+  );
+}
+
+function PostCard({ post, replies, ctx, nested = false }: { post: Post; replies: Post[]; ctx: Ctx; nested?: boolean }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const authorIsStaff = ctx.isStaff(post.staffClaim);
+  const verifiers = Object.values(post.staffVerifications ?? {}).filter((n) => ctx.isStaff(n));
+  const iVerified = !!ctx.myStaffName && Object.values(post.staffVerifications ?? {}).includes(ctx.myStaffName);
+  const answered = replies.some((r) => verifiedCount(r, ctx.isStaff) > 0);
+  const sortedReplies = replies.slice().sort((a, b) => verifiedCount(b, ctx.isStaff) - verifiedCount(a, ctx.isStaff) || b.upvotes - a.upvotes || a.createdAt - b.createdAt);
+  const small = "!px-2 !py-1 text-xs";
+
+  return (
+    <article className={`rounded-xl border bg-white ${nested ? "p-3" : "p-4"} ${verifiers.length ? "border-emerald-300" : "border-slate-200"}`}>
       <header className="mb-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-        <span className="rounded bg-brand-50 px-1.5 py-0.5 font-medium text-brand-700">{t(`feed.kind.${post.kind}`)}</span>
+        {!nested && <span className="rounded bg-brand-50 px-1.5 py-0.5 font-medium text-brand-700">{t(`feed.kind.${post.kind}`)}</span>}
         <span>{post.authorName || `${t("feed.anonymous")} ${post.author.slice(0, 6)}`}</span>
         {authorIsStaff && <span className="rounded bg-violet-100 px-1.5 py-0.5 font-medium text-violet-800" title={t("roles.staffBadgeHint")}>🎓 {t("roles.staffBadge")}</span>}
         <span>·</span>
-        <time>{formatDate(post.createdAt * 1000, lang)}</time>
-        {post.tags.map((tag) => <span key={tag} className="rounded bg-slate-100 px-1.5">#{tag}</span>)}
+        <time>{formatDate(post.createdAt * 1000, ctx.lang)}</time>
+        {!nested && post.tags.map((tag) => <button key={tag} onClick={() => ctx.onTag(tag)} className="rounded bg-slate-100 px-1.5 hover:bg-slate-200">#{tag}</button>)}
         {post.pending && <span className="text-amber-700">{t("feed.pending")}</span>}
+        {!nested && post.kind === "question" && answered && <span className="rounded bg-emerald-100 px-1.5 font-medium text-emerald-800">✓ {t("feed.answered")}</span>}
       </header>
       {verifiers.length > 0 && <div className="mb-1 text-xs font-medium text-emerald-700">✓ {t("roles.verifiedBy", { names: verifiers.join(", ") })}</div>}
       {post.title && <h3 className="font-semibold">{post.title}</h3>}
       <p className="prose-pre text-sm text-slate-800">{post.body}</p>
+      {post.attachments?.length ? (
+        <ul className="mt-2 flex flex-wrap gap-2">
+          {post.attachments.map((a) => (
+            <li key={a.url}>
+              <a href={a.url} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-1 rounded border border-slate-200 px-2 py-1 text-xs text-brand-700 hover:bg-slate-50">
+                📎 {a.name}{a.size ? ` · ${formatSize(a.size)}` : ""} <span className="text-slate-400">({new URL(a.url).hostname})</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       <footer className="mt-2 flex flex-wrap gap-1">
-        <Button variant={post.votedByMe ? "primary" : "subtle"} className="!px-2 !py-1 text-xs" onClick={() => upvote(post)}>▲ {t("feed.upvote")} {post.upvotes > 0 && post.upvotes}</Button>
-        {myStaffName && !iVerified && (post.kind === "answer" || post.kind === "solution" || post.kind === "summary") && (
-          <Button variant="subtle" className="!px-2 !py-1 text-xs" onClick={() => verifyAsStaff(post, myStaffName)}>✓ {t("roles.markVerified")}</Button>
+        <Button variant={post.votedByMe ? "primary" : "subtle"} className={small} onClick={() => upvote(post)}>▲ {t("feed.upvote")} {post.upvotes > 0 && post.upvotes}</Button>
+        {!nested && (
+          <Button variant="subtle" className={small} onClick={() => setOpen(!open)} aria-expanded={open}>
+            💬 {replies.length ? t("feed.replies", { count: replies.length }) : t("feed.reply")}
+          </Button>
         )}
-        <Button variant="ghost" className="!px-2 !py-1 text-xs" onClick={async () => {
-          try { const where = await saveToCloud(post.title ?? post.id.slice(0, 8), `# ${post.title ?? ""}\n\n${post.body}`); onInfo(t("cloud.savedTo", { name: where })); }
-          catch (e) { onInfo(errMsg(e) === "NO_CLOUD" ? t("cloud.noCloud") : errMsg(e)); }
-        }}>{t("cloud.save")}</Button>
-        <Button variant="ghost" className="!px-2 !py-1 text-xs" onClick={() => db.posts.update(post.id, { hidden: true })}>{t("feed.hide")}</Button>
-        <Button variant="ghost" className="!px-2 !py-1 text-xs" onClick={async () => {
+        {ctx.myStaffName && !iVerified && (nested || post.kind === "answer" || post.kind === "solution" || post.kind === "summary") && (
+          <Button variant="subtle" className={small} onClick={() => verifyAsStaff(post, ctx.myStaffName!)}>✓ {t("roles.markVerified")}</Button>
+        )}
+        {!nested && (
+          <Button variant="ghost" className={small} onClick={async () => {
+            const text = [`# ${post.title ?? ""}`, post.body, ...sortedReplies.map((r) => `---\n**${r.authorName ?? t("feed.anonymous")}:** ${r.body}`)].join("\n\n");
+            try { const where = await saveToCloud(post.title ?? post.id.slice(0, 8), text); ctx.onInfo(t("cloud.savedTo", { name: where })); }
+            catch (e) { ctx.onInfo(errMsg(e) === "NO_CLOUD" ? t("cloud.noCloud") : errMsg(e)); }
+          }}>{t("cloud.save")}</Button>
+        )}
+        <Button variant="ghost" className={small} onClick={() => db.posts.update(post.id, { hidden: true })}>{t("feed.hide")}</Button>
+        <Button variant="ghost" className={small} onClick={async () => {
           const list = await getKV<string[]>("moderation.blockedAuthors", []);
           await setKV("moderation.blockedAuthors", [...new Set([...list, post.author])]);
           await db.posts.where("courseHash").equals(post.courseHash).filter((p) => p.author === post.author).modify({ hidden: true });
         }}>{t("feed.block")}</Button>
       </footer>
+      {!nested && open && (
+        <div className="mt-3 space-y-2 border-s-2 border-slate-100 ps-3">
+          {sortedReplies.map((r) => <PostCard key={r.id} post={r} replies={[]} ctx={ctx} nested />)}
+          <ReplyComposer parent={post} ctx={ctx} onDone={() => setOpen(true)} />
+        </div>
+      )}
     </article>
   );
+}
+
+function formatSize(n: number) {
+  return n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
 }

@@ -130,7 +130,32 @@
     "empty": "No posts yet. Be the first to share!",
     "all": "All",
     "anonymous": "Student",
-    "publicNote": "Posts are public to anyone who knows this course's room id. Don't share personal details or graded answers."
+    "publicNote": "Posts are public to anyone who knows this course's room id. Don't share personal details or graded answers.",
+    "sort": {
+      "new": "New",
+      "top": "Top"
+    },
+    "filteredBy": "Filtered by",
+    "clearFilter": "Clear",
+    "anchor": "Link to a unit or assignment",
+    "anchorNone": "No unit or assignment",
+    "anchorUnits": "Course units",
+    "anchorAssignments": "Assignments",
+    "reply": "Reply",
+    "replies_one": "1 reply",
+    "replies_other": "{{count}} replies",
+    "replyPh": "Write a reply…",
+    "sendReply": "Send reply",
+    "answered": "Answered",
+    "attach": "Attach file",
+    "attaching": "Uploading to your cloud…",
+    "removeFile": "Remove file",
+    "attachNoCloud": "To attach files, connect a cloud in Settings. The file is saved in your cloud and the post links to it.",
+    "attachNoShare": "The connected cloud can't create share links. To attach files, connect Google Drive or Dropbox in Settings.",
+    "attachTooBig": "The file is too large. The limit is 50 MB.",
+    "dropboxScope": "The site's Dropbox app isn't allowed to create share links yet. The site owner needs to add the sharing.write permission; then disconnect and reconnect Dropbox.",
+    "fileNote": "The file is saved in your cloud. Anyone with the link can view it.",
+    "groupFileNote": "Note: the group post is encrypted, but the file itself is open to anyone with the link."
   },
   "ai": {
     "summarize": "Summarize course material",
@@ -240,6 +265,7 @@
     "clientIdHint": "Only for site owners. Register a web app and allow this address:",
     "save": "Save to cloud",
     "savedTo": "Saved to {{name}}",
-    "noCloud": "Choose a cloud in Settings first."
+    "noCloud": "Choose a cloud in Settings first.",
+    "onedriveFolderTip": "No direct OneDrive connection yet? If the OneDrive app is installed on your computer, choose \"Folder on this computer\" and pick a folder inside OneDrive. The backup syncs to OneDrive through the app."
   }
 }

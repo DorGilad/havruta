@@ -1,5 +1,5 @@
 /** OneDrive via Microsoft Graph + MSAL (auth code + PKCE). Data lives in the app folder (approot). */
-import { InteractionRequiredAuthError, PublicClientApplication } from "@azure/msal-browser";
+import type { PublicClientApplication } from "@azure/msal-browser";
 import { getKV } from "../db/db";
 import { CloudConflict, CloudNotConfigured, safeFileName, type CloudFile, type CloudProvider } from "./types";
 
@@ -15,7 +15,8 @@ async function app(): Promise<PublicClientApplication> {
   if (pca) return pca;
   const clientId = await msalClientId();
   if (!clientId) throw new CloudNotConfigured("onedrive");
-  pca = new PublicClientApplication({
+  const msal = await import("@azure/msal-browser"); // loaded only when OneDrive is used
+  pca = new msal.PublicClientApplication({
     auth: { clientId, authority: "https://login.microsoftonline.com/common", redirectUri: `${location.origin}${location.pathname}` },
     cache: { cacheLocation: "localStorage" },
   });
@@ -31,6 +32,7 @@ async function token(interactive: boolean): Promise<string> {
   try {
     return (await a.acquireTokenSilent({ scopes: SCOPES, account })).accessToken;
   } catch (e) {
+    const { InteractionRequiredAuthError } = await import("@azure/msal-browser");
     if (interactive && e instanceof InteractionRequiredAuthError) return (await a.acquireTokenPopup({ scopes: SCOPES, account })).accessToken;
     throw e;
   }

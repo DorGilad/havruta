@@ -1,11 +1,11 @@
 /** Cloud registry + sync engine shared by every provider. */
-import { exportSnapshot, getKV, importSnapshot, setKV, type Snapshot } from "../db/db";
+import { exportSnapshot, getKV, importSnapshot, setKV, type Attachment, type Snapshot } from "../db/db";
 import { vault } from "../crypto/vault";
 import { onedrive } from "./onedrive";
 import { gdrive } from "./gdrive";
 import { dropbox } from "./dropbox";
 import { folder } from "./folder";
-import { CloudConflict, type CloudProvider, type ProviderId } from "./types";
+import { CloudConflict, MAX_SHARE_BYTES, type CloudProvider, type ProviderId } from "./types";
 
 export const PROVIDERS: CloudProvider[] = [gdrive, onedrive, dropbox, folder];
 export const BACKUP = "havruta-backup.json";
@@ -37,6 +37,15 @@ export async function restoreVault(p: CloudProvider): Promise<boolean> {
   if (!remote) return false;
   await vault.importBlob(remote.data);
   return true;
+}
+
+/** Share a file through the active cloud for a post. Throws NO_CLOUD, NO_SHARE or TOO_BIG. */
+export async function shareToCloud(file: File): Promise<Attachment> {
+  if (file.size > MAX_SHARE_BYTES) throw new Error("TOO_BIG");
+  const p = await activeProvider();
+  if (!p || !(await p.connected())) throw new Error("NO_CLOUD");
+  if (!p.shareFile) throw new Error("NO_SHARE");
+  return p.shareFile(file);
 }
 
 export async function saveToCloud(fileName: string, text: string): Promise<string> {

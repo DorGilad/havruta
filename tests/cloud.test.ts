@@ -118,3 +118,20 @@ describe("isMsalReturn", () => {
     expect(isMsalReturn({ hash: "#/settings", search: "" })).toBe(false);
   });
 });
+
+import { cleanAttachments } from "../src/social/nostr";
+describe("cleanAttachments", () => {
+  it("keeps https links only, at most 5, with trimmed names", () => {
+    const raw = [
+      { name: "a.pdf", url: "https://drive.google.com/file/d/1/view", size: 10 },
+      { name: "bad", url: "javascript:alert(1)" },
+      { name: "http", url: "http://example.com/x" },
+      { name: "x".repeat(300), url: "https://www.dropbox.com/s/abc" },
+      "junk", null, { url: "https://a.b" },
+    ];
+    const out = cleanAttachments(raw)!;
+    expect(out.map((a) => a.url)).toEqual(["https://drive.google.com/file/d/1/view", "https://www.dropbox.com/s/abc"]);
+    expect(out[1].name.length).toBe(120);
+    expect(cleanAttachments("nope")).toBeUndefined();
+  });
+});

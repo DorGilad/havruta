@@ -2,7 +2,6 @@
  * Unified BYOK LLM client. Keys come from the encrypted vault and calls go
  * straight from the browser to the provider. Nothing passes through a Havruta server.
  */
-import Anthropic from "@anthropic-ai/sdk";
 import { vault } from "../crypto/vault";
 import { getKV, setKV } from "../db/db";
 
@@ -68,6 +67,7 @@ export async function streamCompletion(o: StreamOptions): Promise<Usage> {
 async function streamAnthropic(apiKey: string, model: string, o: StreamOptions): Promise<Usage> {
   // dangerouslyAllowBrowser sends `anthropic-dangerous-direct-browser-access: true`.
   // Acceptable here: it is the user's own key, stored encrypted on the user's own device.
+  const { default: Anthropic } = await import("@anthropic-ai/sdk"); // loaded only when Claude is used
   const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
   const params = {
     model,

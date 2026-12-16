@@ -109,4 +109,23 @@ export const dropbox: CloudProvider = {
     });
     if (!res.ok) throw new Error(`Dropbox ${res.status}`);
   },
+  async shareFile(file) {
+    const up = await api("https://content.dropboxapi.com/2/files/upload", {
+      method: "POST",
+      headers: { "content-type": "application/octet-stream", "Dropbox-API-Arg": apiArg({ path: `/shared/${safeFileName(file.name)}`, mode: "add", autorename: true, mute: true }) },
+      body: file,
+    });
+    if (!up.ok) throw new Error(`Dropbox ${up.status}`);
+    const path = (await up.json()).path_lower as string;
+    let res = await api("https://api.dropboxapi.com/2/sharing/create_shared_link_with_settings", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path, settings: { requested_visibility: "public", audience: "public", access: "viewer" } }) });
+    if (res.status === 401 && (await res.clone().text()).includes("missing_scope")) throw new Error("DROPBOX_SHARING_SCOPE");
+    if (res.status === 409) {
+      // A link already exists for this path.
+      res = await api("https://api.dropboxapi.com/2/sharing/list_shared_links", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path, direct_only: true }) });
+      if (!res.ok) throw new Error(`Dropbox ${res.status}`);
+      return { name: file.name, url: (await res.json()).links[0].url, size: file.size };
+    }
+    if (!res.ok) throw new Error(`Dropbox ${res.status}`);
+    return { name: file.name, url: (await res.json()).url, size: file.size };
+  },
 };

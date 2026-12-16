@@ -1,3 +1,5 @@
+import type { Attachment } from "../db/db";
+
 export type ProviderId = "onedrive" | "gdrive" | "dropbox" | "folder";
 
 export interface CloudFile<T> { data: T; etag: string }
@@ -34,7 +36,12 @@ export interface CloudProvider {
   write(name: string, data: unknown, etag?: string): Promise<void>;
   /** Save a user-visible text file under summaries/. */
   saveText(fileName: string, text: string): Promise<void>;
+  /** Upload a file under shared/ and return a view link anyone with the link can open. Absent when the provider cannot make links. */
+  shareFile?(file: File): Promise<Attachment>;
 }
+
+/** Largest file a post can carry through the author's cloud. */
+export const MAX_SHARE_BYTES = 50 * 1024 * 1024;
 
 export function safeFileName(name: string): string {
   return name.replace(/[\\/:*?"<>|#%\u0000-\u001f]/g, "_").trim().slice(0, 120) || "untitled";

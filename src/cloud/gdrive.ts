@@ -101,6 +101,20 @@ async function upload(name: string, folder: string, body: string, mime: string, 
   return api(`${UPLOAD}/files?uploadType=multipart`, { method: "POST", headers: { "content-type": `multipart/related; boundary=${boundary}` }, body: multipart });
 }
 
+/** Multipart upload of a binary file; returns its id. */
+async function uploadBinary(file: File, folder: string): Promise<string> {
+  const boundary = `havruta${crypto.randomUUID()}`;
+  const meta = JSON.stringify({ name: safeFileName(file.name), parents: [folder] });
+  const body = new Blob([
+    `--${boundary}\r\ncontent-type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${boundary}\r\ncontent-type: ${file.type || "application/octet-stream"}\r\n\r\n`,
+    file,
+    `\r\n--${boundary}--`,
+  ]);
+  const res = await api(`${UPLOAD}/files?uploadType=multipart&fields=id`, { method: "POST", headers: { "content-type": `multipart/related; boundary=${boundary}` }, body });
+  if (!res.ok) throw new Error(`Google Drive ${res.status}`);
+  return (await res.json()).id as string;
+}
+
 export const gdrive: CloudProvider = {
   id: "gdrive",
   name: "Google Drive",
@@ -144,5 +158,14 @@ export const gdrive: CloudProvider = {
     const f = await findFile(name, folder);
     const res = await upload(name, folder, text, "text/markdown", f?.id);
     if (!res.ok) throw new Error(`Google Drive ${res.status}`);
+  },
+  async shareFile(file) {
+    const folder = await findOrCreateFolder("shared", await findOrCreateFolder("Havruta"));
+    const id = await uploadBinary(file, folder);
+    // drive.file lets the app share files it created: "anyone with the link can view".
+    const perm = await api(`${API}/files/${id}/permissions`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ role: "reader", type: "anyone" }) });
+    if (!perm.ok) throw new Error(`Google Drive ${perm.status}`);
+    const meta = await (await api(`${API}/files/${id}?fields=webViewLink`)).json();
+    return { name: file.name, url: meta.webViewLink ?? `https://drive.google.com/file/d/${id}/view`, size: file.size };
   },
 };

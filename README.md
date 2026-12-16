@@ -14,7 +14,7 @@ Course-centric social learning that runs entirely in the browser. It works with 
 | Moodle: multiple institutions, connect with password or pasted token; courses, materials, assignments, deadlines | ✅ (tested against a mocked Moodle) |
 | Guided assignment submission: save a draft in Moodle, then an explicit "submit for grading" confirmation | ✅ (never automatic) |
 | BYOK AI: Claude (Opus 5.5 / Sonnet 5.5 / Haiku 5.5) streaming from the browser, plus OpenAI and Gemini; monthly budget and cost estimate | ✅ |
-| Course feed over Nostr: signed posts, upvotes, kind and unit tags, hide post or author | ✅ (offline outbox) |
+| Course feed over Nostr: signed posts, threaded replies to questions, one upvote per person, "New" / "Top" sorting, tags picked from the course's Moodle units and assignments (click a tag to filter), file attachments shared as view links from the author's Google Drive or Dropbox, hide post or author | ✅ (offline outbox) |
 | Study groups: invite link and QR; the AES key is in the URL fragment and group posts are end-to-end encrypted | ✅ |
 | Cloud of the user's choice: Google Drive, OneDrive, Dropbox, or a folder on the computer (works with iCloud / desktop sync apps). Two-way merge with version checks, auto-sync every 10 min, optional zero-knowledge vault backup | ✅ Folder works with no setup; the other three need a free app registration (below) |
 | Ads: on-device contextual matching, "Sponsored" label, lazy loading, collapses when offline, static JSON manifest | ✅ |
@@ -72,7 +72,10 @@ Moodle deliberately gives tokens only to its official app: `launch.php` redirect
 - **Moodle CORS**: `webservice/rest/server.php` allows browser calls. `login/token.php` and `webservice/upload.php` may not on older sites. In that case use the proxy.
 - **Nostr relays** are public. Course rooms are only as private as the course hash. Group posts are encrypted, and public course posts are not.
 - Institution URLs marked "not verified" in `src/moodle/institutions.ts` are guesses. Confirm each one before launch.
-- The bundle is ~1.3 MB (360 KB gzipped). Code-splitting the AI and MSAL SDKs is the next optimization.
+- First load is ~570 KB of JavaScript. Pages, the Claude SDK and MSAL load on demand.
+- File attachments are view links: anyone with the link can open the file, including in encrypted group posts.
+- Dropbox attachments need the `sharing.write` permission on the Dropbox app (App Console → Permissions); users who connected before it was added reconnect once.
+- OneDrive has no direct connection until an app registration is available. Windows users can pick a folder inside their OneDrive folder instead.
 
 ---
 
