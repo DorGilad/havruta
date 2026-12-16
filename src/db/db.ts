@@ -95,6 +95,17 @@ export interface OutboxItem {
   lastError?: string;
 }
 
+/** Anything with a due time from the Moodle calendar: quizzes, forums, workshops, assignments… */
+export interface Deadline {
+  id: string; // `${accountId}:event:${eventId}`
+  courseId: string;
+  name: string;
+  due: number; // unix seconds
+  modulename?: string; // assign, quiz, forum…
+  instance?: number;
+  url?: string;
+}
+
 export interface KV {
   key: string;
   value: unknown;
@@ -110,6 +121,7 @@ export class HavrutaDB extends Dexie {
   groups!: Table<Group, string>;
   outbox!: Table<OutboxItem, number>;
   kv!: Table<KV, string>;
+  deadlines!: Table<Deadline, string>;
 
   constructor(name = "havruta") {
     super(name);
@@ -123,6 +135,7 @@ export class HavrutaDB extends Dexie {
       outbox: "++id, kind, createdAt",
       kv: "key",
     });
+    this.version(2).stores({ deadlines: "id, courseId, due" });
   }
 }
 
@@ -141,7 +154,7 @@ export async function setKV(key: string, value: unknown) {
  * Keys that belong to this device only and never go into a backup:
  * the vault (travels separately, and only if the user allows it), cloud handles/tokens, usage counters.
  */
-export const isDeviceLocalKey = (k: string) => /^(vault\.|cloud\.|onedrive\.|votes\.parked\.|vote\.)/.test(k);
+export const isDeviceLocalKey = (k: string) => /^(vault\.|cloud\.|onedrive\.|votes\.parked\.|vote\.|remind\.sent\.)/.test(k);
 
 /** Export everything except secrets and device-local state. */
 export async function exportSnapshot() {

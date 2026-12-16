@@ -16,6 +16,7 @@ Course-centric social learning that runs entirely in the browser. It works with 
 | BYOK AI: Claude (Opus 5.5 / Sonnet 5.5 / Haiku 5.5) streaming from the browser, plus OpenAI and Gemini; monthly budget and cost estimate | ✅ |
 | Course feed over Nostr: signed posts, threaded replies to questions, one upvote per person, "New" / "Top" sorting, tags picked from the course's Moodle units and assignments (click a tag to filter), file attachments shared as view links from the author's Google Drive or Dropbox, hide post or author | ✅ (offline outbox) |
 | Study groups: invite link and QR; the AES key is in the URL fragment and group posts are end-to-end encrypted | ✅ |
+| **Deadline reminders**: everything with a due time from the Moodle calendar (assignments, quizzes, forums…), minus submitted work and courses you teach. System notifications at chosen times (a week / 3 days / a day / 6 hours / an hour before) while the app is open; reminders missed while closed collapse into one. Export to any calendar (.ics with alarms) or Google Calendar per item, for reminders when the app is closed | ✅ |
 | **Live study rooms** per group: voice (with mute), chat, shared notes and a shared Pomodoro timer. A WebRTC mesh; signaling goes as ephemeral Nostr events encrypted with the group key, and media/data flow peer to peer. Optional TURN server (password kept in the vault) | ✅ (tested with 2 and 3 people through a local relay) |
 | Cloud of the user's choice: Google Drive, OneDrive, Dropbox, or a folder on the computer (works with iCloud / desktop sync apps). Two-way merge with version checks, auto-sync every 10 min, optional zero-knowledge vault backup | ✅ Folder works with no setup; the other three need a free app registration (below) |
 | Ads: on-device contextual matching, "Sponsored" label, lazy loading, collapses when offline, static JSON manifest | ✅ |
@@ -77,6 +78,7 @@ Moodle deliberately gives tokens only to its official app: `launch.php` redirect
 - File attachments are view links: anyone with the link can open the file, including in encrypted group posts.
 - Dropbox attachments need the `sharing.write` permission on the Dropbox app (App Console → Permissions); users who connected before it was added reconnect once.
 - Study rooms are a full mesh: best up to about 6 people. Without a TURN server, some networks (often university Wi-Fi) block direct connections.
+- Reminders: without a server there is no Web Push, so notifications only fire while Havruta is open. The calendar export covers the closed case. On iPhone, notifications need the app on the Home Screen (iOS 16.4+).
 - OneDrive has no direct connection until an app registration is available. Windows users can pick a folder inside their OneDrive folder instead.
 
 ---

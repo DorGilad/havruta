@@ -7,6 +7,7 @@ import { syncAccount } from "../moodle/sync";
 import { Alert, Button, Card, errMsg, formatDate } from "../components/ui";
 import { go } from "../components/hooks";
 import { RoleBadge } from "../components/RoleBadge";
+import { UpcomingCard } from "../components/Reminders";
 import type { Course } from "../db/db";
 
 export function Dashboard() {
@@ -14,8 +15,6 @@ export function Dashboard() {
   const lang = i18n.language as "he" | "en";
   const accounts = useLiveQuery(() => db.accounts.toArray(), []);
   const courses = useLiveQuery(() => db.courses.toArray(), []);
-  const now = Date.now() / 1000;
-  const upcoming = useLiveQuery(() => db.assignments.where("duedate").between(now, now + 14 * 86400).sortBy("duedate"), []);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
@@ -38,7 +37,6 @@ export function Dashboard() {
   }
 
   const instName = (id: string) => INSTITUTIONS.find((i) => i.id === id)?.name[lang] ?? id.replace(/^custom-/, "");
-  const courseName = (id: string) => courses?.find((c) => c.id === id)?.fullname ?? "";
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
@@ -82,22 +80,7 @@ export function Dashboard() {
         })}
       </div>
       <aside className="space-y-4">
-        <Card>
-          <h2 className="mb-3 font-semibold">{t("dash.upcoming")}</h2>
-          {!upcoming?.length ? <p className="text-sm text-slate-500">{t("dash.noUpcoming")}</p> : (
-            <ul className="space-y-2">
-              {upcoming.map((as) => (
-                <li key={as.id}>
-                  <a href={`#/course/${encodeURIComponent(as.courseId)}?tab=assignments`} className="block rounded-lg p-2 hover:bg-slate-50">
-                    <div className="text-sm font-medium">{as.name}</div>
-                    <div className="text-xs text-slate-500">{courseName(as.courseId)}</div>
-                    <div className="text-xs text-amber-700">{t("dash.due", { date: formatDate(as.duedate * 1000, lang) })}</div>
-                  </a>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
+        <UpcomingCard />
       </aside>
     </div>
   );

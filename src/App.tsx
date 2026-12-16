@@ -15,6 +15,7 @@ const GroupsPage = lazy(() => import("./pages/GroupsPage").then((m) => ({ defaul
 const SettingsPage = lazy(() => import("./pages/SettingsPage").then((m) => ({ default: m.SettingsPage })));
 const JoinGroup = lazy(() => import("./pages/JoinGroup").then((m) => ({ default: m.JoinGroup })));
 import { AdSlot } from "./ads/AdSlot";
+import { startReminders } from "./reminders";
 
 export default function App() {
   const { t, i18n } = useTranslation();
@@ -28,6 +29,9 @@ export default function App() {
     window.addEventListener("hashchange", h);
     return () => window.removeEventListener("hashchange", h);
   }, []);
+
+  // Deadline reminders run while the app is open and unlocked.
+  useEffect(() => (unlocked ? startReminders((k, o) => i18n.t(k, o ?? {}) as string, () => i18n.language) : undefined), [unlocked, i18n]);
 
   const nav = [
     { id: "", label: t("nav.dashboard") },

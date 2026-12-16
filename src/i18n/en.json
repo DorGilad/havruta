@@ -311,5 +311,37 @@
     "turnHint": "Some networks block direct connections between devices. A TURN server relays the encrypted traffic in that case. The password is kept in the encrypted vault.",
     "turnUser": "Username",
     "turnPass": "Password"
+  },
+  "remind": {
+    "title": "⏰ {{name}}",
+    "body": "{{course}} · due {{when}}",
+    "calPrefix": "📌",
+    "on": "Reminders on",
+    "turnOn": "Turn on reminders",
+    "enabled": "Reminders are on. You'll get a notification before each deadline while Havruta is open. To be reminded when it's closed too, add the deadlines to your calendar.",
+    "denied": "Your browser blocks notifications from this site. Allow notifications in the site settings (the lock icon next to the address) and try again.",
+    "unsupported": "This browser doesn't support notifications. On iPhone, first add Havruta to your Home Screen (Share → Add to Home Screen). You can also add the deadlines to your calendar.",
+    "addGoogle": "Add to Google Calendar",
+    "exportAll": "Add all deadlines to calendar (.ics)",
+    "settings": "Deadline reminders",
+    "intro": "Havruta pulls everything with a due date from Moodle: assignments, quizzes, forums and more. Assignments you've submitted and courses you teach are left out.",
+    "toggle": "Notifications on this device",
+    "when": "When to remind",
+    "offset": {
+      "168": "A week before",
+      "72": "3 days before",
+      "24": "A day before",
+      "6": "6 hours before",
+      "1": "An hour before"
+    },
+    "test": "Send a test notification",
+    "testTitle": "⏰ Test notification from Havruta",
+    "testBody": "This is how deadline reminders will look.",
+    "checkNow": "Check now",
+    "checked": "Checked. {{count}} reminders sent.",
+    "nothingToExport": "No upcoming deadlines to export. Refresh your courses from Moodle and try again.",
+    "exported_one": "Downloaded a calendar file with 1 deadline. Open it to add it to your calendar.",
+    "exported_other": "Downloaded a calendar file with {{count}} deadlines. Open it to add them to your calendar.",
+    "closedNote": "Havruta has no server, so it can only remind you while it's open (in a tab or as an installed app). For reminders that always arrive, even when you're not in Havruta, add the deadlines to your calendar: the file includes alarms at the times you chose, and your calendar (Google, Outlook or iPhone) reminds you."
   }
 }

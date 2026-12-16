@@ -59,6 +59,21 @@ export async function syncAccount(account: Account, onProgress?: (msg: string) =
     } catch (e) {
       console.warn("assignments unavailable", e);
     }
+    onProgress?.("deadlines");
+    try {
+      const now = Math.floor(Date.now() / 1000);
+      const { events } = await client.actionEvents(now - 86400, now + 120 * 86400);
+      const ids = new Set(courses.map((c) => c.id));
+      await db.transaction("rw", db.deadlines, async () => {
+        await db.deadlines.where("courseId").anyOf(courses.map((c) => `${account.id}:${c.id}`)).delete();
+        await db.deadlines.bulkPut(events.filter((e) => e.course && ids.has(e.course.id)).map((e) => ({
+          id: `${account.id}:event:${e.id}`, courseId: `${account.id}:${e.course!.id}`, name: e.name, due: e.timesort,
+          modulename: e.modulename, instance: e.instance, url: e.url,
+        })));
+      });
+    } catch (e) {
+      console.warn("calendar unavailable", e);
+    }
   }
   return courses.length;
 }

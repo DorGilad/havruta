@@ -25,6 +25,7 @@ export default defineConfig({
         globPatterns: ["**/*.{js,css,html,svg,json}"],
         // Never cache Moodle / AI / Graph calls in the SW: they carry tokens.
         navigateFallback: "index.html",
+        importScripts: ["sw-notify.js"],
       },
     }),
   ],

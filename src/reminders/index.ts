@@ -1,0 +1,185 @@
+/**
+ * Deadline reminders, without a server:
+ *  - while Havruta is open (tab or installed app), it shows system notifications at the chosen times;
+ *  - for reminders that fire even when Havruta is closed, deadlines export to the user's own calendar
+ *    (.ics with alarms, or a Google Calendar link), which does the reminding.
+ */
+import { db, getKV, setKV, type Assignment, type Course, type Deadline } from "../db/db";
+import { vault } from "../crypto/vault";
+
+export interface DueItem {
+  id: string;
+  courseId: string;
+  courseName: string;
+  name: string;
+  due: number; // unix seconds
+  kind: string; // assign, quiz, forum…
+  url: string; // in-app route
+}
+
+export const OFFSET_CHOICES = [168, 72, 24, 6, 1] as const; // hours before the deadline
+export const DEFAULT_OFFSETS = [72, 24, 6];
+
+export async function reminderSettings() {
+  return {
+    enabled: await getKV<boolean>("reminders.enabled", false),
+    offsets: await getKV<number[]>("reminders.offsets", DEFAULT_OFFSETS),
+  };
+}
+
+/**
+ * One list from assignments and calendar events, without duplicates, skipping what needs no reminder:
+ * submitted assignments, and courses the user teaches.
+ */
+export function mergeDeadlines(assignments: Assignment[], events: Deadline[], courses: Course[], fromSec: number, toSec: number): DueItem[] {
+  const course = new Map(courses.map((c) => [c.id, c]));
+  const teaching = (id: string) => course.get(id)?.role === "staff";
+  const route = (courseId: string, tab = "") => `#/course/${encodeURIComponent(courseId)}${tab ? `?tab=${tab}` : ""}`;
+  const out = new Map<string, DueItem>();
+  for (const a of assignments) {
+    if (!a.duedate || a.duedate < fromSec || a.duedate > toSec || teaching(a.courseId)) continue;
+    if (a.submissionStatus === "submitted") continue;
+    out.set(`assign:${a.courseId}:${a.assignId}`, { id: a.id, courseId: a.courseId, courseName: course.get(a.courseId)?.fullname ?? "", name: a.name, due: a.duedate, kind: "assign", url: route(a.courseId, "assignments") });
+  }
+  for (const e of events) {
+    if (e.due < fromSec || e.due > toSec || teaching(e.courseId)) continue;
+    const key = e.modulename === "assign" && e.instance ? `assign:${e.courseId}:${e.instance}` : e.id;
+    if (out.has(key)) continue; // the assignment entry already covers it
+    out.set(key, { id: e.id, courseId: e.courseId, courseName: course.get(e.courseId)?.fullname ?? "", name: e.name, due: e.due, kind: e.modulename ?? "other", url: route(e.courseId, e.modulename === "assign" ? "assignments" : "") });
+  }
+  return [...out.values()].sort((a, b) => a.due - b.due);
+}
+
+export async function upcoming(days = 14, now = Date.now()): Promise<DueItem[]> {
+  const from = Math.floor(now / 1000);
+  const to = from + days * 86400;
+  const [assignments, events, courses] = await Promise.all([
+    db.assignments.where("duedate").between(from, to, true, true).toArray(),
+    db.deadlines.where("due").between(from, to, true, true).toArray(),
+    db.courses.toArray(),
+  ]);
+  return mergeDeadlines(assignments, events, courses, from, to);
+}
+
+/**
+ * Which reminder is due now for this item: the closest passed offset that was not sent yet.
+ * Reminders missed while the app was closed collapse into one, so opening the app never floods.
+ */
+export function dueReminder(item: DueItem, offsets: number[], nowSec: number, sent: Set<number>): { offset: number; markSent: number[] } | null {
+  if (item.due <= nowSec) return null;
+  const passed = offsets.filter((h) => nowSec >= item.due - h * 3600).sort((a, b) => a - b);
+  if (!passed.length || sent.has(passed[0])) return null;
+  return { offset: passed[0], markSent: passed.filter((h) => !sent.has(h)) };
+}
+
+export function notificationsSupported() { return typeof Notification !== "undefined"; }
+
+async function show(title: string, body: string, tag: string, url: string) {
+  const reg = await navigator.serviceWorker?.getRegistration().catch(() => undefined);
+  const opts: NotificationOptions = { body, tag, icon: "./favicon.svg", badge: "./favicon.svg", data: { url } };
+  if (reg) await reg.showNotification(title, opts);
+  else new Notification(title, opts);
+}
+
+export function timeLeftText(secondsLeft: number, lang: string) {
+  const rtf = new Intl.RelativeTimeFormat(lang, { numeric: "auto" });
+  if (secondsLeft < 3600) return rtf.format(Math.max(1, Math.round(secondsLeft / 60)), "minute");
+  if (secondsLeft < 2 * 86400) return rtf.format(Math.round(secondsLeft / 3600), "hour");
+  return rtf.format(Math.round(secondsLeft / 86400), "day");
+}
+
+/** Run one pass: show any reminder that is due. Returns how many were shown. */
+export async function checkReminders(t: (k: string, o?: Record<string, unknown>) => string, lang: string, now = Date.now()): Promise<number> {
+  const s = await reminderSettings();
+  if (!s.enabled || !notificationsSupported() || Notification.permission !== "granted" || !s.offsets.length) return 0;
+  const nowSec = Math.floor(now / 1000);
+  const items = await upcoming(Math.max(...s.offsets) / 24 + 1, now);
+  let shown = 0;
+  for (const item of items) {
+    const key = `remind.sent.${item.id}.${item.due}`; // a moved deadline reminds again
+    const sent = new Set(await getKV<number[]>(key, []));
+    const r = dueReminder(item, s.offsets, nowSec, sent);
+    if (!r) continue;
+    await setKV(key, [...sent, ...r.markSent]);
+    await show(
+      t("remind.title", { name: item.name }),
+      t("remind.body", { course: item.courseName, when: timeLeftText(item.due - nowSec, lang) }),
+      `havruta-${item.id}`,
+      item.url,
+    );
+    shown++;
+  }
+  return shown;
+}
+
+let timer: ReturnType<typeof setInterval> | undefined;
+/** Checks every minute while Havruta is open and unlocked. */
+export function startReminders(t: (k: string, o?: Record<string, unknown>) => string, lang: () => string) {
+  clearInterval(timer);
+  const run = () => { if (vault.isUnlocked()) void checkReminders(t, lang()).catch((e) => console.warn("reminders", e)); };
+  run();
+  timer = setInterval(run, 60_000);
+  return () => clearInterval(timer);
+}
+
+// ---------- calendar export ----------
+
+const icsText = (s: string) => s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+const icsDate = (sec: number) => new Date(sec * 1000).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+
+/** RFC 5545 folds lines at 75 octets; Hebrew is 2 bytes a letter, so fold by bytes without splitting a character. */
+export function foldLine(line: string): string {
+  const enc = new TextEncoder();
+  const parts: string[] = [];
+  let cur = "";
+  let bytes = 0;
+  for (const ch of line) {
+    const n = enc.encode(ch).length;
+    const limit = parts.length ? 74 : 75; // continuation lines start with a space
+    if (bytes + n > limit) { parts.push(cur); cur = ""; bytes = 0; }
+    cur += ch;
+    bytes += n;
+  }
+  parts.push(cur);
+  return parts.join("\r\n ");
+}
+
+export function buildIcs(items: DueItem[], offsets: number[], siteUrl: string, labels: { prefix: string }, nowSec = Math.floor(Date.now() / 1000)): string {
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Havruta//Deadlines//HE", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "X-WR-CALNAME:Havruta"];
+  for (const i of items) {
+    lines.push(
+      "BEGIN:VEVENT",
+      `UID:${i.id.replace(/[^\w.-]/g, "_")}@havruta`,
+      `DTSTAMP:${icsDate(nowSec)}`,
+      `DTSTART:${icsDate(i.due - 1800)}`,
+      `DTEND:${icsDate(i.due)}`,
+      `SUMMARY:${icsText(`${labels.prefix} ${i.name}`)}`,
+      `DESCRIPTION:${icsText(`${i.courseName}\n${siteUrl}${i.url}`)}`,
+      `URL:${siteUrl}${i.url}`,
+    );
+    for (const h of offsets) lines.push("BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${icsText(i.name)}`, `TRIGGER:-PT${h}H`, "END:VALARM");
+    lines.push("END:VEVENT");
+  }
+  lines.push("END:VCALENDAR");
+  return lines.map(foldLine).join("\r\n") + "\r\n";
+}
+
+export function googleCalendarUrl(i: DueItem, siteUrl: string, prefix: string): string {
+  const u = new URL("https://calendar.google.com/calendar/render");
+  u.searchParams.set("action", "TEMPLATE");
+  u.searchParams.set("text", `${prefix} ${i.name}`);
+  u.searchParams.set("dates", `${icsDate(i.due - 1800)}/${icsDate(i.due)}`);
+  u.searchParams.set("details", `${i.courseName}\n${siteUrl}${i.url}`);
+  return u.toString();
+}
+
+export function downloadIcs(text: string, fileName = "havruta-deadlines.ics") {
+  const url = URL.createObjectURL(new Blob([text], { type: "text/calendar;charset=utf-8" }));
+  const a = Object.assign(document.createElement("a"), { href: url, download: fileName });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export const siteUrl = () => `${location.origin}${location.pathname}`;
