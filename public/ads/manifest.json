@@ -5,34 +5,122 @@
     {
       "id": "tip-byok",
       "kind": "house",
-      "topics": ["*"],
-      "lang": ["he", "en"],
-      "title": { "he": "טיפ: חברו מפתח AI משלכם", "en": "Tip: connect your own AI key" },
-      "body": { "he": "סיכומי קורס חכמים ישירות מהחומר שב-Moodle — בהגדרות.", "en": "Smart course summaries straight from your Moodle material — in Settings." },
+      "topics": [
+        "*"
+      ],
+      "lang": [
+        "he",
+        "en"
+      ],
+      "title": {
+        "he": "טיפ: חברו מפתח AI משלכם",
+        "en": "Tip: connect your own AI key"
+      },
+      "body": {
+        "he": "סיכומי קורס חכמים ישירות מהחומר שב-Moodle — בהגדרות.",
+        "en": "Smart course summaries straight from your Moodle material — in Settings."
+      },
       "url": "#/settings",
-      "cta": { "he": "להגדרות", "en": "Open settings" }
+      "cta": {
+        "he": "להגדרות",
+        "en": "Open settings"
+      }
     },
     {
-      "id": "sample-dev-tools",
-      "kind": "sponsored",
-      "topics": ["cs", "math", "engineering"],
-      "lang": ["he", "en"],
-      "sponsor": "Example Sponsor",
-      "title": { "he": "חבילת כלי פיתוח לסטודנטים", "en": "Developer tools pack for students" },
-      "body": { "he": "קמפיין לדוגמה — החליפו בשותפות אמיתית בקובץ ה-manifest.", "en": "Sample campaign — replace with a real partnership in the manifest." },
-      "url": "https://example.com/",
-      "cta": { "he": "לפרטים", "en": "Learn more" }
+      "id": "tip-reminders",
+      "kind": "house",
+      "topics": [
+        "*"
+      ],
+      "lang": [
+        "he",
+        "en"
+      ],
+      "title": {
+        "he": "טיפ: לא מפספסים הגשות",
+        "en": "Tip: never miss a deadline"
+      },
+      "body": {
+        "he": "הפעילו תזכורות, או הוסיפו את כל ההגשות ליומן של הטלפון בלחיצה.",
+        "en": "Turn on reminders, or add every deadline to your phone calendar in one tap."
+      },
+      "url": "#/settings",
+      "cta": {
+        "he": "להגדרות",
+        "en": "Open settings"
+      }
     },
     {
-      "id": "sample-academic",
-      "kind": "sponsored",
-      "topics": ["law", "humanities", "social", "business", "*"],
-      "lang": ["he", "en"],
-      "sponsor": "Example Sponsor",
-      "title": { "he": "סדנת כתיבה אקדמית", "en": "Academic writing workshop" },
-      "body": { "he": "קמפיין לדוגמה — התאמה לפי תחום הקורס, בלי מידע אישי.", "en": "Sample campaign — matched to course topic, no personal data." },
-      "url": "https://example.com/",
-      "cta": { "he": "לפרטים", "en": "Learn more" }
+      "id": "tip-groups",
+      "kind": "house",
+      "topics": [
+        "*"
+      ],
+      "lang": [
+        "he",
+        "en"
+      ],
+      "title": {
+        "he": "טיפ: לומדים טוב יותר בקבוצה",
+        "en": "Tip: study better in a group"
+      },
+      "body": {
+        "he": "פתחו קבוצת לימוד לקורס, שלחו לחברים QR, ונפגשים בחדר לימוד חי עם טיימר פומודורו.",
+        "en": "Start a study group for a course, send friends a QR code, and meet in a live room with a Pomodoro timer."
+      },
+      "url": "#/groups",
+      "cta": {
+        "he": "לקבוצות",
+        "en": "Open groups"
+      }
+    },
+    {
+      "id": "tip-cloud",
+      "kind": "house",
+      "topics": [
+        "*"
+      ],
+      "lang": [
+        "he",
+        "en"
+      ],
+      "title": {
+        "he": "טיפ: גבו לענן שלכם",
+        "en": "Tip: back up to your own cloud"
+      },
+      "body": {
+        "he": "חברו Google Drive או Dropbox, וחברותא תעבור איתכם לטלפון ולכל מחשב.",
+        "en": "Connect Google Drive or Dropbox and Havruta comes with you to your phone and any computer."
+      },
+      "url": "#/settings",
+      "cta": {
+        "he": "להגדרות",
+        "en": "Open settings"
+      }
+    },
+    {
+      "id": "tip-invite",
+      "kind": "house",
+      "topics": [
+        "*"
+      ],
+      "lang": [
+        "he",
+        "en"
+      ],
+      "title": {
+        "he": "אהבתם את חברותא?",
+        "en": "Like Havruta?"
+      },
+      "body": {
+        "he": "ספרו לחברים לקורס. ככל שיותר סטודנטים בפיד, כך יש יותר תשובות וסיכומים.",
+        "en": "Tell your classmates. The more students in the feed, the more answers and summaries."
+      },
+      "url": "#/about",
+      "cta": {
+        "he": "שלחו לחברים את הקישור",
+        "en": "Send friends the link"
+      }
     }
   ]
 }

@@ -6,6 +6,7 @@ import { go, useOnline, useRoute, useUnlocked } from "./components/hooks";
 import { parseInvite } from "./social/groups";
 import type { Group } from "./db/db";
 import { LockScreen } from "./pages/LockScreen";
+import { Welcome } from "./pages/Welcome";
 import { Dashboard } from "./pages/Dashboard";
 
 // Pages past the dashboard load on demand, so the first screen downloads less.
@@ -40,7 +41,8 @@ export default function App() {
   ];
 
   let page;
-  if (!unlocked) page = <LockScreen />;
+  if (route[0] === "about") page = <Welcome started onStart={() => go("")} />;
+  else if (!unlocked) page = <LockScreen />;
   else if (invite) page = <JoinGroup group={invite} onDone={() => { setInvite(null); go("groups"); }} />;
   else if (route[0] === "connect") page = <Connect />;
   else if (route[0] === "course" && route[1]) page = <CoursePage courseId={decodeURIComponent(route[1])} />;
@@ -76,11 +78,15 @@ export default function App() {
         </div>
       </header>
       <main className="mx-auto max-w-6xl px-4 py-6"><Suspense fallback={<p className="py-10 text-center text-sm text-slate-500">{t("common.loading")}</p>}>{page}</Suspense></main>
-      {unlocked && (
-        <footer className="mx-auto max-w-6xl px-4 pb-8">
-          <AdSlot variant="banner" context="general" seed={new Date().getDate()} />
-        </footer>
-      )}
+      <footer className="mx-auto max-w-6xl space-y-4 px-4 pb-8">
+        {unlocked && <AdSlot variant="banner" context="general" seed={new Date().getDate()} />}
+        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 border-t border-slate-200 pt-4 text-xs text-slate-500">
+          <a href="#/about" className="hover:underline">{t("footer.about")}</a>
+          <a href={`./privacy.html${i18n.language === "en" ? "#en" : ""}`} className="hover:underline">{t("footer.privacy")}</a>
+          <a href="https://github.com/DorGilad/havruta" target="_blank" rel="noopener noreferrer" className="hover:underline">{t("footer.source")}</a>
+          <span>{t("footer.disclaimer")}</span>
+        </div>
+      </footer>
     </div>
   );
 }

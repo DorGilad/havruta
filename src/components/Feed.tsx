@@ -255,7 +255,7 @@ function PostCard({ post, replies, ctx, nested = false }: { post: Post; replies:
           {post.attachments.map((a) => (
             <li key={a.url}>
               <a href={a.url} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-1 rounded border border-slate-200 px-2 py-1 text-xs text-brand-700 hover:bg-slate-50">
-                📎 {a.name}{a.size ? ` · ${formatSize(a.size)}` : ""} <span className="text-slate-400">({new URL(a.url).hostname})</span>
+                📎 <bdi>{a.name}</bdi>{a.size ? <span dir="ltr">· {formatSize(a.size)}</span> : null} <span dir="ltr" className="text-slate-400">({new URL(a.url).hostname})</span>
               </a>
             </li>
           ))}

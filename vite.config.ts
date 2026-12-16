@@ -16,19 +16,26 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: "autoUpdate",
-      includeAssets: ["favicon.svg"],
+      includeAssets: ["favicon.svg", "apple-touch-icon.png", "og-image.png"],
       manifest: {
-        name: "Havruta",
-        short_name: "Havruta",
-        description: "Course-centric social learning, local-first",
+        name: "חברותא · Havruta",
+        short_name: "חברותא",
+        description: "כל הקורס במקום אחד, ולומדים יחד: Moodle, תזכורות להגשות, פיד לכל קורס, חדרי לימוד ו-AI.",
+        lang: "he",
+        dir: "rtl",
         theme_color: "#1e3a5f",
         background_color: "#f8fafc",
         display: "standalone",
         start_url: ".",
-        icons: [{ src: "favicon.svg", sizes: "any", type: "image/svg+xml", purpose: "any" }],
+        icons: [
+          { src: "favicon.svg", sizes: "any", type: "image/svg+xml", purpose: "any" },
+          { src: "icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+          { src: "icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+          { src: "icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+        ],
       },
       workbox: {
-        globPatterns: ["**/*.{js,css,html,svg,json}"],
+        globPatterns: ["**/*.{js,css,html,svg,json}", "icon-*.png", "apple-touch-icon.png"],
         // Never cache Moodle / AI / Graph calls in the SW: they carry tokens.
         navigateFallback: "index.html",
         importScripts: ["sw-notify.js"],
