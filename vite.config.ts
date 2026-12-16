@@ -35,7 +35,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ["**/*.{js,css,html,svg,json}", "icon-*.png", "apple-touch-icon.png"],
+        globPatterns: ["**/*.{js,css,html,svg,json}", "icon-*.png", "apple-touch-icon.png", "**/rubik-{hebrew,latin}-wght-normal-*.woff2"],
         // Never cache Moodle / AI / Graph calls in the SW: they carry tokens.
         navigateFallback: "index.html",
         importScripts: ["sw-notify.js"],

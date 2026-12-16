@@ -43,7 +43,25 @@
     "wipeConfirm": "This deletes the encrypted keys on this device (courses and posts stay). Continue?",
     "restore": "Restore from my cloud",
     "displayName": "Name others will see (optional)",
-    "displayNameHint": "How you appear in feeds and study rooms. A nickname is fine. Without one you show as \"Student\"."
+    "displayNameHint": "How you appear in feeds and study rooms. A nickname is fine. Without one you show as \"Student\".",
+    "welcomeBack": "Good to see you again 👋",
+    "welcomeBackSub": "Your code opens the vault on this device",
+    "helloName": "Hi {{name}}, good to see you 👋",
+    "hello": "Good to see you 👋",
+    "welcomeName": "Welcome to Havruta, {{name}}! 🎉",
+    "welcome": "Welcome to Havruta! 🎉",
+    "restored": "Vault restored. Now enter your code 🔓",
+    "show": "Show code",
+    "hide": "Hide code",
+    "matches": "Codes match",
+    "backToAbout": "← Back to what Havruta is",
+    "strength": {
+      "0": "",
+      "1": "😬 Works, but easy to guess. Try a longer code",
+      "2": "🙂 Not bad",
+      "3": "😎 Strong code",
+      "4": "🦾 Very strong code"
+    }
   },
   "dash": {
     "title": "My courses",
@@ -84,7 +102,9 @@
     "extUnverified": "Token received, but Moodle's signature didn't match this address exactly. Checking it with Moodle…",
     "extError": "The extension couldn't get a token ({{code}}).",
     "viaUniversity": "Log in through my university",
-    "otherMethods": "Or connect another way"
+    "otherMethods": "Or connect another way",
+    "found_one": "🎉 Connected! Found 1 course",
+    "found_other": "🎉 Connected! Found {{count}} courses"
   },
   "course": {
     "materials": "Materials",
@@ -451,7 +471,17 @@
     "staffTitle": "TAs and lecturers?",
     "staffBody": "Havruta sees in Moodle that you're teaching staff and adds tools for you: a staff badge in the feed, marking correct answers, AI-prepared recitations and a digest of students' common questions.",
     "finalTitle": "Ready? It takes three minutes.",
-    "install": "On your phone, add Havruta to the Home Screen and use it like an app: on iPhone Share → Add to Home Screen, on Android ⋮ → Install app."
+    "install": "On your phone, add Havruta to the Home Screen and use it like an app: on iPhone Share → Add to Home Screen, on Android ⋮ → Install app.",
+    "heroPre": "All your",
+    "heroWords": [
+      "courses",
+      "deadlines",
+      "questions",
+      "summaries",
+      "classmates"
+    ],
+    "heroPost": "in one place,",
+    "heroLine2": "learning together"
   },
   "footer": {
     "about": "About Havruta",

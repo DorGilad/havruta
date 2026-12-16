@@ -55,8 +55,8 @@ export function Dashboard() {
           const learning = list.filter((c) => c.role !== "staff");
           const grid = (items: Course[]) => (
             <div className="grid gap-3 sm:grid-cols-2">
-              {items.map((c) => (
-                <a key={c.id} href={`#/course/${encodeURIComponent(c.id)}`} className={`block rounded-xl border bg-white p-4 shadow-sm transition hover:border-brand-600 hover:shadow ${c.role === "staff" ? "border-violet-200" : "border-slate-200"}`}>
+              {items.map((c, i) => (
+                <a key={c.id} href={`#/course/${encodeURIComponent(c.id)}`} style={{ animationDelay: `${Math.min(i, 8) * 70}ms` }} className={`lift block animate-fade-up rounded-xl border bg-white p-4 shadow-sm hover:border-brand-600 ${c.role === "staff" ? "border-violet-200" : "border-slate-200"}`}>
                   <div className="flex items-start justify-between gap-2">
                     <div className="font-semibold">{c.fullname}</div>
                     <RoleBadge role={c.role} names={c.roleNames} />

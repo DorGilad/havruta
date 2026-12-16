@@ -6,6 +6,7 @@ import { MoodleError } from "../moodle/client";
 import { detectExtension, ExtensionTokenError, requestTokenViaExtension } from "../moodle/extension";
 import { Alert, Button, Card, Field, Input, Select, Tabs, errMsg } from "../components/ui";
 import { go } from "../components/hooks";
+import { confetti, toast } from "../components/fx";
 
 export function Connect() {
   const { t, i18n } = useTranslation();
@@ -63,7 +64,9 @@ export function Connect() {
       const acc = await connectAccount(id, url, cred);
       setPassword("");
       setMsg({ tone: "success", text: t("connect.success", { name: acc.fullname }) });
-      await syncAccount(acc);
+      const n = await syncAccount(acc);
+      confetti({ y: 0.3 });
+      toast(t("connect.found", { count: n }), 3200);
       go("");
     } catch (e) {
       setMsg({ tone: "error", text: e instanceof MoodleError && e.code === "cors" ? t("connect.cors") : errMsg(e) });
