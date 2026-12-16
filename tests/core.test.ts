@@ -241,7 +241,6 @@ describe("canonical Moodle address", () => {
   });
 });
 
-// @ts-expect-error plain JS module from the extension
 import { decodeTokenUrl, signedFor, siteVariants } from "../extension/token.js";
 import { createHash } from "node:crypto";
 describe("extension: launch tokens", () => {
@@ -251,17 +250,17 @@ describe("extension: launch tokens", () => {
   it("accepts a signature made with a slightly different wwwroot", () => {
     for (const root of ["https://moodle.ac.il", "https://moodle.ac.il/", "http://moodle.ac.il", "https://www.moodle.ac.il", "https://MOODLE.ac.il".toLowerCase()]) {
       const d = decodeTokenUrl(tokenUrl("moodlemobile", root, "77"));
-      expect(signedFor(d.signature, "https://moodle.ac.il", "77"), root).toBe(true);
+      expect(signedFor(d!.signature, "https://moodle.ac.il", "77"), root).toBe(true);
     }
     expect(siteVariants("https://m.ac.il/moodle/")).toContain("http://www.m.ac.il/moodle");
   });
   it("rejects a token signed for another site or passport", () => {
     const d = decodeTokenUrl(tokenUrl("moodlemobile", "https://other.ac.il", "77"));
-    expect(signedFor(d.signature, "https://moodle.ac.il", "77")).toBe(false);
-    expect(signedFor(decodeTokenUrl(tokenUrl("moodlemobile", "https://moodle.ac.il", "78")).signature, "https://moodle.ac.il", "77")).toBe(false);
+    expect(signedFor(d!.signature, "https://moodle.ac.il", "77")).toBe(false);
+    expect(signedFor(decodeTokenUrl(tokenUrl("moodlemobile", "https://moodle.ac.il", "78"))!.signature, "https://moodle.ac.il", "77")).toBe(false);
   });
   it("reads forced custom schemes and refuses malformed tokens", () => {
-    expect(decodeTokenUrl(tokenUrl("technionapp", "https://m.ac.il", "1")).token).toBe("abc123TOKEN");
+    expect(decodeTokenUrl(tokenUrl("technionapp", "https://m.ac.il", "1"))!.token).toBe("abc123TOKEN");
     expect(decodeTokenUrl("https://example.com/")).toBeNull();
     expect(() => decodeTokenUrl(`moodlemobile://token=${Buffer.from("sig:::bad token!").toString("base64")}`)).toThrow("BAD_TOKEN_FORMAT");
   });
@@ -324,5 +323,25 @@ describe("vault recovery and migration", () => {
     vault.lock();
     await vault.recover(code, "third-pin-3"); // the recovery key keeps working
     expect(await vault.get("llm:anthropic")).toBe("sk-ant-keep");
+  });
+});
+
+describe("copy-the-app-link login", () => {
+  it("accepts only a link Moodle signed for this request", async () => {
+    const mem = new Map<string, string>();
+    (globalThis as { localStorage?: unknown }).localStorage ??= { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) };
+    const { startLinkLogin, readAppLink, pendingLinkLogin, looksLikeAppLink } = await import("../src/moodle/linkLogin");
+    const url = new URL(startLinkLogin("https://mw26.haifa.ac.il/"));
+    expect(url.pathname).toBe("/admin/tool/mobile/launch.php");
+    expect(url.searchParams.get("confirmed")).toBe("1");
+    const passport = url.searchParams.get("passport")!;
+    const link = (site: string, pp: string) =>
+      `moodlemobile://token=${Buffer.from(`${createHash("md5").update(site + pp).digest("hex")}:::abcdef123456TOKEN`).toString("base64")}`;
+    expect(looksLikeAppLink(" " + link("https://mw26.haifa.ac.il", passport))).toBe(true);
+    expect(readAppLink(link("https://mw26.haifa.ac.il", passport))).toEqual({ siteUrl: "https://mw26.haifa.ac.il", token: "abcdef123456TOKEN" });
+    expect(() => readAppLink(link("https://mw26.haifa.ac.il", "other"))).toThrow("WRONG_SITE");
+    expect(() => readAppLink("hello")).toThrow("BAD_LINK");
+    expect(() => readAppLink(link("https://mw26.haifa.ac.il", passport), null)).toThrow("NO_PENDING");
+    expect(pendingLinkLogin()?.passport).toBe(passport);
   });
 });

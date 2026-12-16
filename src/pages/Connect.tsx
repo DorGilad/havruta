@@ -4,6 +4,7 @@ import { INSTITUTIONS, resolveBaseUrl } from "../moodle/institutions";
 import { connectAccount, syncAccount } from "../moodle/sync";
 import { MoodleError } from "../moodle/client";
 import { detectExtension, ExtensionTokenError, requestTokenViaExtension } from "../moodle/extension";
+import { clearLinkLogin, looksLikeAppLink, pendingLinkLogin, readAppLink, startLinkLogin } from "../moodle/linkLogin";
 import { Alert, Button, Card, Field, Input, Select, Tabs, errMsg } from "../components/ui";
 import { go } from "../components/hooks";
 import { confetti, toast } from "../components/fx";
@@ -22,6 +23,9 @@ export function Connect() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: "error" | "success" | "info"; text: string } | null>(null);
   const [hasExt, setHasExt] = useState(false);
+  // Copy-the-link login: started here, finished when the student pastes Moodle's app link.
+  const [linkStarted, setLinkStarted] = useState(() => !!pendingLinkLogin());
+  const [appLink, setAppLink] = useState("");
   useEffect(() => { detectExtension().then(setHasExt); }, []);
   // Reconnecting an account whose token expired: same institution and address, nothing to choose.
   useEffect(() => {
@@ -49,7 +53,37 @@ export function Connect() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (method === "token" && looksLikeAppLink(token)) return finishLink(token);
     await connect(method === "token" ? { token } : { username, password });
+  }
+
+  function openMoodleForLink() {
+    window.open(startLinkLogin(siteUrl), "_blank", "noopener");
+    setLinkStarted(true);
+    setMsg(null);
+  }
+
+  async function finishLink(text: string) {
+    if (!text.trim()) return;
+    try {
+      const { siteUrl: site, token: tok } = readAppLink(text);
+      clearLinkLogin();
+      setAppLink("");
+      await connect({ token: tok }, site);
+    } catch (e) {
+      const code = errMsg(e);
+      setMsg({ tone: "error", text: t(`connect.link.err.${code}`, { defaultValue: t("connect.link.err.BAD_LINK") }) });
+    }
+  }
+
+  async function pasteLink() {
+    try {
+      const text = await navigator.clipboard.readText();
+      setAppLink(text);
+      await finishLink(text);
+    } catch {
+      setMsg({ tone: "info", text: t("connect.link.pasteManually") });
+    }
   }
 
   async function viaExtension() {
@@ -67,10 +101,10 @@ export function Connect() {
     }
   }
 
-  async function connect(cred: { token: string } | { username: string; password: string }) {
+  async function connect(cred: { token: string } | { username: string; password: string }, site = siteUrl) {
     setBusy(true); setMsg(null);
     try {
-      const url = siteUrl.trim().replace(/\/+$/, "");
+      const url = site.trim().replace(/\/+$/, "");
       const id = inst?.id ?? `custom-${new URL(url).hostname}`;
       const acc = await connectAccount(id, url, cred);
       setPassword("");
@@ -109,8 +143,42 @@ export function Connect() {
             <p className="text-xs text-slate-600">{t("connect.autoHint")}</p>
           </div>
         )}
+        <section aria-labelledby="link-login" className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/60 p-4">
+          <div>
+            <h2 id="link-login" className="font-semibold">📱 {t("connect.link.title")}</h2>
+            <p className="text-xs text-slate-600">{t("connect.link.sub")}</p>
+          </div>
+          <ol className="space-y-3 text-sm">
+            <li className="flex gap-3">
+              <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-emerald-600 text-xs font-bold text-white">1</span>
+              <div className="flex-1 space-y-1">
+                <p>{t("connect.link.step1")}</p>
+                <Button type="button" variant={linkStarted ? "subtle" : "primary"} onClick={openMoodleForLink} disabled={busy}>🔐 {linkStarted ? t("connect.link.openAgain") : t("connect.link.open")}</Button>
+              </div>
+            </li>
+            <li className="flex gap-3">
+              <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-emerald-600 text-xs font-bold text-white">2</span>
+              <div className="flex-1 space-y-1">
+                <p>{t("connect.link.step2")}</p>
+                <p className="rounded-lg bg-white px-3 py-2 text-xs text-slate-600 ring-1 ring-slate-200">👆 {t("connect.link.step2how")}</p>
+              </div>
+            </li>
+            <li className="flex gap-3">
+              <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-emerald-600 text-xs font-bold text-white">3</span>
+              <div className="flex-1 space-y-2">
+                <p>{t("connect.link.step3")}</p>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" onClick={pasteLink} disabled={busy || !linkStarted}>📋 {t("connect.link.paste")}</Button>
+                </div>
+                <Input dir="ltr" aria-label={t("connect.link.field")} placeholder="moodlemobile://token=…" value={appLink} disabled={!linkStarted || busy}
+                  onChange={(e) => { setAppLink(e.target.value); if (looksLikeAppLink(e.target.value)) void finishLink(e.target.value); }} />
+              </div>
+            </li>
+          </ol>
+          <p className="text-xs text-slate-500">{t("connect.link.note")}</p>
+        </section>
         <div>
-          <span className="text-sm font-medium text-slate-700">{hasExt ? t("connect.otherMethods") : t("connect.method")}</span>
+          <span className="text-sm font-medium text-slate-700">{t("connect.otherMethods")}</span>
           <Tabs value={method} onChange={setMethod} items={[{ id: "password", label: t("connect.password") }, { id: "token", label: t("connect.token") }]} />
         </div>
         {method === "password" ? (

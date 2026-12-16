@@ -137,7 +137,26 @@
     "viaUniversity": "Log in through my university",
     "otherMethods": "Or connect another way",
     "found_one": "🎉 Connected! Found 1 course",
-    "found_other": "🎉 Connected! Found {{count}} courses"
+    "found_other": "🎉 Connected! Found {{count}} courses",
+    "link": {
+      "title": "Connect without an extension (works on phones)",
+      "sub": "Sign in to Moodle as usual, copy one link and paste it here. Nothing to install.",
+      "step1": "Open Moodle in a new tab and sign in as usual (university sign-in included).",
+      "open": "Open Moodle to sign in",
+      "openAgain": "Open again",
+      "step2": "At the end a \"Confirmed\" page shows a \"Click here to launch the app\" link. Copy that link:",
+      "step2how": "Phone: long-press the link → \"Copy link address\". Computer: right-click the link → \"Copy link address\". Don't tap it normally.",
+      "step3": "Come back to this tab and paste:",
+      "paste": "Paste the link",
+      "field": "The link you copied from Moodle",
+      "pasteManually": "The browser didn't allow automatic pasting. Paste the link in the field below.",
+      "note": "The link is your personal Moodle key: it stays with you, encrypted, and is sent nowhere else. Don't share it. If the Moodle app is installed and opened, come back to the browser: the link is still on the page.",
+      "err": {
+        "BAD_LINK": "That doesn't look like the right link. Copy the link that starts with moodlemobile://token=",
+        "NO_PENDING": "The request expired (30 minutes) or started on another device. Tap \"Open Moodle to sign in\" again and copy the new link.",
+        "WRONG_SITE": "This link belongs to another request or site. Tap \"Open again\" and copy the link from the new page."
+      }
+    }
   },
   "course": {
     "materials": "Materials",
