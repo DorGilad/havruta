@@ -31,23 +31,60 @@ export async function reminderSettings() {
  * One list from assignments and calendar events, without duplicates, skipping what needs no reminder:
  * submitted assignments, and courses the user teaches.
  */
-export function mergeDeadlines(assignments: Assignment[], events: Deadline[], courses: Course[], fromSec: number, toSec: number): DueItem[] {
+export { decodeEntities } from "../util/text";
+import { decodeEntities } from "../util/text";
+
+const cmidFromUrl = (url?: string) => /\/mod\/assign\/view\.php\?(?:.*&)?id=(\d+)/.exec(url ?? "")?.[1];
+
+/**
+ * One list from assignments and calendar events, without duplicates, skipping what needs no reminder:
+ * submitted assignments, and courses the user teaches.
+ * A calendar event of an assignment ("X is due") is matched to the assignment by its id, its activity link (cmid)
+ * or its due time in the same course, so each assignment shows once, by its own name.
+ */
+export function mergeDeadlines(assignments: Assignment[], events: Deadline[], courses: Course[], fromSec: number, toSec: number, calendarWorks = false): DueItem[] {
   const course = new Map(courses.map((c) => [c.id, c]));
   const teaching = (id: string) => course.get(id)?.role === "staff";
   const route = (courseId: string, tab = "") => `#/course/${encodeURIComponent(courseId)}${tab ? `?tab=${tab}` : ""}`;
-  const out = new Map<string, DueItem>();
+  // Every assignment, shown or not (submitted ones too), so its calendar event is recognised and dropped.
+  const known = new Set<string>();
+  for (const a of assignments) {
+    known.add(`id:${a.courseId}:${a.assignId}`);
+    if (a.cmid) known.add(`cm:${a.courseId}:${a.cmid}`);
+    if (a.duedate) known.add(`due:${a.courseId}:${a.duedate}`);
+  }
+  // Moodle's calendar lists an assignment only while it still needs the student (it drops out once submitted).
+  // When the calendar works, an assignment with no event of its own is treated as done.
+  const stillOpen = new Set<string>();
+  for (const e of events) {
+    const cm = cmidFromUrl(e.url);
+    if (e.instance) stillOpen.add(`id:${e.courseId}:${Number(e.instance)}`);
+    if (cm) stillOpen.add(`cm:${e.courseId}:${cm}`);
+    stillOpen.add(`due:${e.courseId}:${e.due}`);
+  }
+  const hasEvent = (a: Assignment) => stillOpen.has(`id:${a.courseId}:${a.assignId}`) || (!!a.cmid && stillOpen.has(`cm:${a.courseId}:${a.cmid}`)) || stillOpen.has(`due:${a.courseId}:${a.duedate}`);
+  const out: DueItem[] = [];
   for (const a of assignments) {
     if (!a.duedate || a.duedate < fromSec || a.duedate > toSec || teaching(a.courseId)) continue;
     if (a.submissionStatus === "submitted") continue;
-    out.set(`assign:${a.courseId}:${a.assignId}`, { id: a.id, courseId: a.courseId, courseName: course.get(a.courseId)?.fullname ?? "", name: a.name, due: a.duedate, kind: "assign", url: route(a.courseId, "assignments") });
+    if (calendarWorks && !hasEvent(a)) continue;
+    out.push({ id: a.id, courseId: a.courseId, courseName: course.get(a.courseId)?.fullname ?? "", name: decodeEntities(a.name), due: a.duedate, kind: "assign", url: route(a.courseId, "assignments") });
   }
+  const seenEvents = new Set<string>();
   for (const e of events) {
     if (e.due < fromSec || e.due > toSec || teaching(e.courseId)) continue;
-    const key = e.modulename === "assign" && e.instance ? `assign:${e.courseId}:${e.instance}` : e.id;
-    if (out.has(key)) continue; // the assignment entry already covers it
-    out.set(key, { id: e.id, courseId: e.courseId, courseName: course.get(e.courseId)?.fullname ?? "", name: e.name, due: e.due, kind: e.modulename ?? "other", url: route(e.courseId, e.modulename === "assign" ? "assignments" : "") });
+    const isAssign = e.modulename === "assign" || !!cmidFromUrl(e.url);
+    if (isAssign) {
+      const cm = cmidFromUrl(e.url);
+      if ((e.instance && known.has(`id:${e.courseId}:${Number(e.instance)}`)) || (cm && known.has(`cm:${e.courseId}:${cm}`)) || known.has(`due:${e.courseId}:${e.due}`)) continue;
+    }
+    const name = decodeEntities(e.name);
+    const dupKey = `${e.courseId}:${e.due}:${name}`;
+    if (seenEvents.has(dupKey)) continue;
+    seenEvents.add(dupKey);
+    out.push({ id: e.id, courseId: e.courseId, courseName: course.get(e.courseId)?.fullname ?? "", name, due: e.due, kind: e.modulename ?? "other", url: route(e.courseId, isAssign ? "assignments" : "") });
   }
-  return [...out.values()].sort((a, b) => a.due - b.due);
+  return out.sort((a, b) => a.due - b.due);
 }
 
 export async function upcoming(days = 14, now = Date.now()): Promise<DueItem[]> {
@@ -58,7 +95,10 @@ export async function upcoming(days = 14, now = Date.now()): Promise<DueItem[]> 
     db.deadlines.where("due").between(from, to, true, true).toArray(),
     db.courses.toArray(),
   ]);
-  return mergeDeadlines(assignments, events, courses, from, to);
+  // Trust the calendar only when every account's last sync read it successfully.
+  const accounts = await db.accounts.toArray();
+  const calendarWorks = accounts.length > 0 && accounts.every((a) => !!a.lastSyncOk && !a.partial?.includes("calendar"));
+  return mergeDeadlines(assignments, events, courses, from, to, calendarWorks);
 }
 
 /**

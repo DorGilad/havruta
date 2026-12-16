@@ -56,3 +56,41 @@ describe("calendar export", () => {
     expect(ics).toContain("TRIGGER:-PT24H");
   });
 });
+
+import { decodeEntities } from "../src/reminders";
+describe("deadline list, real Moodle shapes", () => {
+  const c = { id: "c", accountId: "a", moodleId: 1, shortname: "X", fullname: "אותות אקראיים", courseHash: "h", role: "student", lastSync: 0 } as Course;
+  it("decodes HTML entities, also when encoded twice", () => {
+    expect(decodeEntities("יש להגיש את &#39;הגשת תרגיל 5&#39;")).toBe("יש להגיש את 'הגשת תרגיל 5'");
+    expect(decodeEntities("Dry HW4&amp;#39;s")).toBe("Dry HW4's");
+  });
+  it("shows an assignment once, matched by its link or due time when the event has no instance", () => {
+    const a = { id: "a1", courseId: "c", assignId: 5, cmid: 900, name: "הגשת תרגיל 5", intro: "", duedate: 5000 } as Assignment;
+    const byLink = { id: "e1", courseId: "c", name: "יש להגיש את &#39;הגשת תרגיל 5&#39;", due: 5000, modulename: "assign", url: "https://m/mod/assign/view.php?id=900" } as Deadline;
+    const byTime = { id: "e2", courseId: "c", name: "Due", due: 5000, modulename: "assign" } as Deadline;
+    const out = mergeDeadlines([a], [byLink, byTime], [c], 0, 10_000);
+    expect(out.map((i) => i.name)).toEqual(["הגשת תרגיל 5"]);
+  });
+  it("does not bring back a submitted assignment through its calendar event", () => {
+    const a = { id: "a1", courseId: "c", assignId: 5, cmid: 900, name: "HW", intro: "", duedate: 5000, submissionStatus: "submitted" } as Assignment;
+    const ev = { id: "e1", courseId: "c", name: "HW is due", due: 5000, modulename: "assign", instance: 5 } as Deadline;
+    expect(mergeDeadlines([a], [ev], [c], 0, 10_000)).toEqual([]);
+  });
+  it("keeps quizzes and other activities", () => {
+    const q = { id: "e3", courseId: "c", name: "בוחן &quot;אמצע&quot;", due: 6000, modulename: "quiz", instance: 2 } as Deadline;
+    expect(mergeDeadlines([], [q], [c], 0, 10_000)[0].name).toBe('בוחן "אמצע"');
+  });
+});
+
+describe("calendar as the source of truth", () => {
+  const c = { id: "c", accountId: "a", moodleId: 1, shortname: "X", fullname: "X", courseHash: "h", role: "student", lastSync: 0 } as Course;
+  const open = { id: "a1", courseId: "c", assignId: 5, cmid: 900, name: "HW5", intro: "", duedate: 5000 } as Assignment;
+  const done = { id: "a2", courseId: "c", assignId: 6, cmid: 901, name: "HW6", intro: "", duedate: 6000 } as Assignment;
+  const ev = { id: "e1", courseId: "c", name: "HW5 is due", due: 5000, modulename: "assign", instance: 5 } as Deadline;
+  it("hides assignments the calendar no longer lists (already submitted)", () => {
+    expect(mergeDeadlines([open, done], [ev], [c], 0, 10_000, true).map((i) => i.name)).toEqual(["HW5"]);
+  });
+  it("keeps every assignment when the calendar could not be read", () => {
+    expect(mergeDeadlines([open, done], [], [c], 0, 10_000, false).map((i) => i.name)).toEqual(["HW5", "HW6"]);
+  });
+});

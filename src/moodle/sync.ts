@@ -3,6 +3,7 @@ import { vault } from "../crypto/vault";
 import { courseHash, semesterFromStart } from "../crypto/hash";
 import { AuthExpiredError, MoodleClient, isAuthError, requestToken } from "./client";
 import { getKV, setKV } from "../db/db";
+import { decodeEntities } from "../util/text";
 import { classifyRoles, normaliseName, roleFromAdminOptions, type CourseRole } from "./roles";
 
 export async function proxyUrl(): Promise<string | undefined> {
@@ -63,7 +64,7 @@ export async function syncAccount(account: Account, onProgress?: (msg: string) =
     const prev = await db.courses.get(id);
     const r = roles.get(c.id);
     await db.courses.put({
-      id, accountId: account.id, moodleId: c.id, shortname: c.shortname, fullname: c.fullname,
+      id, accountId: account.id, moodleId: c.id, shortname: decodeEntities(c.shortname), fullname: decodeEntities(c.fullname),
       courseHash: await courseHash(account.institutionId, c.shortname, semesterFromStart(c.startdate)),
       role: r?.role ?? prev?.role ?? "unknown", roleNames: r?.names ?? prev?.roleNames,
       semester: semesterFromStart(c.startdate),
@@ -77,7 +78,7 @@ export async function syncAccount(account: Account, onProgress?: (msg: string) =
       for (const course of a.courses) for (const as of course.assignments) {
         await db.assignments.put({
           id: `${account.id}:${course.id}:${as.id}`, courseId: `${account.id}:${course.id}`, assignId: as.id, cmid: as.cmid,
-          name: as.name, intro: as.intro, duedate: as.duedate,
+          name: decodeEntities(as.name), intro: as.intro, duedate: as.duedate,
         });
       }
     } catch (e) {
@@ -92,7 +93,7 @@ export async function syncAccount(account: Account, onProgress?: (msg: string) =
       await db.transaction("rw", db.deadlines, async () => {
         await db.deadlines.where("courseId").anyOf(courses.map((c) => `${account.id}:${c.id}`)).delete();
         await db.deadlines.bulkPut(events.filter((e) => e.course && ids.has(e.course.id)).map((e) => ({
-          id: `${account.id}:event:${e.id}`, courseId: `${account.id}:${e.course!.id}`, name: e.name, due: e.timesort,
+          id: `${account.id}:event:${e.id}`, courseId: `${account.id}:${e.course!.id}`, name: decodeEntities(e.name), due: e.timesort,
           modulename: e.modulename, instance: e.instance, url: e.url,
         })));
       });
@@ -130,7 +131,7 @@ export async function syncGrades(account: Account) {
       const isNew = changed && !firstRead ? true : prev?.isNew ?? false;
       if (changed && !firstRead && it.itemtype !== "course" && it.itemtype !== "category") announced.push({ course: c.fullname, item: it.itemname || "", courseId: c.id });
       return {
-        id: `${c.id}:${it.id}`, courseId: c.id, itemId: it.id, name: it.itemname || "", itemtype: it.itemtype,
+        id: `${c.id}:${it.id}`, courseId: c.id, itemId: it.id, name: decodeEntities(it.itemname || ""), itemtype: it.itemtype,
         itemmodule: it.itemmodule ?? undefined, iteminstance: it.iteminstance, categoryid: it.categoryid ?? undefined, cmid: it.cmid,
         weight: typeof it.weightraw === "number" ? it.weightraw : undefined, raw, min: it.grademin ?? 0, max: it.grademax ?? 100,
         formatted: it.gradeformatted, percentage: it.percentageformatted, feedback: it.feedback || undefined,
@@ -170,8 +171,8 @@ export async function syncCourseContents(courseId: string) {
   }
   await db.sections.where("courseId").equals(courseId).delete();
   await db.sections.bulkPut(sections.map((s) => ({
-    id: `${courseId}:${s.id}`, courseId, name: s.name, summary: s.summary,
-    modules: s.modules.map((m) => ({ id: m.id, name: m.name, modname: m.modname, url: m.url, description: m.description, files: m.contents?.map((f) => ({ filename: f.filename, fileurl: f.fileurl, mimetype: f.mimetype })) })),
+    id: `${courseId}:${s.id}`, courseId, name: decodeEntities(s.name), summary: s.summary,
+    modules: s.modules.map((m) => ({ id: m.id, name: decodeEntities(m.name), modname: m.modname, url: m.url, description: m.description, files: m.contents?.map((f) => ({ filename: f.filename, fileurl: f.fileurl, mimetype: f.mimetype })) })),
   })));
 }
 
