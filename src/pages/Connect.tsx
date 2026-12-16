@@ -61,8 +61,8 @@ export function Connect() {
     await connect(method === "token" ? { token } : { username, password });
   }
 
-  function openMoodleForLink() {
-    window.open(startLinkLogin(siteUrl), "_blank", "noopener");
+  function openMoodleForLink(direct = false) {
+    window.open(startLinkLogin(siteUrl, direct ? undefined : inst?.ssoWantsUrl), "_blank", "noopener");
     setLinkStarted(true);
     setMsg(null);
   }
@@ -143,7 +143,7 @@ export function Connect() {
           <Input dir="ltr" type="url" required value={siteUrl} onChange={(e) => setSiteUrl(e.target.value)} />
         </Field>
         {!browserLogin && <Alert tone="info">🔑 {t("connect.passwordSite")}</Alert>}
-        {relogin && <Alert tone="info">🔁 {t("connect.link.reloginSite")}</Alert>}
+        {relogin && !inst?.ssoWantsUrl && <Alert tone="info">🔁 {t("connect.link.reloginSite")}</Alert>}
         {hasExt && browserLogin && (
           <div className="space-y-1 rounded-xl border border-brand-100 bg-brand-50 p-4">
             <Button type="button" className="w-full" onClick={viaExtension} disabled={busy}>🎓 {t("connect.viaUniversity")}</Button>
@@ -159,8 +159,9 @@ export function Connect() {
             <li className="flex gap-3">
               <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-emerald-600 text-xs font-bold text-white">1</span>
               <div className="flex-1 space-y-1">
-                <p>{relogin ? t("connect.link.step1relogin") : t("connect.link.step1")}</p>
-                <Button type="button" variant={linkStarted ? "subtle" : "primary"} onClick={openMoodleForLink} disabled={busy}>🔐 {linkStarted ? t("connect.link.openAgain") : t("connect.link.open")}</Button>
+                <p>{inst?.ssoWantsUrl ? t("connect.link.step1sso") : relogin ? t("connect.link.step1relogin") : t("connect.link.step1")}</p>
+                <Button type="button" variant={linkStarted ? "subtle" : "primary"} onClick={() => openMoodleForLink()} disabled={busy}>🔐 {linkStarted ? t("connect.link.openAgain") : t("connect.link.open")}</Button>
+                {inst?.ssoWantsUrl && <button type="button" onClick={() => openMoodleForLink(true)} className="ms-3 text-xs text-slate-500 underline">{t("connect.link.openDirect")}</button>}
               </div>
             </li>
             <li className="flex gap-3">

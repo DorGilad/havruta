@@ -362,3 +362,14 @@ describe("phone pairing", () => {
     await expect(openPairLink(blob, code, 1000 + 11 * 60 * 1000)).rejects.toThrow("EXPIRED");
   }, 20000);
 });
+
+describe("SSO return address", () => {
+  it("wraps launch.php in the SSO login when the site needs it", async () => {
+    const { startLinkLogin } = await import("../src/moodle/linkLogin");
+    const u = new URL(startLinkLogin("https://mw25.haifa.ac.il", "/auth/saml2/login.php?passive=off&wants="));
+    expect(u.pathname).toBe("/auth/saml2/login.php");
+    const wants = new URL(u.searchParams.get("wants")!);
+    expect(wants.origin + wants.pathname).toBe("https://mw25.haifa.ac.il/admin/tool/mobile/launch.php");
+    expect(wants.searchParams.get("confirmed")).toBe("1");
+  });
+});

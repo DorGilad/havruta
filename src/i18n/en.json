@@ -158,7 +158,9 @@
       },
       "notConfigured": "If Moodle shows \"Plugin not configured or not available\": sign out of Moodle and sign in again within 15 minutes, in the same browser. After signing in, Moodle moves to the page with the link.",
       "reloginSite": "This institution needs one extra step: after opening Moodle, sign out and sign in again. That makes Moodle hand over the link.",
-      "step1relogin": "Open Moodle. If it says \"Plugin not configured or not available\", that is expected: sign out of Moodle (your picture at the top → Log out) and sign in again, within 15 minutes, in the same browser. Right after signing in, Moodle moves to the \"Confirmed\" page."
+      "step1relogin": "Open Moodle. If it says \"Plugin not configured or not available\", that is expected: sign out of Moodle (your picture at the top → Log out) and sign in again, within 15 minutes, in the same browser. Right after signing in, Moodle moves to the \"Confirmed\" page.",
+      "step1sso": "First sign out of Moodle in this browser (your picture at the top → Log out). Then tap here: your institution's sign-in opens, sign in, and the \"Confirmed\" page appears right away. If you see \"Plugin not configured or not available\", you were still signed in: sign out and tap again.",
+      "openDirect": "Open the usual way"
     },
     "passwordSite": "At this institution you sign in with your Moodle username and password, the same details as in the Moodle app. Works on phones too, no extension."
   },

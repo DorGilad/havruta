@@ -14,13 +14,14 @@ const TTL = 30 * 60 * 1000;
 
 interface Pending { siteUrl: string; passport: string; at: number }
 
-export function startLinkLogin(siteUrl: string): string {
+export function startLinkLogin(siteUrl: string, ssoWantsUrl?: string): string {
   const site = siteUrl.trim().replace(/\/+$/, "");
   const passport = Array.from(crypto.getRandomValues(new Uint32Array(2)), (n) => n.toString(36)).join("");
   // localStorage, not sessionStorage: on phones the tab can be reloaded while the student logs in.
   localStorage.setItem(KEY, JSON.stringify({ siteUrl: site, passport, at: Date.now() } satisfies Pending));
   const q = new URLSearchParams({ service: "moodle_mobile_app", passport, urlscheme: "moodlemobile", confirmed: "1" });
-  return `${site}/admin/tool/mobile/launch.php?${q}`;
+  const launch = `${site}/admin/tool/mobile/launch.php?${q}`;
+  return ssoWantsUrl ? `${site}${ssoWantsUrl}${encodeURIComponent(launch)}` : launch;
 }
 
 export function pendingLinkLogin(): Pending | null {

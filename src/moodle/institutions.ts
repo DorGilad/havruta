@@ -18,6 +18,12 @@ export interface Institution {
    * next login Moodle sends the browser back to launch.php (hook_callbacks::after_login_completed).
    */
   launchNeedsRelogin?: boolean;
+  /**
+   * SSO entry point that takes a return address (e.g. auth_saml2's login.php?wants=). Havruta opens the
+   * login there, aimed at launch.php, so launch.php is the first page after a fresh login: that is the
+   * only way older Moodle (4.3 and below, no launch cookie) hands over the link at such sites.
+   */
+  ssoWantsUrl?: string;
   /** i18n key under "inst." for a short note shown under the Moodle address */
   notes?: string;
 }
@@ -31,7 +37,7 @@ export const INSTITUTIONS: Institution[] = [
   { id: "il-technion", name: { he: "הטכניון", en: "Technion" }, country: "IL", baseUrl: "https://moodle{yy}.technion.ac.il", rotatesYearly: true, auth: ["sso", "manual-token"], verified: true, notes: "yearly" },
   { id: "il-huji", name: { he: "האוניברסיטה העברית", en: "Hebrew University" }, country: "IL", baseUrl: "https://moodle.huji.ac.il", auth: ["sso", "manual-token"], verified: true, notes: "hujiYearly" },
   { id: "il-bgu", name: { he: "אוניברסיטת בן-גוריון", en: "Ben-Gurion University" }, country: "IL", baseUrl: "https://moodle.bgu.ac.il/moodle", auth: ["password", "sso", "manual-token"], verified: true },
-  { id: "il-haifa", name: { he: "אוניברסיטת חיפה", en: "University of Haifa" }, country: "IL", baseUrl: "https://mw{yy}.haifa.ac.il", rotatesYearly: true, auth: ["sso", "manual-token"], launchNeedsRelogin: true, verified: true, notes: "yearlyPassword" },
+  { id: "il-haifa", name: { he: "אוניברסיטת חיפה", en: "University of Haifa" }, country: "IL", baseUrl: "https://mw{yy}.haifa.ac.il", rotatesYearly: true, auth: ["sso", "manual-token"], launchNeedsRelogin: true, ssoWantsUrl: "/auth/saml2/login.php?passive=off&wants=", verified: true, notes: "yearlyPassword" },
   { id: "il-biu", name: { he: "אוניברסיטת בר-אילן", en: "Bar-Ilan University" }, country: "IL", baseUrl: "https://lemida.biu.ac.il", auth: ["sso", "manual-token"], verified: false },
   { id: "il-openu", name: { he: "האוניברסיטה הפתוחה", en: "Open University of Israel" }, country: "IL", baseUrl: "https://opal.openu.ac.il", auth: ["sso", "manual-token"], verified: false },
   { id: "il-ariel", name: { he: "אוניברסיטת אריאל", en: "Ariel University" }, country: "IL", baseUrl: "https://moodle.ariel.ac.il", auth: ["sso", "manual-token"], verified: false },
