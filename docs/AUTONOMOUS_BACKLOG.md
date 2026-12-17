@@ -3,9 +3,9 @@
 <!-- RESUME_HERE -->
 **RESUME_HERE**
 - Phase: 1 (UX)
-- Next task: 1.1 command palette
-- Tests: 171 passed (22 files)
-- Initial bundle: JS 447.5 KB raw / 141.4 KB gzip · CSS 68.4 KB raw / 12.6 KB gzip (`npm run check:bundle`)
+- Next task: 1.2 demo mode
+- Tests: 177 passed (23 files)
+- Initial bundle: JS 449.5 KB raw / 142.1 KB gzip · CSS 72.1 KB raw / 13.5 KB gzip (`npm run check:bundle`)
 - Last commit: e06b21f
 - Push policy for this run: commit only, no push (the run's instructions say not to push unless asked)
 <!-- /RESUME_HERE -->
@@ -42,7 +42,7 @@ Gaps found:
 
 ## Phase 1: UX, cold start, free extension distribution
 - [x] 1.4 Light / dark / system theme (no flash), density, reduced motion
-- [ ] 1.1 Command palette (Ctrl/Cmd+K), bilingual fuzzy search, quick actions
+- [x] 1.1 Command palette (Ctrl/Cmd+K), bilingual fuzzy search, quick actions
 - [ ] 1.2 Demo mode in a separate database
 - [ ] 1.3 WhatsApp share (course + group with warning), Open Graph tags, better empty states
 - [ ] 1.4b Mobile bottom navigation counters, safe area

@@ -1552,5 +1552,40 @@
     "density": "צפיפות",
     "comfortable": "נוח",
     "compact": "קומפקטי"
+  },
+  "palette": {
+    "title": "חיפוש מהיר",
+    "placeholder": "חיפוש קורס, מטלה, קבוצה, קובץ או פעולה…",
+    "none": "לא נמצא. נסו מילה אחרת.",
+    "loading": "טוען…",
+    "recent": "אחרונים",
+    "suggested": "הצעות",
+    "cards": "כרטיסיות",
+    "local": "החיפוש נעשה רק במכשיר הזה",
+    "open": "חיפוש (Ctrl+K)",
+    "kind": {
+      "course": "קורס",
+      "assignment": "מטלה",
+      "deadline": "מועד",
+      "group": "קבוצה",
+      "file": "קובץ",
+      "cards_one": "כרטיסייה אחת",
+      "cards_two": "{{count}} כרטיסיות",
+      "cards_many": "{{count}} כרטיסיות",
+      "cards_other": "{{count}} כרטיסיות",
+      "page": "עמוד",
+      "setting": "הגדרה",
+      "action": "פעולה"
+    },
+    "act": {
+      "connect": "חיבור מוסד לימודים",
+      "dark": "מעבר למצב כהה",
+      "light": "מעבר למצב בהיר"
+    },
+    "hint": {
+      "move": "מעבר",
+      "open": "פתיחה",
+      "close": "סגירה"
+    }
   }
 }

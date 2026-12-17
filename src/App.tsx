@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { LANGUAGES, setLanguage } from "./i18n";
 import { vault } from "./crypto/vault";
@@ -28,6 +28,7 @@ import { AnnouncementBanner, LockNotice } from "./components/ModerationUI";
 import { ADMIN_PUBKEY, ownerEnabled } from "./config/owner";
 const ADMIN_PK = () => ADMIN_PUBKEY as string;
 import { startAnalytics } from "./analytics";
+const CommandPalette = lazy(() => import("./components/CommandPalette"));
 const PairReceive = lazy(() => import("./components/Pairing").then((m) => ({ default: m.PairReceive })));
 import { Alert } from "./components/ui";
 import { capturePairLink, pendingPair } from "./moodle/pairing";
@@ -61,6 +62,20 @@ export default function App() {
     return () => clearTimeout(id);
   }, []);
   useEffect(() => { startAnalytics(); }, []);
+
+  // Ctrl/Cmd+K opens quick search anywhere once the vault is open.
+  const [palette, setPalette] = useState(false);
+  useEffect(() => {
+    if (!unlocked) { setPalette(false); return; }
+    const k = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k") { e.preventDefault(); setPalette((p) => !p); }
+    };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [unlocked]);
+  const paletteOpener = useRef<HTMLElement | null>(null);
+  const openPalette = () => { paletteOpener.current = document.activeElement as HTMLElement; setPalette(true); };
+  const closePalette = () => { setPalette(false); setTimeout(() => paletteOpener.current?.focus?.(), 0); };
 
   // Deadline reminders run while the app is open and unlocked.
   useEffect(() => (unlocked ? startReminders((k, o) => i18n.t(k, o ?? {}) as string, () => i18n.language) : undefined), [unlocked, i18n]);
@@ -129,6 +144,11 @@ export default function App() {
               <span className={`h-2 w-2 rounded-full ${online ? "bg-emerald-500" : "animate-pulse bg-amber-500"}`} />
               <span className={online ? "hidden sm:inline" : ""}>{online ? t("nav.online") : t("nav.offline")}</span>
             </span>
+            {unlocked && (
+              <button onClick={openPalette} className="flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-2 text-sm text-slate-500 transition hover:bg-slate-100" title={t("palette.open")} aria-label={t("palette.open")}>
+                <span aria-hidden>🔎</span><kbd className="hidden rounded bg-slate-100 px-1 text-[10px] lg:inline">{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd>
+              </button>
+            )}
             <select aria-label={t("settings.language")} value={i18n.language} onChange={(e) => void setLanguage(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-xs sm:px-2 sm:text-sm">
               {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
             </select>
@@ -140,6 +160,7 @@ export default function App() {
           </div>
         </div>
       </header>
+      {palette && <Suspense fallback={null}><CommandPalette onClose={closePalette} /></Suspense>}
       {unlocked && <div className="pt-4"><InstallBanner /></div>}
       {unlocked && <AnnouncementBanner />}
       {unlocked && <LockNotice />}

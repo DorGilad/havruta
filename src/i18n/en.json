@@ -1532,5 +1532,38 @@
     "density": "Density",
     "comfortable": "Comfortable",
     "compact": "Compact"
+  },
+  "palette": {
+    "title": "Quick search",
+    "placeholder": "Search courses, assignments, groups, files or actions…",
+    "none": "Nothing found. Try another word.",
+    "loading": "Loading…",
+    "recent": "Recent",
+    "suggested": "Suggestions",
+    "cards": "Flashcards",
+    "local": "Search runs only on this device",
+    "open": "Search (Ctrl+K)",
+    "kind": {
+      "course": "Course",
+      "assignment": "Assignment",
+      "deadline": "Deadline",
+      "group": "Group",
+      "file": "File",
+      "cards_one": "1 card",
+      "cards_other": "{{count}} cards",
+      "page": "Page",
+      "setting": "Setting",
+      "action": "Action"
+    },
+    "act": {
+      "connect": "Connect an institution",
+      "dark": "Switch to dark mode",
+      "light": "Switch to light mode"
+    },
+    "hint": {
+      "move": "move",
+      "open": "open",
+      "close": "close"
+    }
   }
 }
