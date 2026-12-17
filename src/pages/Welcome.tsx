@@ -3,7 +3,7 @@ import { enterDemo } from "../demo/mode";
 import { useTranslation } from "react-i18next";
 import { AnimatedLogo, HeroBackdrop, RotatingWord, useReveal } from "../components/fx";
 
-const FEATURES = ["courses", "reminders", "feed", "rooms", "ai", "cloud"] as const;
+const FEATURES = ["courses", "reminders", "feed", "rooms", "cloud", "ai"] as const;
 const ICONS: Record<(typeof FEATURES)[number], string> = { courses: "📚", reminders: "⏰", feed: "💬", rooms: "🎧", ai: "✨", cloud: "☁️" };
 const TINTS: Record<(typeof FEATURES)[number], string> = {
   courses: "from-sky-100", reminders: "from-amber-100", feed: "from-emerald-100", rooms: "from-violet-100", ai: "from-pink-100", cloud: "from-cyan-100",

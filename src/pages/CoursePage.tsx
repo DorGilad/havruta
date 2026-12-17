@@ -28,6 +28,7 @@ import { go } from "../components/hooks";
 const NotesTab = lazy(() => import("./NotesTab").then((m) => ({ default: m.NotesTab })));
 const StaffTools = lazy(() => import("../components/StaffTools").then((m) => ({ default: m.StaffTools })));
 const Announcements = lazy(() => import("../components/Announcements"));
+const CourseSidePanel = lazy(() => import("../components/CourseSidePanel"));
 const StudyTab = lazy(() => import("../components/Study").then((m) => ({ default: m.StudyTab })));
 
 type Tab = "materials" | "recordings" | "assignments" | "forums" | "grades" | "feed" | "exams" | "study" | "notes" | "ai" | "staff";
@@ -39,6 +40,7 @@ export function stripHtml(html: string) {
 export function CoursePage({ courseId }: { courseId: string }) {
   const { t, i18n } = useTranslation();
   const params = new URLSearchParams(location.hash.split("?")[1]);
+  const [openMsg, setOpenMsg] = useState<string | null>(null);
   const initialTab = (params.get("tab") as Tab) || (courseId.startsWith("local:") ? "notes" : "materials");
   const [tab, setTab] = useState<Tab>(initialTab);
   const course = useLiveQuery(() => db.courses.get(courseId), [courseId]);
@@ -119,6 +121,8 @@ export function CoursePage({ courseId }: { courseId: string }) {
         </div>
       </header>
       {err && <Alert tone="error">{err}</Alert>}
+      <div className={local ? "" : "grid gap-5 lg:grid-cols-[minmax(0,1fr)_17rem] xl:grid-cols-[minmax(0,1fr)_19rem]"}>
+      <div className="min-w-0 space-y-4">
       {isLocalCourse(course) ? <Tabs value={tab} onChange={setTab} items={[
         { id: "notes", label: t("course.notes"), icon: "📓" },
         { id: "study", label: t("course.study"), icon: "📚" },
@@ -136,7 +140,7 @@ export function CoursePage({ courseId }: { courseId: string }) {
         { id: "ai", label: t("course.ai"), icon: "✨" },
         ...(isStaff ? [{ id: "staff" as const, label: t("staffTools.tab"), icon: "🎓" }] : []),
       ]} />}
-      {tab === "forums" && <Suspense fallback={<MaterialsSkeleton />}><Announcements courseId={courseId} /></Suspense>}
+      {tab === "forums" && <Suspense fallback={<MaterialsSkeleton />}><Announcements key={openMsg ?? ""} courseId={courseId} initialOpen={openMsg ?? params.get("d") ?? undefined} /></Suspense>}
       {tab === "recordings" && sections && <Recordings full courseId={courseId} moodleId={course.moodleId} sections={sections} account={account} />}
       {tab === "staff" && isStaff && <Suspense fallback={null}><StaffTools course={course} account={account} /></Suspense>}
       {tab === "materials" && (
@@ -167,6 +171,15 @@ export function CoursePage({ courseId }: { courseId: string }) {
           presets={t(`chatPresets.course.${isStaff ? "staff" : "student"}`, { returnObjects: true }) as AiPreset[]}
           courseHash={course.courseHash} shareTitle={`${course.fullname} — AI`} files={aiFiles} />
       )}
+      </div>
+      {!local && (
+        <aside className="lg:sticky lg:top-4 lg:self-start">
+          <Suspense fallback={null}>
+            <CourseSidePanel course={course} recCount={recCount} onTab={(x) => setTab(x)} onOpenMessage={(id) => { setOpenMsg(id); setTab("forums"); }} />
+          </Suspense>
+        </aside>
+      )}
+      </div>
     </div>
   );
 }
@@ -183,7 +196,7 @@ function AssignmentCard({ a, lang, isStaff, courseName, files }: { a: Assignment
     <Card className="animate-fade-up">
       <div className="flex flex-wrap items-start gap-3">
         <span aria-hidden className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xl ${isDone(a.submissionStatus) ? "bg-emerald-50" : "bg-amber-50"}`}>{isDone(a.submissionStatus) ? "✅" : "📝"}</span>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-52">
           <h3 className="font-semibold">{a.name}</h3>
           <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
             <DueChip due={a.duedate} lang={lang} submitted={isDone(a.submissionStatus)} />
@@ -193,11 +206,11 @@ function AssignmentCard({ a, lang, isStaff, courseName, files }: { a: Assignment
         {isStaff ? (
           <div className="ms-auto flex items-center gap-2">
             <span className="text-xs text-slate-500">{t("roles.staffAssignmentNote")}</span>
-            <Button variant={mode === "plan" ? "primary" : "subtle"} onClick={() => setMode(mode === "plan" ? "none" : "plan")}>✨ {t("chat.assignAi")}</Button>
+            <Button variant={mode === "plan" ? "subtle" : "ghost"} className="!px-2.5 text-xs text-slate-500" onClick={() => setMode(mode === "plan" ? "none" : "plan")} aria-expanded={mode === "plan"}>✨ {t("chat.assignAi")}</Button>
           </div>
         ) : (
           <div className="ms-auto flex gap-2">
-            <Button variant={mode === "plan" ? "primary" : "subtle"} onClick={() => setMode(mode === "plan" ? "none" : "plan")}>✨ {t("chat.assignAi")}</Button>
+            <Button variant={mode === "plan" ? "subtle" : "ghost"} className="!px-2.5 text-xs text-slate-500" onClick={() => setMode(mode === "plan" ? "none" : "plan")} aria-expanded={mode === "plan"}>✨ {t("chat.assignAi")}</Button>
             <Button variant={mode === "submit" ? "primary" : "subtle"} onClick={() => setMode(mode === "submit" ? "none" : "submit")}>📤 {t("assign.submit")}</Button>
           </div>
         )}

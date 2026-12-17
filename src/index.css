@@ -190,3 +190,14 @@ html.compact body { font-size: 0.95rem; }
 
 /* Important (!) white glass fills, e.g. buttons over a course header, follow the dark surface too. */
 html.dark [class*="!bg-white/"] { background-color: color-mix(in oklab, var(--surface) 85%, transparent) !important; }
+
+/* Soft status pills: submitted, info, upcoming, urgent, quiet. Noticeable without shouting. */
+.pill-ok { background: #ecf7f0; color: #1f6e43; border-color: #cbead7; }
+.pill-info { background: #eff6fc; color: #275a8a; border-color: #d0e4f5; }
+.pill-warn { background: #fdf6e7; color: #8a5a12; border-color: #f5e1b8; }
+.pill-urgent { background: #fdf0f0; color: #a63a3a; border-color: #f5cece; }
+.pill-quiet { background: var(--color-slate-100); color: var(--color-slate-600); border-color: var(--color-slate-200); }
+html.dark .pill-ok { background: rgba(52, 211, 153, 0.12); color: #7ce0b0; border-color: rgba(52, 211, 153, 0.22); }
+html.dark .pill-info { background: rgba(96, 165, 250, 0.12); color: #9cc6f2; border-color: rgba(96, 165, 250, 0.22); }
+html.dark .pill-warn { background: rgba(251, 191, 36, 0.12); color: #f2cf86; border-color: rgba(251, 191, 36, 0.22); }
+html.dark .pill-urgent { background: rgba(248, 113, 113, 0.12); color: #f3a3a3; border-color: rgba(248, 113, 113, 0.24); }

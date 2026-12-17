@@ -165,7 +165,7 @@ export default function App() {
   else if (route[0] === "calendar") page = <CalendarPage />;
   else if (route[0] === "focus") page = <FocusPage />;
   else if (route[0] === "courses") page = <Dashboard mode="courses" />;
-  else if (route[0] === "messages") page = <div className="mx-auto max-w-4xl space-y-4"><h1 className="text-2xl font-bold text-slate-900">📣 {t("forums.allTitle")}</h1><Announcements /></div>;
+  else if (route[0] === "messages") page = <div className="mx-auto max-w-4xl space-y-4"><h1 className="text-2xl font-bold text-slate-900">📣 {t("forums.allTitle")}</h1><Announcements initialOpen={new URLSearchParams(location.hash.split("?")[1] ?? "").get("d") ?? undefined} /></div>;
   else if (route[0] === "recordings") page = <RecordingsPage />;
   else if (route[0] === "cards") page = <StudyToolsPage kind="cards" />;
   else if (route[0] === "notes") page = <StudyToolsPage kind="notes" />;

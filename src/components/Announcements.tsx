@@ -3,7 +3,7 @@
  * With a courseId: that course's tab. Without: every visible course, newest first (#/messages).
  * Lists come from the local cache (filled on sync); opening a discussion loads its replies from Moodle when online.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, type Discussion } from "../db/db";
@@ -29,10 +29,11 @@ export function useRecentDiscussions(limit = 5) {
   return useLiveQuery(async () => (await db.discussions.orderBy("modified").reverse().limit(60).toArray()).filter((d) => !isHidden(d.courseId, prefs)).slice(0, limit), [limit, prefs]);
 }
 
-export function Announcements({ courseId }: { courseId?: string }) {
+export function Announcements({ courseId, initialOpen }: { courseId?: string; initialOpen?: string }) {
   const { t, i18n } = useTranslation();
   const prefs = useCoursePrefs();
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(initialOpen ?? null);
+  useEffect(() => { if (initialOpen) void markRead(initialOpen); }, [initialOpen]);
   const [filter, setFilter] = useState<"all" | "announcement" | "forum" | "unread">("all");
   const data = useLiveQuery(async () => {
     const list = courseId ? await db.discussions.where("courseId").equals(courseId).toArray() : await db.discussions.toArray();

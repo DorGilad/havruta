@@ -1,6 +1,6 @@
 import { courseName, isHidden, useCoursePrefs } from "../courses/prefs";
 import { HiddenCourses } from "../components/CourseNameEdit";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { isDemo } from "../demo/mode";
 import { useTranslation } from "react-i18next";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -10,7 +10,7 @@ import { removeAccount, syncAccount } from "../moodle/sync";
 import { Alert, Button, Card, formatDate } from "../components/ui";
 import { go } from "../components/hooks";
 import { RoleBadge } from "../components/RoleBadge";
-import { UpcomingCard, useOverrides } from "../components/Reminders";
+import { useOverrides } from "../components/Reminders";
 import { CourseAvatar, courseLook, greetingKey } from "../components/look";
 import { toast } from "../components/fx";
 import { AuthExpiredError } from "../moodle/client";
@@ -20,6 +20,8 @@ import type { Course } from "../db/db";
 import { isLocalCourse } from "../courses/local";
 import { AddLocalCourse, ImportFileButton } from "../components/PersonalCourses";
 
+const Briefing = lazy(() => import("../components/Briefing"));
+
 export function Dashboard({ mode = "home" }: { mode?: "home" | "courses" }) {
   const coursesMode = mode === "courses";
   const { t, i18n } = useTranslation();
@@ -27,7 +29,6 @@ export function Dashboard({ mode = "home" }: { mode?: "home" | "courses" }) {
   const accounts = useLiveQuery(() => db.accounts.toArray(), []);
   const courses = useLiveQuery(() => db.courses.toArray(), []);
   const prefs = useCoursePrefs();
-  const groups = useLiveQuery(() => db.groups.count(), []);
   const newGradeCourses = useLiveQuery(async () => new Set((await db.grades.filter((g) => !!g.isNew && g.itemtype !== "course" && g.itemtype !== "category").toArray()).map((g) => g.courseId)), []) ?? new Set<string>();
   const name = useLiveQuery(() => getKV<string>("settings.displayName", ""), []);
   const collapsed = useLiveQuery(() => getKV<string[]>("dash.collapsed", []), []) ?? [];
@@ -105,11 +106,10 @@ export function Dashboard({ mode = "home" }: { mode?: "home" | "courses" }) {
   const thisWeek = due.filter((d) => d.due - nowSec < 7 * 86400).length;
   const nextFor = (courseId: string) => due.find((d) => d.courseId === courseId);
 
-  const stats = [
-    { icon: "📚", value: shown.length, label: t("dash.stats.courses") },
-    { icon: "⏰", value: thisWeek, label: t("dash.stats.week"), warn: thisWeek > 0 },
-    { icon: "👥", value: groups ?? 0, label: t("dash.stats.groups"), href: "#/groups" },
-  ];
+  const newest = Math.max(0, ...shown.filter((c) => !isLocalCourse(c)).map((c) => c.lastSync || 0));
+  const mins = Math.round((Date.now() - newest) / 60000);
+  const rtf = new Intl.RelativeTimeFormat(lang, { numeric: "auto" });
+  const lastSync = !newest ? "" : mins < 60 ? rtf.format(-mins, "minute") : mins < 48 * 60 ? rtf.format(-Math.round(mins / 60), "hour") : rtf.format(-Math.round(mins / 1440), "day");
 
   const grid = (items: Course[]) => (
     <div className={`grid gap-3 sm:grid-cols-2 ${coursesMode ? "xl:grid-cols-3" : ""}`}>
@@ -159,27 +159,25 @@ export function Dashboard({ mode = "home" }: { mode?: "home" | "courses" }) {
           <p className="mt-1 text-sm text-slate-600">{thisWeek ? t("dash.weekSummary", { count: thisWeek }) : t("dash.weekClear")}</p>
         </div>
         )}
+        {coursesMode ? (
         <div className="grid grid-cols-2 gap-2 sm:flex">
           <Button variant="subtle" onClick={() => go("connect")}>＋ {t("dash.connectShort")}</Button>
           {accounts.length > 0 && <Button onClick={() => syncAll()} disabled={busy}>
             <span aria-hidden className={busy ? "inline-block animate-spin" : ""}>🔄</span>{busy ? t("common.syncing") : t("dash.syncAll")}
           </Button>}
         </div>
+        ) : (
+        <div className="flex items-center gap-2">
+          {accounts.length > 0 && <button type="button" onClick={() => syncAll()} disabled={busy} title={t("brief.sync")} aria-label={t("brief.sync")}
+            className="flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs text-slate-500 shadow-sm transition hover:text-brand-700 disabled:opacity-70">
+            <span aria-hidden className={busy ? "inline-block animate-spin" : ""}>🔄</span>
+            <span className="hidden sm:inline">{busy ? t("common.syncing") : lastSync ? t("brief.synced", { when: lastSync }) : t("dash.syncAll")}</span>
+          </button>}
+          <Button onClick={() => window.dispatchEvent(new Event("havruta:add-task"))} className="!h-10">＋ {t("brief.addTask")}</Button>
+        </div>
+        )}
       </section>
 
-      {!coursesMode && <ul className="grid grid-cols-3 gap-3">
-        {stats.map((s, i) => {
-          const body = (
-            <>
-              <span className="text-2xl" aria-hidden>{s.icon}</span>
-              <span className={`text-2xl font-extrabold tabular-nums ${s.warn ? "text-amber-600" : "text-brand-800"}`}>{s.value}</span>
-              <span className="text-xs text-slate-500">{s.label}</span>
-            </>
-          );
-          const cls = "flex h-full animate-pop flex-col items-center gap-0.5 rounded-2xl bg-white p-3 text-center shadow-sm ring-1 ring-slate-200 sm:flex-row sm:gap-3 sm:text-start";
-          return <li key={s.label} style={{ animationDelay: `${i * 80}ms` }}>{s.href ? <a href={s.href} className={`${cls} lift`}>{body}</a> : <div className={cls}>{body}</div>}</li>;
-        })}
-      </ul>}
 
       {!coursesMode && recoveryNudge && (
         <div className="flex animate-fade-up flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -201,7 +199,8 @@ export function Dashboard({ mode = "home" }: { mode?: "home" | "courses" }) {
       ))}
       {err && <Alert tone="error">{err}</Alert>}
 
-      <div className={coursesMode ? "space-y-6" : "grid gap-6 lg:grid-cols-[1fr_340px]"}>
+      {!coursesMode ? <Suspense fallback={<div className="h-96 animate-pulse rounded-2xl bg-slate-100" />}><Briefing courses={shown.filter((c) => c.role !== "staff").concat(shown.filter((c) => c.role === "staff"))} /></Suspense> : (
+      <div className="space-y-6">
         <div className="space-y-6">
           {accounts.map((a) => {
             const list = shown.filter((c) => c.accountId === a.id);
@@ -240,10 +239,8 @@ export function Dashboard({ mode = "home" }: { mode?: "home" | "courses" }) {
             )}
           </section>
         </div>
-        {!coursesMode && <aside className="space-y-4">
-          <UpcomingCard />
-        </aside>}
       </div>
+      )}
     </div>
   );
 }

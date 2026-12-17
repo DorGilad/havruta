@@ -64,6 +64,7 @@ async function seed(lang: "he" | "en") {
     a(2, 21, he ? "גיליון 3 – התמרת פורייה" : "Sheet 3 – Fourier transform", 1.2),
     a(3, 31, he ? "תרגיל 5 – אינטגרלים כפולים" : "Exercise 5 – double integrals", 4),
     a(4, 41, he ? "דוח מעבדה 2" : "Lab report 2", 6),
+    a(2, 22, he ? "גיליון 4 – דגימה" : "Sheet 4 – sampling", 8, "submitted"), // handed in early: ✓, never red
   ];
   await db.assignments.bulkPut(assigns);
   // Moodle's calendar lists every open assignment; the app trusts it to tell what is still due.
@@ -76,7 +77,7 @@ async function seed(lang: "he" | "en") {
   await db.deadlines.put({ id: `${ACC}:event:900`, courseId: cid(4), name: he ? "בוחן אמצע" : "Midterm quiz", due: t + 12 * DAY, modulename: "quiz" });
 
   const g = (n: number, item: number, name: string, raw: number | null, weight: number): Grade =>
-    ({ id: `${cid(n)}:${item}`, courseId: cid(n), itemId: item, name, itemtype: "mod", itemmodule: "assign", weight, raw, min: 0, max: 100 });
+    ({ id: `${cid(n)}:${item}`, courseId: cid(n), itemId: item, name, itemtype: "mod", itemmodule: "assign", weight, raw, min: 0, max: 100, graded: raw == null ? undefined : t - item * 2 * DAY - n * 3600, isNew: n === 1 && item === 2 });
   await db.grades.bulkPut([
     g(1, 1, he ? "תרגיל בית 1" : "Homework 1", 92, 0.1), g(1, 2, he ? "תרגיל רטוב 1" : "Programming 1", 88, 0.1),
     g(1, 3, he ? "מבחן" : "Exam", null, 0.8),
@@ -137,4 +138,30 @@ async function seed(lang: "he" | "en") {
   const day = (d: number, start: string, end: string, n: number, kind: "lecture" | "tutorial") =>
     ({ id: `demo-class-${n}-${d}-${start}`, courseId: cid(n), title: courses[n - 1].fullname, day: d, start, end, kind, source: "manual" as const, updatedAt: Date.now() });
   await db.classes.bulkPut([day(0, "10:30", "12:30", 1, "lecture"), day(2, "14:30", "16:30", 2, "lecture"), day(3, "08:30", "10:30", 3, "lecture"), day(3, "12:30", "13:30", 1, "tutorial"), day(4, "10:30", "12:30", 4, "lecture")]);
+
+  // Today's schedule: a tutorial on today's weekday, a meeting and a task (one already done).
+  const today = new Date(); const at = (dayOff: number, h: number, m = 0) => { const d = new Date(today); d.setDate(d.getDate() + dayOff); d.setHours(h, m, 0, 0); return Math.floor(d.getTime() / 1000); };
+  await db.classes.put(day(today.getDay(), "16:30", "18:30", 2, "tutorial"));
+  await db.plannerItems.bulkPut([
+    { id: "demo-meet-1", kind: "meeting", title: he ? "שעת קבלה עם המתרגל" : "Office hours with the TA", courseId: cid(1), due: at(0, 13), endAt: at(0, 14), checklist: [], status: "todo", updatedAt: Date.now() },
+    { id: "demo-task-1", kind: "task", title: he ? "לסכם הרצאה 3" : "Summarise lecture 3", courseId: cid(3), due: at(0, 20), checklist: [], status: "done", updatedAt: Date.now() },
+    { id: "demo-task-2", kind: "task", title: he ? "להדפיס דף נוסחאות" : "Print the formula sheet", due: at(1, 9), allDay: true, checklist: [], status: "todo", updatedAt: Date.now() },
+    { id: "demo-exam-1", kind: "exam", title: he ? "בוחן בית בחדו״א" : "Calculus take-home quiz", courseId: cid(3), due: at(1, 18), checklist: [], status: "todo", updatedAt: Date.now() },
+  ]);
+
+  // Staff announcements and a forum thread, and staff contacts (the emails are made up).
+  const disc = (n: number, id: number, kind: "announcement" | "forum", subject: string, message: string, author: string, hoursAgo: number, read = false) =>
+    ({ id: `${cid(n)}:${id}`, courseId: cid(n), forumId: kind === "announcement" ? 1 : 2, forumName: kind === "announcement" ? (he ? "הודעות" : "Announcements") : (he ? "פורום שאלות" : "Q&A forum"),
+      kind, discussionId: id, subject, message, author, created: t - hoursAgo * 3600, modified: t - hoursAgo * 3600, replies: kind === "forum" ? 3 : 0, read });
+  await db.discussions.bulkPut([
+    disc(1, 501, "announcement", he ? "שינוי חדר לתרגול ביום רביעי" : "Wednesday tutorial moves rooms", he ? "<p>התרגול ביום רביעי יתקיים בחדר <b>טאוב 4</b> במקום אולם 2. ההקלטה תעלה כרגיל.</p>" : "<p>Wednesday's tutorial will be in <b>Taub 4</b> instead of Hall 2. The recording goes up as usual.</p>", he ? "ד״ר מאיה כהן" : "Dr. Maya Cohen", 3),
+    disc(2, 502, "announcement", he ? "פורסמו פתרונות לגיליון 2" : "Sheet 2 solutions are up", he ? "<p>הפתרונות זמינים בתיקיית החומרים. שאלות בפורום, בבקשה.</p>" : "<p>Solutions are in the materials folder. Questions in the forum, please.</p>", he ? "פרופ׳ אורי לוי" : "Prof. Uri Levi", 20),
+    disc(1, 503, "forum", he ? "שאלה על סיבוב כפול ב-AVL" : "Question about double rotation in AVL", he ? "<p>בתרגיל 2 סעיף ג׳, האם צריך לבצע סיבוב LR גם כשהגורם הוא 0?</p>" : "<p>In homework 2 part c, do we need an LR rotation when the balance factor is 0?</p>", he ? "סטודנט/ית" : "A student", 30, true),
+    disc(3, 504, "announcement", he ? "מועד הבוחן נקבע" : "The quiz date is set", he ? "<p>הבוחן יתקיים בעוד שבועיים. החומר: פרקים 1–4.</p>" : "<p>The quiz is in two weeks. Material: chapters 1–4.</p>", he ? "ד״ר רונית שגיא" : "Dr. Ronit Sagi", 52, true),
+  ]);
+  await setKV(`staff.contacts.${cid(1)}`, [
+    { name: he ? "ד״ר מאיה כהן" : "Dr. Maya Cohen", role: he ? "מרצה" : "Lecturer", email: "maya.cohen@demo.invalid" },
+    { name: he ? "יואב בר" : "Yoav Bar", role: he ? "מתרגל" : "TA", email: "yoav.bar@demo.invalid" },
+    { name: he ? "שירה טל" : "Shira Tal", role: he ? "בודקת תרגילים" : "Grader", email: "" },
+  ]);
 }
