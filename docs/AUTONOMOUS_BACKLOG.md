@@ -2,8 +2,8 @@
 
 <!-- RESUME_HERE -->
 **RESUME_HERE**
-- Phase: 5 (public pages and docs)
-- Phase 5 next: terms/contact pages, README, architecture, security model, checklist
+- Phase: 6 (polish)
+- Phase 6 next: small polish items (plural of cram "tries"), then the final report
 - Tests: 271 passed
 - Initial bundle: JS 461.5 KB raw / 145.6 KB gzip · CSS 80.2 KB raw / 14.9 KB gzip (`npm run check:bundle`)
 - Last commit: see git log
@@ -37,7 +37,7 @@ whiteboard, one presenter).
 Gaps found:
 - [x] P0.1 No `validate:ads`, `check:i18n`, `check:bundle` scripts in `package.json`.
 - [x] P0.2 Firefox package of the extension (only the Chromium zip is built).
-- [ ] P0.3 Room shared notes are last-whole-document-wins (see 3.1).
+- [x] P0.3 Room shared notes were last-whole-document-wins: fixed in 3.1.
 - Ads manifest stays v1 house tips: affiliate campaigns are a content decision for the owner; the validator already rejects non-https links and HTML.
 
 ## Phase 1: UX, cold start, free extension distribution
@@ -73,7 +73,7 @@ Gaps found:
 - [x] 4.6 Paging (`ShowMore.tsx`, `usePaged`): feed and past exams 20 at a time (resets on filter/sort/course), card list 50, admin "observed users" 50; the audit log already scrolls in its own box. Browser check with 45 extra posts: 20 shown, 20 more on click.
 
 ## Phase 5: public pages and docs
-- [ ] Terms and academic disclaimer, contact page; README, `docs/architecture.md`, security model, checklist
+- [x] Public pages: `public/terms.html` (terms, academic disclaimer, content removal, contact and partnerships; HE/EN, linked in the footer and from privacy), privacy page fixed (analytics and affiliate wording). README HE/EN, `docs/architecture.md` (8 Mermaid diagrams), security model §12 CSP and §13 v3 additions, launch checklist §6–7.
 
 ## Log
 

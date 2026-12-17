@@ -1,0 +1,143 @@
+# Havruta architecture
+
+Havruta is a static site (GitHub Pages) plus a browser extension. There is no Havruta server and no Havruta database. Every box below runs in the user's browser, or is a service the browser reaches directly with the user's own credentials.
+
+Paths are relative to `src/` unless noted.
+
+## 1. The whole picture
+
+```mermaid
+flowchart LR
+  subgraph Browser["User's browser (the PWA)"]
+    UI["React pages<br/>pages/, components/"]
+    DB[("IndexedDB via Dexie<br/>db/db.ts")]
+    Vault["Vault<br/>crypto/vault.ts"]
+    Outbox["Outbox<br/>sync/outbox.ts"]
+    SW["Service worker<br/>(Workbox, offline shell)"]
+  end
+  Ext["Browser extension<br/>extension/"]
+  Moodle["Institution Moodle<br/>webservice/rest"]
+  Relays["Public Nostr relays"]
+  Peers["Other students' browsers<br/>(WebRTC)"]
+  Cloud["User's cloud<br/>Drive / Dropbox / OneDrive / folder"]
+  AI["User's AI provider<br/>Anthropic / OpenAI / Gemini"]
+  Pages["GitHub Pages<br/>static files, ads manifest,<br/>moderation.json"]
+
+  UI <--> DB
+  UI <--> Vault
+  UI --> Outbox --> Relays
+  Ext -- "token, after user approval" --> UI
+  UI -- "REST with user's token" --> Moodle
+  UI <--> Relays
+  UI <--> Peers
+  UI <--> Cloud
+  UI -- "BYOK, streaming" --> AI
+  Pages --> SW --> UI
+```
+
+## 2. Local-first storage and the vault
+
+```mermaid
+flowchart TB
+  PIN["PIN typed by the user<br/>(never stored)"] --> KDF["PBKDF2-SHA256, 310k"]
+  KDF --> Key["AES-GCM-256 key<br/>(memory only, cleared on lock)"]
+  Key --> Secrets["Vault entries<br/>Moodle tokens, AI keys,<br/>Nostr key, TURN password"]
+  Admin["admin-nostr-sk<br/>(separate entry)"] -.->|"never in pairing<br/>or default backups"| Secrets
+  Data[("Dexie tables<br/>courses, assignments, grades,<br/>posts, notes, cards, planner…")]
+  Data -->|"every schema change is version(N+1)"| Data
+  Tabs["sync/tabs.ts<br/>BroadcastChannel + Web Locks"] -->|"lock one tab, lock all;<br/>one sync at a time"| Key
+```
+
+- `db/db.ts` holds every table. Migrations only add tables or fields. Demo mode (`demo/mode.ts`) opens a separate database, `HavrutaDemoDB`, so sample data never touches real data.
+- `crypto/vault.ts` is the only place keys are decrypted.
+
+## 3. Moodle and the extension bridge
+
+```mermaid
+sequenceDiagram
+  participant App as Havruta tab
+  participant Ext as Extension (background.js)
+  participant M as Moodle
+  App->>Ext: request token (one-time nonce, Moodle URL)
+  Ext->>App: approval page shows the Moodle address
+  Ext->>M: open /admin/tool/mobile/launch.php (user logs in, SSO included)
+  M-->>Ext: moodlemobile://token=… (signed with md5(wwwroot + passport))
+  Ext->>Ext: check signature, close tab
+  Ext-->>App: token, only to the tab that asked (origin + nonce checked)
+  App->>App: store token in the vault
+  App->>M: webservice/rest/server.php calls (courses, assignments, grades, calendar)
+```
+
+- `moodle/client.ts` makes the REST calls. `moodle/sync.ts` normalizes them into Dexie and records partial failures without dropping data. An expired token marks the account and shows a banner, and local data stays.
+- Without the extension: `moodle/linkLogin.ts` (paste one link from Moodle's own page on desktop) and `moodle/pairing.ts` (encrypted QR from a connected computer, 6-digit code, 2 minutes, one use).
+- Submitting for grading always needs an explicit confirmation in the UI.
+
+## 4. Feed, groups and rooms (Nostr and WebRTC)
+
+```mermaid
+flowchart LR
+  Post["Post / reply / vote / poll / report"] --> Sign["Sign with the user's Nostr key"]
+  Sign --> Enc{"Group?"}
+  Enc -- yes --> GE["Encrypt with the group key<br/>(key lives in the #join= link)"]
+  Enc -- no --> Pub["Public course room<br/>(course hash)"]
+  GE --> OB["Outbox (retry with backoff)"]
+  Pub --> OB
+  OB --> R["Relays"]
+  R --> In["ingest() in social/nostr.ts<br/>verify, dedup, moderation filter"]
+  In --> DB[("Dexie posts")]
+  Room["Study room (social/rtc.ts)"] -- "signaling as encrypted<br/>ephemeral events" --> R
+  Room <-- "audio / video / screen / data<br/>peer to peer, optional TURN" --> Peer["Other members"]
+```
+
+- Kanban cards (`social/kanban.ts`) and room notes (`social/blockdoc.ts`) merge per field or per line, so concurrent edits don't overwrite each other.
+- Polls (`social/polls.ts`): the latest vote per key wins, and votes after the closing time are ignored.
+- Staff badges: names are checked against the reader's own Moodle participant list, and a signed line in a staff profile binds a key (`social/staffKey.ts`).
+
+## 5. Cloud backups
+
+```mermaid
+flowchart LR
+  Snap["exportSnapshot()<br/>(grades and private notes sealed)"] --> Hash["SHA-256 + schemaVersion"]
+  Hash --> Up["cloud/index.ts → provider"]
+  Up --> C["Drive (drive.file) / Dropbox (App folder) /<br/>OneDrive (AppFolder) / local folder"]
+  C --> Down["download"] --> Check{"hash and version ok?"}
+  Check -- no --> Stop["stop, local data untouched"]
+  Check -- yes --> Merge["two-way merge in one Dexie transaction<br/>(tombstones for deletes)"]
+```
+
+## 6. AI with the user's own key, and local search
+
+```mermaid
+flowchart LR
+  Files["PDF / TXT / MD<br/>study/extract.ts (pdf.js, lazy)"] --> Chunks[("chunks in Dexie")]
+  Q["Question"] --> BM25["study/search.ts<br/>BM25, Hebrew prefixes"]
+  Chunks --> BM25
+  BM25 --> Top["top passages + page numbers"]
+  Top --> Cost["cost estimate shown first"]
+  Cost --> LLM["llm/client.ts<br/>direct call with the user's key, streaming"]
+  LLM --> Ans["answer with [n] citations → CitationPanel"]
+```
+
+Staff FAQ grouping runs `staff/pii.ts` first, so emails, phone numbers, ID numbers and participant names are removed before anything is sent.
+
+## 7. Owner moderation without a server
+
+```mermaid
+flowchart LR
+  Owner["Owner's browser<br/>#/admin, opened with the admin key"] -- "sign list, seq+1" --> R["Relays<br/>kind 30078, d=havruta-global-moderation"]
+  Owner -- "download signed file" --> GH["public/moderation.json<br/>(committed to the repo)"]
+  R --> App["Every app"]
+  GH --> App
+  App --> V{"signature by VITE_ADMIN_PUBKEY<br/>and highest seq?"}
+  V -- yes --> Apply["hide posts / suspend posting<br/>(own data export always allowed)"]
+  V -- no --> Drop["ignore"]
+  Users["Reports, encrypted to the owner<br/>(NIP-44 + gift wrap, anonymous by default)"] --> R --> Owner
+```
+
+This is soft control: it applies only in the official app. Relays are public, and anyone can run a fork.
+
+## 8. Build and delivery
+
+- `vite.config.ts`: code splitting (every page and heavy library is a dynamic import), the PWA plugin (precached app shell, runtime cache for lazy chunks, update prompt instead of a silent reload), and a Content-Security-Policy meta tag added at build time.
+- `.github/workflows/pages.yml` builds and deploys to GitHub Pages. Only public values go through repository variables: cloud client IDs, `VITE_ADMIN_PUBKEY` and `VITE_CF_ANALYTICS_TOKEN`.
+- `tools/` holds the checks: `check-i18n`, `check-rtl`, `check-bundle`, `validate-ads`, and the extension packer that builds the Chromium and Firefox zips.

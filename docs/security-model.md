@@ -101,3 +101,25 @@ Havruta has no server, so the project owner cannot delete anything from public r
 
 - Cloudflare Web Analytics loads only when the build has `VITE_CF_ANALYTICS_TOKEN`. It uses no cookies and no user IDs.
 - Havruta's routes live in the URL fragment, and course routes contain Moodle IDs. So the beacon runs with `spa: false` (one count per visit) and only when the visit starts on the home screen with no fragment. Visits that open on a course, an invite (`#join=`), a pairing link (`#pair=`) or the admin page (`#/admin`) are not counted at all.
+
+## 12. Content-Security-Policy
+
+- GitHub Pages cannot send response headers, so the build adds a `<meta http-equiv="Content-Security-Policy">` tag (`vite.config.ts`, plugin `havruta-csp`, build only).
+- `script-src` allows only the site itself, a SHA-256 hash of the small inline theme script (computed at build time), Google's sign-in script (Drive) and the Cloudflare beacon (only loaded when configured). No `unsafe-eval`, no inline scripts beyond the hashed one.
+- `object-src 'none'` and `base-uri 'self'` are set. `style-src` keeps `'unsafe-inline'`, because React style attributes and KaTeX need it. Style injection cannot run code.
+- `connect-src` is wide (`https:` and `wss:`) on purpose. Every institution's Moodle, every relay, every cloud and every AI provider is a different host, and users can add their own. `http://localhost` is allowed for local Moodle testing.
+- Limits of a meta tag: `frame-ancestors` and reporting are ignored there, so the site can be framed by others. The app holds no clickable action that is dangerous without the vault PIN.
+- Checked in a browser after the change: theme, PDF import (pdf.js worker), KaTeX, relays over `wss:`, a local Moodle, staff tools, the board, notes and citations work with no violations, and a plain-`http` host is blocked. Not yet checked under the CSP: the Google, Microsoft and Dropbox sign-in popups on the live site (see the launch checklist).
+
+## 13. Additions in v3
+
+- **Several tabs:** locking the vault in one tab locks every open tab and clears the key from their memory (`BroadcastChannel`, with a `storage`-event fallback). Cloud sync and the outbox run under a Web Lock (a localStorage lease where Web Locks are missing), so two tabs never merge or send at once.
+- **Recovery screen:** a page that crashes shows a recovery screen, not a blank page. It offers an encrypted emergency backup before anything is cleared. "Clear cache" removes only the service-worker caches, never IndexedDB. The copied error details go through the same scrubber as the debug log.
+- **CSV export:** UTF-8 with a byte order mark. Any text cell starting with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading apostrophe, so a course name cannot become a spreadsheet formula (formula injection). Tests cover it.
+- **Links typed by users** (planner submission links, board card links, Moodle module links) go through `safeHref` (`src/lib/safe.ts`): only `https:`, `mailto:` and in-app `#/` routes are rendered as links. `javascript:` and `data:` are dropped. Untrusted JSON (other tabs, AI streams, cloud files, the ads manifest) is parsed with `parseJson`, which never throws.
+- **Staff FAQ tool:** questions go through `src/staff/pii.ts` before anything is sent to AI. It removes emails, phone numbers, 9-digit ID numbers, other long numbers, links with query strings, and the course's participant names (also with Hebrew prefixes such as ל/ב/ה, and with niqqud ignored). The tool shows exactly what will be sent and the estimated cost first.
+- **Course grade snapshot (staff):** the whole-class grade report is read into memory only, summarized (median, quartiles, spread, missing count) and never saved, backed up or sent.
+- **Demo mode:** uses a separate database (`HavrutaDemoDB`). Moodle calls throw, and nothing is published to relays or written to the user's cloud. Leaving demo mode deletes that database.
+- **WhatsApp sharing:** a course invite carries no personal data. A study group invite carries the group key in `#join=`, so the app warns before opening WhatsApp that everyone who receives the message can read the group.
+- **Group task board and polls:** board cards travel inside group posts, so they are encrypted with the group key like any group message. Card links go through `safeHref`. Poll votes are signed Nostr events: only the latest vote per key counts, and votes after the closing time are ignored. One key is one vote, but a person can make more keys. Public polls show opinion, not an election.
+- **Outbox:** items waiting to be sent are kept on the device. The outbox inspector shows only a short description, and copying an item copies the user's own text. Failed items are kept, not silently dropped, until the user deletes them.

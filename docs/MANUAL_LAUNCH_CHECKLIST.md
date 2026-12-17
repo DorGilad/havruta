@@ -66,3 +66,14 @@ After a store approves it, send the store link so the Connect page can show an "
 - ⬜ Publishing a moderation list and a report through real relays. The development sandbox cannot reach public relays.
 - ⬜ File attachments from Google Drive and Dropbox at the new address.
 - ⬜ Installing the app to the Home Screen on an iPhone and getting a notification.
+- ⬜ The staff key line in a real Technion Moodle profile: a staff post should show 🎓 ✓.
+- ⬜ Staff tools → course snapshot on a real course with a TA account (the whole-class grade report needs grading rights).
+- ⬜ Google, Microsoft and Dropbox sign-in popups on the live site, now that the page has a Content-Security-Policy. If a popup is blank or a console error says "Refused to … Content Security Policy", copy that line to me.
+- ⬜ The "update ready" banner: after the next deploy, an open tab should offer "Refresh" instead of reloading by itself.
+
+## 7. Before announcing on social media
+
+1. Open the site in a private window: the landing page, **"Try it without connecting"** (demo mode), then leave the demo. 2 minutes.
+2. Check the footer links: About, Privacy, Terms.
+3. Share the site link in WhatsApp to yourself and check the preview image and title appear (Open Graph).
+4. Optional: ask one friend at the Technion to connect and send the anonymous Moodle check report.

@@ -30,6 +30,20 @@ Course-centric social learning that runs entirely in the browser. It works with 
 | **Markdown, math and code** in posts and replies: KaTeX formulas, code blocks with a copy button, kept left-to-right inside Hebrew text; no raw HTML | ✅ |
 | **Owner moderation without a server**: a signed list (hide posts, suspend posting), encrypted anonymous reports, a hidden admin panel (`#/admin`) opened only with the owner's key | ✅ (tested with a test key; not yet with live relays) |
 | Optional visit counting with Cloudflare Web Analytics: no cookies, home page only | ✅ (off until configured) |
+| **Demo mode**: "Try it without connecting" opens a separate database (`HavrutaDemoDB`) filled with sample Technion-style courses. Nothing is sent to relays or clouds, and leaving it deletes it | ✅ |
+| **Command palette** (Ctrl/Cmd+K, or the search button): courses, deadlines, notes, cards, groups, settings and quick actions; Hebrew/English search that ignores niqqud and geresh | ✅ |
+| **Planner**: assignments outside Moodle (WebCourse, Git, lab reports) with a checklist; agenda / week / month views; a workload strip that flags crowded days; an automatic study plan worked back from deadlines, with Shabbat/weekend off, previewed before saving | ✅ |
+| **Degree and grades analytics**: degree plan by semester and credit category, a "what if" average simulator (retake a course, last or best counts), an exam sensitivity table, SVG charts, print view and CSV export (Hebrew-safe in Excel, protected from formula injection) | ✅ |
+| **Notebook per course**: Markdown + math + code, the last 20 versions, `[[note]]` links with backlinks, and a cheat-sheet builder (2–4 columns, font size, print/PDF) | ✅ |
+| **Syllabus tracker**: topics from the Moodle course outline plus your own, status per topic and a readiness meter before the exam | ✅ |
+| **Flashcards**: spaced repetition (SM-2), cloze (`{{c1::…}}`), a "the exam is tomorrow" cram mode that leaves the schedule alone, Anki TSV/CSV import and export | ✅ |
+| **Focus timer**: 25/5, 50/10, 90/20 or custom, a soft sound made in the browser, a study log per course and a 90-day heatmap (on the device only) | ✅ |
+| **Course materials with AI**: PDF/TXT/MD indexed on the device; ask with citations ([file, p. X]) that open the source passage; flashcards and practice quizzes from the material; cost shown before sending | ✅ |
+| **Groups**: an encrypted task board (to do / writing / review / ready) for exam preparation, polls (also in the public feed, one vote per key) and shared room notes that merge line by line | ✅ (tested with 2–3 browsers through a local relay) |
+| **Outbox**: every post, vote and report waiting to be sent, with retry, copy and delete; waits grow between tries | ✅ |
+| **Staff tools** (staff courses only): a course grade snapshot (median, quartiles, spread, missing) kept in memory only, FAQ grouping with names and IDs removed before AI, and office-hour slots with an `.ics` and a bilingual announcement | ✅ (grade snapshot not yet tried with a real staff account) |
+| **Reliability**: tabs stay in step (lock one, all lock), a recovery screen on errors with an emergency encrypted backup, a storage meter, and an "update ready" banner instead of a surprise reload | ✅ |
+| Light / dark / system theme, compact density, phone bottom bar with counters, WhatsApp sharing (with a warning for group invites) | ✅ |
 
 ## Run
 
@@ -38,7 +52,13 @@ npm install
 npm run dev        # http://localhost:5173
 npm test           # unit tests
 npm run build      # static site in dist/
+npm run check:i18n # Hebrew and English keys match, no empty values
+npm run check:rtl  # no left/right-only CSS classes
+npm run check:bundle # first-load size budget (run after build)
+npm run validate:ads # the ads manifest
 ```
+
+How the parts fit together: [`docs/architecture.md`](docs/architecture.md).
 
 ## Setup you do once
 
@@ -65,7 +85,7 @@ The **folder on this computer** option needs no registration. It uses the File S
 
 The extension stores nothing, sends nothing anywhere else, and runs its bridge script only on Havruta pages.
 
-**Install (until it's on the Chrome Web Store):** download `havruta-extension.zip` from the site's Connect page → unzip → `chrome://extensions` → turn on Developer mode → **Load unpacked** → choose the folder.
+**Install:** the Connect page has a step-by-step guide that turns green once the extension is detected. In short: download `havruta-extension.zip` → unzip → `chrome://extensions` (or `edge://extensions`) → Developer mode → **Load unpacked** → choose the folder. A Firefox build (`havruta-extension-firefox.zip`) is made by the same script. Publishing to the free Edge Add-ons and Firefox Add-ons stores is described in [`docs/free-extension-stores.md`](docs/free-extension-stores.md); the paid Chrome Web Store is not used for now.
 
 If you host Havruta somewhere else, add that address to `content_scripts.matches` in `extension/manifest.json` and to `APP_ORIGINS` in `extension/background.js`.
 
@@ -79,7 +99,7 @@ Havruta asks Moodle for *your* roles in each course (`core_user_get_course_user_
 
 ## Why connecting can't be fully automatic
 
-Moodle deliberately gives tokens only to its official app: `launch.php` redirects to the `moodlemobile://` scheme, which is the default `forcedurlscheme`. Students usually can't see "Security keys" either, because only managers have `moodle/webservice:createtoken` by default. A web page can't read another site's redirect, so a browser extension, or the institution's cooperation, is required. To make installation one click, publish the extension to the Chrome Web Store (see `docs/chrome-web-store.md`). For a zero-click login, the university's Moodle admin would need to partner with Havruta.
+Moodle deliberately gives tokens only to its official app: `launch.php` redirects to the `moodlemobile://` scheme, which is the default `forcedurlscheme`. Students usually can't see "Security keys" either, because only managers have `moodle/webservice:createtoken` by default. A web page can't read another site's redirect, so a browser extension, or the institution's cooperation, is required. To make installation one click, publish the extension to a store (Edge Add-ons and Firefox Add-ons are free; see `docs/free-extension-stores.md`). For a zero-click login, the university's Moodle admin would need to partner with Havruta.
 
 ## Known limits
 
@@ -88,11 +108,12 @@ Moodle deliberately gives tokens only to its official app: `launch.php` redirect
 - **Nostr relays** are public. Course rooms are only as private as the course hash. Group posts are encrypted, and public course posts are not.
 - **Owner moderation is soft control:** it applies in the official app only. Relays may keep hidden posts, anyone can read them with another client, and a blocked user can make a new key. A suspended user always keeps access to their own data and exports.
 - Institution URLs marked "not verified" in `src/moodle/institutions.ts` are guesses. Confirm each one before launch.
-- First load is ~457 KB of JavaScript (~144 KB gzipped). Pages, languages, Nostr, cloud, the AI SDKs, MSAL and KaTeX load on demand. React and Dexie alone are about 330 KB, so going much lower would mean replacing them.
+- First load is ~462 KB of JavaScript (~146 KB gzipped); `npm run check:bundle` fails the build above 480 KB / 155 KB. Pages, languages, Nostr, cloud, the AI SDKs, MSAL, KaTeX, pdf.js, the planner, notebook, staff tools and admin panel load on demand. React and Dexie alone are about 330 KB, so going much lower would mean replacing them.
 - File attachments in the public feed are view links: anyone with the link can open the file. In study groups files are encrypted by default; when a cloud doesn't allow a direct download from the page, the receiver downloads the `.hvenc` file and picks it.
 - The whiteboard and the room are not stored: when everyone leaves, they are gone (the board can be saved as PNG).
 - Dropbox attachments need the `sharing.write` permission on the Dropbox app (App Console → Permissions); users who connected before it was added reconnect once.
 - Study rooms are a full mesh: best up to about 6 people. Without a TURN server, some networks (often university Wi-Fi) block direct connections.
+- Demo mode is sample data only: it never connects to Moodle, relays or clouds.
 - Reminders: without a server there is no Web Push, so notifications only fire while Havruta is open. The calendar export covers the closed case. On iPhone, notifications need the app on the Home Screen (iOS 16.4+).
 - OneDrive has no direct connection until an app registration is available. Windows users can pick a folder inside their OneDrive folder instead.
 
@@ -102,12 +123,24 @@ Moodle deliberately gives tokens only to its official app: `launch.php` redirect
 
 **חברותא** היא פלטפורמת למידה חברתית שבנויה סביב הקורסים ורצה כולה בדפדפן. היא מתחברת ל-Moodle, לענן שהמשתמש בוחר (Google Drive, OneDrive, Dropbox או תיקייה במחשב) ולמפתח AI אישי, ואין לה שרת.
 
-**הרצה מקומית:** `npm install`, ואז `npm run dev`.
+**מה יש בפנים:**
+- חיבור ל-Moodle של כמה מוסדות (בדיקה ראשונה בטכניון ובאוניברסיטת חיפה), כולל צימוד הטלפון מהמחשב בקוד QR.
+- מטלות ותזכורות, כולל דחיות אישיות (מילואים, מחלה), ייצוא ליומן ומנוי ליומן חי.
+- ציונים: ממוצע משוקלל לפי נ״ז, מועדים א׳/ב׳/ג׳, עובר/פטור, מחשבון "כמה אני צריך במבחן" עם מגן וציון מעבר מינימלי, סימולטור "מה אם", טבלת רגישות וייצוא CSV שנפתח נכון ב-Excel.
+- מתכנן שבועי עם מטלות מחוץ ל-Moodle, מפת עומס ותכנית למידה אוטומטית, וטיימר פוקוס.
+- מחברת לכל קורס (Markdown, נוסחאות, קוד, קישורי `[[פתק]]`) ובונה דף נוסחאות להדפסה.
+- כרטיסיות זיכרון עם חזרה מרווחת, Cloze, מצב "המבחן מחר" וייבוא/ייצוא Anki.
+- AI במפתח שלכם על חומרי הקורס, עם ציטוטים לעמוד המקור.
+- פיד קורס, מבחני עבר ושחזורים, קבוצות מוצפנות עם לוח משימות וסקרים, וחדרי למידה חיים עם קול, וידאו, שיתוף מסך ולוח ציור.
+- כלים לצוות ההוראה: תמונת מצב של ציוני הקורס (בזיכרון בלבד), קיבוץ שאלות נפוצות בלי פרטים מזהים, ושעות קבלה.
+- מצב הדגמה בלחיצה אחת, בלי חיבור ובלי לשמור כלום.
+
+**הרצה מקומית:** `npm install`, ואז `npm run dev`. בדיקות: `npm test`, `npm run check:i18n`, `npm run check:rtl`, ואחרי בנייה `npm run check:bundle`.
 
 **הגדרה חד-פעמית:** "תיקייה במחשב" עובדת בלי שום הגדרה. עבור Google Drive, Dropbox ו-OneDrive צריך רישום חינמי אחד לכל שירות, ולשים את המזהה שמתקבל כמשתנה במאגר. את הפרטים המלאים אפשר למצוא בחלק האנגלי.
 
 **מגבלות שכדאי להכיר:**
-- באוניברסיטאות שמתחברות דרך מערכת ההזדהות של המוסד (SSO): תוסף הדפדפן שבתיקייה `extension/` מביא את הטוקן בלחיצה אחת.
+- באוניברסיטאות שמתחברות דרך מערכת ההזדהות של המוסד (SSO): במחשב אפשר להתחבר בלי תוסף (מעתיקים קישור אחד מ-Moodle), או עם תוסף הדפדפן שבתיקייה `extension/` בלחיצה אחת. התוסף מותקן ידנית (Load unpacked) ומוכן לחנויות החינמיות של Edge ו-Firefox. בטלפון מצמדים מהמחשב בקוד QR.
 - כתובות המוסדות שמסומנות "לא אומתו" דורשות בדיקה.
 - הפוסטים הציבוריים בפיד לא מוצפנים. הפוסטים בקבוצות כן מוצפנים.
 - המודרציה של בעל הפרויקט פועלת רק באפליקציה הרשמית. שרתי Nostr ציבוריים עשויים לשמור פוסטים מוסתרים. משתמש מושעה תמיד יכול לגשת לנתונים שלו ולייצא אותם.
@@ -117,4 +150,4 @@ Moodle deliberately gives tokens only to its official app: `launch.php` redirect
 - `VITE_ADMIN_PUBKEY` (לא חובה): המפתח **הציבורי** של בעל הפרויקט, להפעלת המודרציה. המפתח הפרטי נשמר רק אצלכם, במנהל סיסמאות.
 - `VITE_CF_ANALYTICS_TOKEN` (לא חובה): ספירת ביקורים עם Cloudflare Web Analytics, בלי עוגיות.
 
-כל הפעולות הידניות שנשארו מרוכזות ב-[`docs/MANUAL_LAUNCH_CHECKLIST.md`](docs/MANUAL_LAUNCH_CHECKLIST.md), ומודל האבטחה ב-[`docs/security-model.md`](docs/security-model.md).
+כל הפעולות הידניות שנשארו מרוכזות ב-[`docs/MANUAL_LAUNCH_CHECKLIST.md`](docs/MANUAL_LAUNCH_CHECKLIST.md), מודל האבטחה ב-[`docs/security-model.md`](docs/security-model.md), והארכיטקטורה ב-[`docs/architecture.md`](docs/architecture.md). תנאי השימוש ומדיניות הפרטיות נמצאים באתר עצמו (`terms.html`, `privacy.html`).
