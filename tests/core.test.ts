@@ -357,6 +357,32 @@ describe("copy-the-app-link login", () => {
   });
 });
 
+describe("copy-the-app-link login at a site with a path (Tel Aviv)", () => {
+  it("finds the link inside a highlight link, surrounding text or an encoded form", async () => {
+    const mem = new Map<string, string>();
+    (globalThis as { localStorage?: unknown }).localStorage ??= { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) };
+    const { startLinkLogin, readAppLink, looksLikeAppLink, extractAppLink } = await import("../src/moodle/linkLogin");
+    const site = "https://moodle.tau.ac.il/2026";
+    const launch = new URL(startLinkLogin(site + "/"));
+    expect(launch.pathname).toBe("/2026/admin/tool/mobile/launch.php");
+    const passport = launch.searchParams.get("passport")!;
+    // A token whose base64 holds "+" and "/" and ends with "=" padding.
+    const b64 = Buffer.from(`${createHash("md5").update(site + passport).digest("hex")}:::abcdef123456TOKEN:::pv>>?~`).toString("base64");
+    const app = `moodlemobile://token=${b64}`;
+    const want = { siteUrl: site, token: "abcdef123456TOKEN" };
+    // Chrome "Copy link to highlight": the page address with the link encoded in the text fragment ("-" becomes %2D).
+    const highlight = `${launch.href}#:~:text=${encodeURIComponent(app).replace(/-/g, "%2D")}`;
+    expect(looksLikeAppLink(highlight)).toBe(true);
+    expect(readAppLink(highlight).token).toBe("abcdef123456TOKEN");
+    // The link's text copied with the words around it.
+    expect(readAppLink(`Click here to launch the app\n${app}\n`)).toEqual({ ...want, token: "abcdef123456TOKEN" });
+    // An href with the padding encoded.
+    expect(readAppLink(app.replace(/=+$/, (p) => "%3D".repeat(p.length)))).toEqual(want);
+    expect(extractAppLink("https://moodle.tau.ac.il/2026/my/")).toBeNull();
+    expect(extractAppLink("%E0%A4%A")).toBeNull();
+  });
+});
+
 describe("phone pairing", () => {
   it("opens only with the right code and before it expires", async () => {
     const { makePairLink, openPairLink, newPairCode } = await import("../src/moodle/pairing");

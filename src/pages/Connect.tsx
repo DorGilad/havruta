@@ -187,6 +187,7 @@ export function Connect() {
               <div className="flex-1 space-y-1">
                 <p>{t("connect.link.step2")}</p>
                 <p className="rounded-lg bg-white px-3 py-2 text-xs text-slate-600 ring-1 ring-slate-200">👆 {t("connect.link.step2how")}</p>
+                <p className="text-xs text-slate-500">{t("connect.link.step2alt")}</p>
               </div>
             </li>
             <li className="flex gap-3">
@@ -202,6 +203,15 @@ export function Connect() {
             </li>
           </ol>
           <p className="text-xs text-slate-500">{t("connect.link.note")}</p>
+          {!hasExt && (
+            <details className="rounded-xl bg-white p-3 ring-1 ring-slate-200">
+              <summary className="cursor-pointer text-sm font-semibold text-brand-700">🧩 {t("connect.link.extTitle")}</summary>
+              <div className="mt-2 space-y-2 text-sm">
+                <p className="text-slate-600">{t("connect.link.extBody")}</p>
+                <ExtensionGuide onDetected={onExtFound} />
+              </div>
+            </details>
+          )}
           <p className="text-xs text-slate-500">{t("connect.link.notConfigured")}</p>
         </section>}
         <div>
@@ -215,7 +225,7 @@ export function Connect() {
           </>
         ) : (
           <>
-            {hasExt ? null : (
+            {hasExt || browserLogin ? null : (
               <div className="space-y-2 text-sm">
                 <p>{t("connect.installExt")}</p>
                 <ExtensionGuide onDetected={onExtFound} />

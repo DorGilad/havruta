@@ -166,7 +166,10 @@
       "reloginSite": "This institution needs one extra step: after opening Moodle, sign out and sign in again. That makes Moodle hand over the link.",
       "step1relogin": "Open Moodle. If it says \"Plugin not configured or not available\", that is expected: sign out of Moodle (your picture at the top → Log out) and sign in again, within 15 minutes, in the same browser. Right after signing in, Moodle moves to the \"Confirmed\" page.",
       "step1sso": "First sign out of Moodle in this browser (your picture at the top → Log out). Then tap here: your institution's sign-in opens, sign in, and the \"Confirmed\" page appears right away. If you see \"Plugin not configured or not available\", you were still signed in: sign out and tap again.",
-      "openDirect": "Open the usual way"
+      "openDirect": "Open the usual way",
+      "step2alt": "No \"Copy link address\"? Select the whole link and copy it (Ctrl+C), or choose \"Copy link to highlight\". Havruta will find the right link inside.",
+      "extTitle": "Want one click? Install the browser extension",
+      "extBody": "The extension gets the link for you, including your university sign-in. It is not in the Chrome Web Store yet, so you download a file and install it by hand. It takes a minute."
     },
     "passwordSite": "At this institution you sign in with your Moodle username and password, the same details as in the Moodle app. Works on phones too, no extension.",
     "extOutdated": "A newer version of the extension is available.",

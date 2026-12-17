@@ -33,8 +33,29 @@ export function pendingLinkLogin(): Pending | null {
 
 export const clearLinkLogin = () => localStorage.removeItem(KEY);
 
-/** True when the text looks like a pasted app link (so the token field can react to it). */
-export const looksLikeAppLink = (text: string) => /^[a-z][a-z0-9+.-]*:\/\/token=/i.test(text.trim());
+const FIND = /([a-z][a-z0-9+.-]*):\/\/token=([A-Za-z0-9+/=_%-]+)/i;
+
+/**
+ * Finds the app link anywhere in pasted text. Besides the bare link this accepts:
+ * - the link's text copied together with words around it (when the page shows it as text);
+ * - Chrome's "Copy link to highlight", which gives the page address with the link URL-encoded
+ *   in `#:~:text=…` (seen at Tel Aviv University, where "Copy link address" was not offered).
+ */
+export function extractAppLink(text: string): string | null {
+  let s = (text ?? "").trim();
+  for (let i = 0; i < 3; i++) {
+    const m = FIND.exec(s);
+    if (m) return `${m[1]}://token=${m[2]}`;
+    let next: string;
+    try { next = decodeURIComponent(s); } catch { return null; }
+    if (next === s) return null;
+    s = next;
+  }
+  return null;
+}
+
+/** True when the text holds a pasted app link (so the token field can react to it). */
+export const looksLikeAppLink = (text: string) => extractAppLink(text) !== null;
 
 /**
  * Reads a pasted moodlemobile://token=… link.
@@ -42,7 +63,8 @@ export const looksLikeAppLink = (text: string) => /^[a-z][a-z0-9+.-]*:\/\/token=
  * another site or another request).
  */
 export function readAppLink(text: string, pending = pendingLinkLogin()): { siteUrl: string; token: string } {
-  const decoded = (() => { try { return decodeTokenUrl(text.trim()); } catch { return null; } })();
+  const link = extractAppLink(text);
+  const decoded = (() => { try { return link ? decodeTokenUrl(link) : null; } catch { return null; } })();
   if (!decoded) throw new Error("BAD_LINK");
   if (!pending) throw new Error("NO_PENDING");
   if (!signedFor(decoded.signature, pending.siteUrl, pending.passport)) throw new Error("WRONG_SITE");

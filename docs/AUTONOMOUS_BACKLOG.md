@@ -4,7 +4,7 @@
 **RESUME_HERE**
 - Phase: 6 (polish)
 - Phase 6 done for this run. Next session: the live checks under "Needs a person", then whatever they turn up
-- Tests: 277 passed
+- Tests: 278 passed
 - Initial bundle: JS 465.6 KB raw / 146.9 KB gzip · CSS 81.0 KB raw / 15.0 KB gzip (`npm run check:bundle`) (`npm run check:bundle`)
 - Last commit: see git log
 - Push policy for this run: commit only, no push (the run's instructions say not to push unless asked)
@@ -90,5 +90,6 @@ Gaps found:
 - [x] Plural of "tries" in cram mode (Hebrew one/two/many).
 - [x] Clock-change bug (Israel daylight saving): study windows and weekly classes were "midnight + minutes", so on the change day an 18:00 window came out at 19:00; the 14-day view stepped by 24 hours, so after the autumn change its days shifted. Now `atLocal` sets the clock time on the date and `shiftDays` moves by calendar days (`src/planner/plan.ts`). `tests/plannerDst.test.ts` runs in Asia/Jerusalem around 26 March and 31 October 2027 (failed before the fix). Calendar exports were already in UTC and are unaffected.
 - [x] `docs/technion-playbook.md`: a one-class pilot plan (message to the class, what testers try, collecting anonymous reports, what to watch, Technion specifics).
+- [x] Tel Aviv feedback: (1) a pasted link failed when "Copy link address" wasn't offered: `extractAppLink` now finds the link anywhere in the text, including inside Chrome's "Copy link to highlight" address (URL-encoded) and in copied text; test with a path site (`moodle.tau.ac.il/2026`). (2) The extension download was hidden at the bottom under "paste token" for SSO institutions: now a "Want one click?" panel with the download sits in the main connect section.
 - [x] Keyboard shortcuts: `g` + d/c/g/r/f/s and `?` for a help window (focus trap, Esc). Uses the physical key, so it works on a Hebrew layout; off while typing in a field. Tests in `tests/keys.test.ts`; checked in a browser.
 
