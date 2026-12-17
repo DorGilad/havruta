@@ -285,6 +285,16 @@ describe("anonymous debug log", () => {
     for (const secret of ["0123456789abcdef0123456789abcdef", "sk-ant", "AIzaSy", "dor@campus", "nsec1q", '"token":"abc"']) expect(out, secret).not.toContain(secret);
     expect(out).toContain("wsfunction=x");
   });
+
+  it("removes sessions, user ids, auth headers and passwords from network errors", () => {
+    const err = new Error('TypeError: fetch failed POST https://moodle.example.ac.il/login/token.php username=dor&password=Hunter2!x&service=moodle_mobile_app '
+      + 'sesskey=AbC123xYz userid=4242 Cookie: MoodleSession=deadbeefcafe; other=1\nAuthorization: Bearer eyJhbGciOi.short.tok '
+      + '{"userid":4242,"fullname":"Dor G","email":"a@b.co","password":"pw"} contact dor.gilad@gmail.com');
+    const out = scrub(`${err.name}: ${err.message}`);
+    for (const leak of ["Hunter2", "AbC123xYz", "4242", "deadbeefcafe", "eyJhbGciOi", "Dor G", "a@b.co", '"pw"', "dor.gilad", "username=dor"]) expect(out, leak).not.toContain(leak);
+    expect(out).toContain("service=moodle_mobile_app");
+    expect(out).toContain("moodle.example.ac.il");
+  });
 });
 
 describe("vault recovery and migration", () => {

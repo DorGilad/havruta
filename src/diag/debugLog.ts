@@ -12,8 +12,11 @@ const ring: string[] = [];
 /** Remove anything that could identify the user or unlock their accounts. Names are replaced separately. */
 export function scrub(text: string): string {
   return text
-    .replace(/\b(wstoken|authtoken|token|privatetoken|apikey|api_key|key|password|passport)=([^&\s"']+)/gi, "$1=[removed]")
-    .replace(/("(?:token|privatetoken|apiKey|api_key|password|authtoken|wstoken|key|secret|nsec)"\s*:\s*")[^"]*"/gi, '$1[removed]"')
+    .replace(/\b(authorization|cookie|set-cookie|x-api-key|x-goog-api-key)\s*:\s*[^\n]*/gi, "$1: [removed]")
+    .replace(/\bbearer\s+[^\s"',]+/gi, "Bearer [removed]")
+    .replace(/\b(MoodleSession\w*)=([^;\s"']+)/g, "$1=[removed]")
+    .replace(/\b(wstoken|authtoken|token|privatetoken|apikey|api_key|key|password|passport|sesskey|username|userid|user_id)=([^&\s"']+)/gi, "$1=[removed]")
+    .replace(/("(?:token|privatetoken|apiKey|api_key|password|authtoken|wstoken|key|secret|nsec|sesskey|username|fullname|email|userid)"\s*:\s*)("[^"]*"|\d+)/gi, '$1"[removed]"')
     .replace(/\bsk-[A-Za-z0-9_-]{8,}/g, "[api-key]")
     .replace(/\bAIza[0-9A-Za-z_-]{20,}/g, "[api-key]")
     .replace(/\bnsec1[0-9a-z]{20,}/g, "[nostr-key]")

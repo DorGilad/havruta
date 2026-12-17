@@ -6,7 +6,7 @@
  * Security: only forwards to hosts listed in ALLOWED_HOSTS (comma-separated env var),
  * only to Moodle web-service paths, and never stores anything.
  */
-const PATHS = new Set(["/login/token.php", "/webservice/rest/server.php", "/webservice/upload.php"]);
+const PATHS = new Set(["/login/token.php", "/webservice/rest/server.php", "/webservice/upload.php", "/lib/ajax/service-nologin.php"]);
 
 export default {
   async fetch(request, env) {
@@ -21,7 +21,7 @@ export default {
     const url = new URL(request.url);
     const target = url.searchParams.get("target");
     const path = url.searchParams.get("path");
-    if (!target || !path || !PATHS.has(path)) return new Response("Bad request", { status: 400, headers: cors });
+    if (!target || !path || !PATHS.has(path.split("?")[0])) return new Response("Bad request", { status: 400, headers: cors });
 
     const host = new URL(target).hostname;
     const allowed = (env.ALLOWED_HOSTS || "").split(",").map((h) => h.trim()).filter(Boolean);

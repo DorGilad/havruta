@@ -65,7 +65,7 @@ export function SettingsPage() {
           </summary>
           <div className="space-y-3 border-t border-slate-100 p-5">
             <RelaysInput />
-            <KVInput k="settings.proxyUrl" label={t("settings.proxy")} ltr hint={t("common.optional")} />
+            <ProxyInput />
             <TurnInput />
             <KVInput k="settings.adManifestUrl" label={t("settings.ads")} ltr hint="./ads/manifest.json" />
           </div>
@@ -86,6 +86,25 @@ function KVInput({ k, label, ltr, hint }: { k: string; label: string; ltr?: bool
   const [v, setV] = useState("");
   useEffect(() => { getKV<string>(k, "").then(setV); }, [k]);
   return <Field label={label} hint={hint}><Input dir={ltr ? "ltr" : undefined} value={v} onChange={(e) => setV(e.target.value)} onBlur={() => setKV(k, v.trim())} /></Field>;
+}
+
+/** Personal CORS proxy: https only, with a plain warning about what a proxy can see. */
+function ProxyInput() {
+  const { t } = useTranslation();
+  const [v, setV] = useState("");
+  useEffect(() => { getKV<string>("settings.proxyUrl", "").then(setV); }, []);
+  const bad = v.trim() !== "" && !/^https:\/\/[^/\s]+/i.test(v.trim());
+  return (
+    <div className="space-y-1.5">
+      <Field label={t("settings.proxy")} hint={bad ? `⚠ ${t("settings.proxyHttps")}` : t("common.optional")}>
+        <Input dir="ltr" type="url" placeholder="https://my-proxy.example.workers.dev" value={v} aria-invalid={bad}
+          onChange={(e) => setV(e.target.value)} onBlur={() => setKV("settings.proxyUrl", v.trim())} />
+      </Field>
+      <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 ring-1 ring-amber-200">🛡️ {t("settings.proxyWarn")}{" "}
+        <a className="font-medium underline" href="https://github.com/havruta-app/havruta-app.github.io/blob/main/tools/moodle-proxy-worker.js" target="_blank" rel="noopener noreferrer">{t("settings.proxyTemplate")}</a>
+      </p>
+    </div>
+  );
 }
 
 /** Optional TURN server for live study rooms on networks that block direct peer connections. */

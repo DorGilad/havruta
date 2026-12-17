@@ -4,10 +4,13 @@ import { courseHash, semesterFromStart } from "../crypto/hash";
 import { AuthExpiredError, MoodleClient, isAuthError, requestToken } from "./client";
 import { getKV, setKV } from "../db/db";
 import { decodeEntities } from "../util/text";
-import { classifyRoles, normaliseName, roleFromAdminOptions, type CourseRole } from "./roles";
+import { classifyRoles, normaliseName, roleFromAdminOptions, type CourseRole, type RoleMap } from "./roles";
+import { institutionById } from "./institutions";
 
 export async function proxyUrl(): Promise<string | undefined> {
-  return (await getKV<string>("settings.proxyUrl", "")) || undefined;
+  const url = (await getKV<string>("settings.proxyUrl", "")).trim();
+  // Only https: a proxy sees every request that passes through it, tokens included.
+  return /^https:\/\/[^/\s]+/i.test(url) ? url : undefined;
 }
 
 export async function clientFor(account: Account): Promise<MoodleClient> {
@@ -74,7 +77,7 @@ export async function syncAccount(account: Account, onProgress?: (msg: string) =
   }
   const partial: string[] = [];
   onProgress?.("roles");
-  const roles = await detectRoles(client, account.userId, courses.map((c) => c.id));
+  const roles = await detectRoles(client, account.userId, courses.map((c) => c.id), institutionById(account.institutionId)?.customRoleMap);
   for (const c of courses) {
     const id = `${account.id}:${c.id}`;
     const prev = await db.courses.get(id);
@@ -193,14 +196,14 @@ export async function syncCourseContents(courseId: string) {
 }
 
 /** My role per course: profile roles first, then the course administration options as a fallback. */
-export async function detectRoles(client: Awaited<ReturnType<typeof clientFor>>, userId: number, courseIds: number[]) {
+export async function detectRoles(client: Awaited<ReturnType<typeof clientFor>>, userId: number, courseIds: number[], roleMap?: RoleMap) {
   const out = new Map<number, { role: CourseRole; names: string[] }>();
   if (!courseIds.length) return out;
   // One request per course: the API silently drops profiles it may not show, so order can't be trusted.
   await Promise.all(courseIds.map(async (courseId) => {
     try {
       const [p] = await client.myCourseProfiles(userId, [courseId]);
-      if (p?.roles?.length) out.set(courseId, { role: classifyRoles(p.roles), names: p.roles.map((r) => r.name || r.shortname) });
+      if (p?.roles?.length) out.set(courseId, { role: classifyRoles(p.roles, roleMap), names: p.roles.map((r) => r.name || r.shortname) });
     } catch (e) {
       console.warn("course profile unavailable", courseId, e);
     }

@@ -26,6 +26,18 @@ export interface Institution {
   ssoWantsUrl?: string;
   /** i18n key under "inst." for a short note shown under the Moodle address */
   notes?: string;
+  /** Day this entry was last confirmed against the live site (YYYY-MM-DD). */
+  lastVerifiedAt?: string;
+  /** Whether the browser may call the site's web services directly. "unknown" until someone checks. */
+  corsStatus?: "direct" | "needs-proxy" | "unknown";
+  /** Custom role names at this institution (normalised label → role), checked before the built-in patterns. */
+  customRoleMap?: import("./roles").RoleMap;
+  /** Patterns removed from a course's short name to get its code across semesters (see canonical course id). */
+  canonicalCodeRules?: RegExp[];
+}
+
+export function institutionById(id: string): Institution | undefined {
+  return INSTITUTIONS.find((i) => i.id === id);
 }
 
 /**

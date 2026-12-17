@@ -93,7 +93,7 @@
     "synced_one": "🔄 Synced. 1 course up to date",
     "synced_other": "🔄 Synced. {{count}} courses up to date",
     "emptyTitle": "Let's connect your courses",
-    "emptyHint": "Takes under a minute. On a computer with Chrome, the Havruta extension does it in one click.",
+    "emptyHint": "Takes under a minute and needs no install: sign in to Moodle and copy one link. Connect your phone later from the computer with one QR scan.",
     "stats": {
       "courses": "Courses",
       "week": "Due this week",
@@ -324,7 +324,10 @@
       "checks": "Checks",
       "advanced": "Advanced",
       "data": "Data"
-    }
+    },
+    "proxyHttps": "The address must start with https://. Any other address is ignored.",
+    "proxyWarn": "A proxy sees every request that passes through it, including your Moodle token. Use only a personal proxy of your own, never someone else’s.",
+    "proxyTemplate": "Ready Cloudflare Worker template"
   },
   "ads": {
     "sponsored": "Sponsored",
@@ -1062,5 +1065,43 @@
         "prompt": "Write 5 short self-check questions on what we covered in the session."
       }
     ]
+  },
+  "precheck": {
+    "run": "Check this address before connecting",
+    "running": "Checking…",
+    "privacy": "The check sends no username, password or token. It only asks Moodle for its public settings.",
+    "status": {
+      "ok": "OK",
+      "warn": "Warning",
+      "fail": "Failed"
+    },
+    "step": {
+      "url": "Valid, secure address (https)",
+      "reach": "The site is reachable from the browser (Moodle answers)",
+      "mobile": "Moodle app access is enabled at the institution",
+      "login": "App login type",
+      "token": "Username and password login is reachable",
+      "rest": "The data interface (web services) is reachable"
+    },
+    "login": {
+      "app": "inside the app",
+      "browser": "through the browser",
+      "embedded": "embedded browser",
+      "?": "unknown"
+    },
+    "advice": {
+      "OK": "Everything looks fine.",
+      "BAD_URL": "The address is not valid. Copy it from the address bar while you are in Moodle, e.g. https://moodle.example.edu",
+      "NOT_HTTPS": "The address must start with https://",
+      "UNREACHABLE": "The browser could not reach the site. Check the address and your connection. If the address is right, the institution probably blocks browser access (CORS): you can set a personal proxy in Settings → Advanced.",
+      "NOT_MOODLE": "No Moodle was found at this address, or it is very old. Check the address: sometimes it ends with a folder such as /moodle.",
+      "WS_OFF": "The institution has turned web services off, so connecting from outside Moodle is not possible. Only the institution’s Moodle administrators can change this.",
+      "MOBILE_OFF": "The institution has turned Moodle app access off, so connecting from outside Moodle is not possible. Only the institution’s Moodle administrators can change this.",
+      "MAINTENANCE": "The site is in maintenance mode. Try again later.",
+      "BLOCKED": "Some Moodle interfaces are blocked for browsers (CORS). You can set a personal proxy in Settings → Advanced.",
+      "BROWSER_LOGIN": "This site logs in through the browser: use \"Connect without an extension\" (copy a link) or the extension.",
+      "RELOGIN": "This site is set to log in \"inside the app\". If you have a Moodle password, try username and password. If you sign in through your institution’s login page, use connect-without-extension with sign out and sign in again.",
+      "PASSWORD_LOGIN": "Sign in with your username and password."
+    }
   }
 }

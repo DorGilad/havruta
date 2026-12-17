@@ -6,12 +6,35 @@ export interface MoodleRole { roleid?: number; name?: string; shortname?: string
 // Covers Moodle defaults (editingteacher, teacher, manager) plus common custom roles,
 // including Hebrew names used by Israeli institutions (מרצה, מתרגל/ת, עוזר/ת הוראה, בודק/ת).
 // "teacher" anywhere also catches custom roles such as teacher_ne or assistantteacher.
-const STAFF = /(teacher|manager|coursecreator|^ta$|^ta[\s_-]|[\s_-]ta$|assist|tutor|grader|checker|marker|lecturer|instructor|professor|faculty|staff|מרצה|מתרגל|עוזר|עוזרת|בודק|בודקת|מנחה|מדריך|מדריכה|אחראי|סגל|צוות|מורה)/i;
-const STUDENT = /(student|learner|סטודנט|תלמיד)/i;
+const STAFF = /(teacher|manager|coursecreator|^ta$|^ta |\bta$|assist|tutor|grader|checker|marker|lecturer|instructor|professor|faculty|staff|מרצה|מתרגל|עוזר|עוזרת|בודק|בודקת|מנחה|מדריך|מדריכה|אחראי|מרכז|מרכזת|רכז|רכזת|סגל|צוות|מורה)/i;
+const STUDENT = /(student|learner|סטודנט|תלמיד|לומד|לומדת)/i;
 
-export function classifyRoles(roles: MoodleRole[]): CourseRole {
-  const labels = roles.flatMap((r) => [r.shortname ?? "", r.name ?? ""]).filter(Boolean);
+/**
+ * Role label in a comparable form: Unicode-normalised, lowercase, without Hebrew niqqud/cantillation,
+ * without gershayim/quotes, and with "/", ".", "-", "_" and repeated spaces turned into one space.
+ * "מתרגל/ת" → "מתרגל ת", "מרצה אחראי/ת" → "מרצה אחראי ת", "Teaching-Assistant" → "teaching assistant".
+ */
+export function normalizeRole(label: string): string {
+  return label
+    .normalize("NFKD")
+    .replace(/[\u0591-\u05C7]/g, "")
+    .replace(/[\u05F3\u05F4"'`’‘“”]/g, "")
+    .toLowerCase()
+    .replace(/[\/.,;:()\[\]_-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Per-institution names for custom roles, keyed by the normalised label (see normalizeRole). */
+export type RoleMap = Record<string, CourseRole>;
+
+export function classifyRoles(roles: MoodleRole[], custom: RoleMap = {}): CourseRole {
+  const labels = roles.flatMap((r) => [r.shortname ?? "", r.name ?? ""]).filter(Boolean).map(normalizeRole);
+  const customMap = Object.fromEntries(Object.entries(custom).map(([k, v]) => [normalizeRole(k), v]));
+  const mapped = labels.map((l) => customMap[l]).filter(Boolean);
+  if (mapped.includes("staff")) return "staff";
   if (labels.some((l) => STAFF.test(l))) return "staff";
+  if (mapped.includes("student")) return "student";
   if (labels.some((l) => STUDENT.test(l))) return "student";
   return "unknown";
 }

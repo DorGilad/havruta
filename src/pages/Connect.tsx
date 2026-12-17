@@ -1,3 +1,4 @@
+import { AddressCheck } from "../components/AddressCheck";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { INSTITUTIONS, resolveBaseUrl } from "../moodle/institutions";
@@ -142,6 +143,7 @@ export function Connect() {
         <Field label={t("connect.siteUrl")} hint={inst && !inst.verified ? `⚠ ${t("common.unverified")}` : inst?.notes ? t(`inst.${inst.notes}`, { defaultValue: inst.notes }) : undefined}>
           <Input dir="ltr" type="url" required value={siteUrl} onChange={(e) => setSiteUrl(e.target.value)} />
         </Field>
+        <AddressCheck siteUrl={siteUrl} onCanonical={setSiteUrl} />
         {!browserLogin && <Alert tone="info">🔑 {t("connect.passwordSite")}</Alert>}
         {relogin && !inst?.ssoWantsUrl && <Alert tone="info">🔁 {t("connect.link.reloginSite")}</Alert>}
         {hasExt && browserLogin && (
