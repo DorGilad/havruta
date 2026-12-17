@@ -4,9 +4,9 @@
 **RESUME_HERE**
 - Phase: 3 (collaboration and staff tools)
 - Phase 3 next: 3.1 room notes merge (Lamport, 3-peer test)
-- Tests: 230 passed (33 files)
-- Initial bundle: JS 453.8 KB raw / 143.2 KB gzip · CSS 77.8 KB raw / 14.5 KB gzip (`npm run check:bundle`)
-- Last commit: 6d00411
+- Tests: 230 passed (31 files)
+- Initial bundle: JS 453.8 KB raw / 143.2 KB gzip · CSS 78.6 KB raw / 14.7 KB gzip (`npm run check:bundle`)
+- Last commit: 0ceee20
 - Push policy for this run: commit only, no push (the run's instructions say not to push unless asked)
 <!-- /RESUME_HERE -->
 
