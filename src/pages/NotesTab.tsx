@@ -9,6 +9,7 @@ import { normalize } from "../search/fuzzy";
 import { toast } from "../components/fx";
 import { Syllabus } from "../components/Syllabus";
 import { SheetPaper, usePrintSheet } from "../components/SheetPaper";
+import { ShareButton } from "../share/ShareButton";
 
 const uid = () => crypto.randomUUID();
 const ago = (t: number, lang: string) => new Intl.DateTimeFormat(lang, { dateStyle: "short", timeStyle: "short" }).format(t);
@@ -231,6 +232,8 @@ function CheatSheet({ notes, courseName, onClose }: { notes: Note[]; courseName:
         <h2 className="flex-1 text-lg font-bold">🖨️ {t("notes.sheet")}</h2>
         <Button variant="subtle" onClick={onClose}>{t("notes.backToNotes")}</Button>
         <Button onClick={() => window.print()} disabled={!groups.length}>🖨️ {t("notes.printSheet")}</Button>
+        <ShareButton disabled={!groups.length} build={() => ({ v: 1, t: "cheatsheet", title: t("shareItem.sheetTitle", { course: courseName }), course: courseName || undefined,
+          cols: cols as 2 | 3 | 4, pt, dir, titles, groups: groups.map((g) => ({ unit: g.unit, notes: g.notes.map((n) => ({ title: n.title, body: n.body })) })) })} />
       </div>
       <div className="no-print flex flex-wrap items-center gap-3 rounded-xl bg-slate-50 p-3 text-xs">
         <label className="flex items-center gap-1">{t("notes.columns")}

@@ -158,7 +158,7 @@ export function CoursePage({ courseId }: { courseId: string }) {
       {tab === "exams" && <CourseCode courseId={course.id} code={course.courseCode} />}
       {tab === "exams" && <Feed key="exams" exams courseHash={course.courseHash} courseKey={course.courseKey} context={`${course.fullname} ${course.shortname}`} staffName={staffName} showAds={false} />}
       {tab === "notes" && <Suspense fallback={<MaterialsSkeleton />}><NotesTab courseId={courseId} courseName={course.fullname} open={params.get("note") ?? undefined} /></Suspense>}
-      {tab === "study" && <Suspense fallback={<MaterialsSkeleton />}><StudyTab courseId={courseId} files={studyFiles} /></Suspense>}
+      {tab === "study" && <Suspense fallback={<MaterialsSkeleton />}><StudyTab courseId={courseId} files={studyFiles} courseName={course.fullname} /></Suspense>}
       {tab === "ai" && (
         <AiChat key={`${courseId}:${isStaff}`} scope={`course:${courseId}`} about={`${course.fullname} (${course.shortname})`} who={isStaff ? "staff" : "student"}
           contextLabel={isStaff ? t("chat.courseCtxStaff") : t("chat.courseCtx", { n: sections?.length ?? 0 })}

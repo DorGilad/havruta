@@ -67,3 +67,28 @@ describe("quiz score", () => {
     expect(scoreQuiz(qs, [null, ""]).correct).toBe(0);
   });
 });
+
+import { quizProblems, upsertQuiz, MAX_SAVED, type SavedQuiz } from "../src/study/quizzes";
+describe("saved quizzes", () => {
+  it("replaces by id, keeps newest first and caps the list", () => {
+    const q = (id: string, at: number): SavedQuiz => ({ id, title: id, qs: [], at });
+    expect(upsertQuiz([q("a", 1), q("b", 2)], q("a", 3)).map((x) => x.id)).toEqual(["a", "b"]);
+    expect(upsertQuiz(Array.from({ length: MAX_SAVED }, (_, i) => q(`x${i}`, i)), q("new", 999))).toHaveLength(MAX_SAVED);
+  });
+  it("flags incomplete hand-written questions", () => {
+    expect(quizProblems([{ q: "ok", options: ["a", "b"], answer: 1, explain: "" }, { q: "", answer: "x", explain: "" }, { q: "one option", options: ["a"], answer: 0, explain: "" }, { q: "open", answer: " ", explain: "" }])).toEqual([1, 2, 3]);
+  });
+});
+
+import { describePaste, pasteSummary } from "../src/moodle/linkLogin";
+describe("pasted sign-in link", () => {
+  it("names what was pasted instead of ignoring it", () => {
+    expect(describePaste("moodlemobile://token=YWJjOjo6ZGVmZ2hpams=")).toBe("app");
+    expect(describePaste("https://moodle.tau.ac.il/2026/admin/tool/mobile/launch.php?service=x#:~:text=Click%20here%20to%20launch%20the%20app")).toBe("highlight");
+    expect(describePaste("https://moodle.tau.ac.il/2026/admin/tool/mobile/launch.php?service=moodle_mobile_app&passport=1")).toBe("pageUrl");
+    expect(describePaste("https://example.com/x")).toBe("url");
+    expect(describePaste("Click here to launch the app")).toBe("text");
+    expect(describePaste("   ")).toBe("empty");
+    expect(pasteSummary("Click here")).toBe("text · 10 chars"); // never the text itself
+  });
+});

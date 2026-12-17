@@ -1,0 +1,84 @@
+/**
+ * Share a cheat sheet, deck or quiz: a link that carries the item itself, a ready WhatsApp message in the
+ * interface language, and a .havruta.json file as a fallback. Loaded only when the dialog opens.
+ */
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
+import { useFocusTrap } from "../components/useFocusTrap";
+import { Alert, Button, Textarea } from "../components/ui";
+import { toast } from "../components/fx";
+import { whatsappUrl } from "../social/share";
+import { encodeItem, fileName, shareUrl, toFile } from "./codec";
+import { LIMITS, type SharedItem } from "./payload";
+
+export function shareCount(item: SharedItem): number {
+  return item.t === "deck" ? item.cards.length : item.t === "quiz" ? item.qs.length : item.groups.reduce((n, g) => n + g.notes.length, 0);
+}
+
+async function copy(text: string): Promise<boolean> {
+  try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
+}
+
+export default function ShareDialog({ item, onClose }: { item: SharedItem; onClose: () => void }) {
+  const { t } = useTranslation();
+  const box = useRef<HTMLDivElement>(null);
+  useFocusTrap(box, true, onClose);
+  const [link, setLink] = useState<string | null>(null);
+  const [tooBig, setTooBig] = useState(false);
+  const [err, setErr] = useState("");
+  const [msg, setMsg] = useState(() => t(`shareItem.msg.${item.t}`, { n: shareCount(item), course: item.course || item.title }));
+  const [manual, setManual] = useState("");
+
+  useEffect(() => {
+    encodeItem(item).then((p) => { if (p.length > LIMITS.linkChars) setTooBig(true); else setLink(shareUrl(p)); },
+      (e: Error) => setErr(e.message === "TOO_LARGE" ? t("shareItem.huge") : t("shareItem.failed")));
+  }, [item, t]);
+
+  const full = link ? `${msg.trim()} ${link}` : "";
+  const doCopy = async (text: string) => { if (await copy(text)) toast(t("common.copied")); else setManual(text); };
+  const download = () => {
+    const url = URL.createObjectURL(toFile(item));
+    const a = Object.assign(document.createElement("a"), { href: url, download: fileName(item) });
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-0 sm:items-center sm:p-4" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div ref={box} role="dialog" aria-modal="true" aria-labelledby="share-title" tabIndex={-1}
+        className="max-h-[90dvh] w-full max-w-md space-y-3 overflow-y-auto rounded-t-2xl bg-white p-4 shadow-xl sm:rounded-2xl" style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}>
+        <div className="flex items-center gap-2">
+          <h2 id="share-title" className="flex-1 font-bold">📤 {t("shareItem.title", { kind: t(`shared.kind.${item.t}`) })}</h2>
+          <button type="button" onClick={onClose} className="min-h-9 rounded-lg px-2 text-slate-500 hover:bg-slate-100" aria-label={t("common.close")}>✕</button>
+        </div>
+        {err && <Alert tone="error">{err}</Alert>}
+        {tooBig && <Alert tone="warn">{t("shareItem.tooBig")}</Alert>}
+        {link && (
+          <>
+            <label className="block text-xs font-medium text-slate-600" htmlFor="share-msg">{t("shareItem.message")}</label>
+            <Textarea id="share-msg" rows={3} dir="auto" value={msg} onChange={(e) => setMsg(e.target.value)} />
+            <div className="grid gap-2">
+              <a className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#25D366] px-4 font-semibold text-white" href={whatsappUrl(full)} target="_blank" rel="noopener noreferrer">💬 {t("shareItem.whatsapp")}</a>
+              {typeof navigator.share === "function" && (
+                <Button variant="subtle" onClick={() => navigator.share({ title: item.title, text: msg.trim(), url: link }).catch(() => {})}>📲 {t("shareItem.native")}</Button>
+              )}
+              <div className="grid grid-cols-2 gap-2">
+                <Button variant="subtle" onClick={() => void doCopy(full)}>📋 {t("shareItem.copyAll")}</Button>
+                <Button variant="subtle" onClick={() => void doCopy(link)}>🔗 {t("shareItem.copyLink")}</Button>
+              </div>
+            </div>
+            {manual && (
+              <div className="space-y-1">
+                <p className="text-xs text-slate-500">{t("shareItem.copyManual")}</p>
+                <Textarea readOnly rows={3} value={manual} onFocus={(e) => e.currentTarget.select()} autoFocus dir="ltr" />
+              </div>
+            )}
+            <p className="text-xs text-slate-500">{t("shareItem.privacy")}</p>
+          </>
+        )}
+        <Button variant="ghost" onClick={download}>⬇️ {t("shareItem.file")}</Button>
+      </div>
+    </div>,
+    document.body,
+  );
+}

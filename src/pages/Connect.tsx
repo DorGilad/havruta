@@ -9,7 +9,7 @@ import { INSTITUTIONS, resolveBaseUrl, accountLabel } from "../moodle/institutio
 import { connectAccount, syncAccount } from "../moodle/sync";
 import { MoodleError } from "../moodle/client";
 import { detectExtension, extensionOutdated, extensionVersion, ExtensionTokenError, requestTokenViaExtension } from "../moodle/extension";
-import { clearLinkLogin, looksLikeAppLink, pendingLinkLogin, readAppLink, startLinkLogin } from "../moodle/linkLogin";
+import { clearLinkLogin, describePaste, looksLikeAppLink, pasteSummary, pendingLinkLogin, readAppLink, startLinkLogin } from "../moodle/linkLogin";
 import { Alert, Button, Card, Field, Input, Select, Tabs, errMsg } from "../components/ui";
 import { go } from "../components/hooks";
 import { confetti, toast } from "../components/fx";
@@ -37,6 +37,8 @@ export function Connect() {
   const relogin = !!inst?.launchNeedsRelogin;
   // Copy-the-link login: started here, finished when the student pastes Moodle's app link.
   const [linkStarted, setLinkStarted] = useState(() => !!pendingLinkLogin());
+  // What went wrong with the pasted link, shown right under the paste field (never silently ignored).
+  const [linkMsg, setLinkMsg] = useState("");
   const [appLink, setAppLink] = useState("");
   useEffect(() => { detectExtension().then(setHasExt); }, []);
   // Reconnecting an account whose token expired: same institution and address, nothing to choose.
@@ -75,8 +77,17 @@ export function Connect() {
     setMsg(null);
   }
 
+  /** Any paste gets an answer: either it connects, or it says what was pasted instead of the app link. */
+  function onLinkInput(text: string) {
+    setAppLink(text);
+    const kind = describePaste(text);
+    if (kind === "app") { void finishLink(text); return; }
+    setLinkMsg(kind === "empty" ? "" : `${t(`connect.link.wrong.${kind}`)} (${pasteSummary(text)})`);
+  }
+
   async function finishLink(text: string) {
     if (!text.trim()) return;
+    setLinkMsg("");
     try {
       const { siteUrl: site, token: tok } = readAppLink(text);
       clearLinkLogin();
@@ -84,15 +95,15 @@ export function Connect() {
       await connect({ token: tok }, site);
     } catch (e) {
       const code = errMsg(e);
-      setMsg({ tone: "error", text: t(`connect.link.err.${code}`, { defaultValue: t("connect.link.err.BAD_LINK") }) });
+      setLinkMsg(t(`connect.link.err.${code}`, { defaultValue: t("connect.link.err.BAD_LINK") }));
     }
   }
 
   async function pasteLink() {
     try {
       const text = await navigator.clipboard.readText();
-      setAppLink(text);
-      await finishLink(text);
+      if (!text.trim()) { setLinkMsg(t("connect.link.wrong.empty")); return; }
+      onLinkInput(text);
     } catch {
       setMsg({ tone: "info", text: t("connect.link.pasteManually") });
     }
@@ -198,7 +209,8 @@ export function Connect() {
                   <Button type="button" onClick={pasteLink} disabled={busy || !linkStarted}>📋 {t("connect.link.paste")}</Button>
                 </div>
                 <Input dir="ltr" aria-label={t("connect.link.field")} placeholder="moodlemobile://token=…" value={appLink} disabled={!linkStarted || busy}
-                  onChange={(e) => { setAppLink(e.target.value); if (looksLikeAppLink(e.target.value)) void finishLink(e.target.value); }} />
+                  onChange={(e) => onLinkInput(e.target.value)} />
+                {linkMsg && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{linkMsg}</div>}
               </div>
             </li>
           </ol>

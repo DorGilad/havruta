@@ -167,9 +167,16 @@
       "step1relogin": "Open Moodle. If it says \"Plugin not configured or not available\", that is expected: sign out of Moodle (your picture at the top → Log out) and sign in again, within 15 minutes, in the same browser. Right after signing in, Moodle moves to the \"Confirmed\" page.",
       "step1sso": "First sign out of Moodle in this browser (your picture at the top → Log out). Then tap here: your institution's sign-in opens, sign in, and the \"Confirmed\" page appears right away. If you see \"Plugin not configured or not available\", you were still signed in: sign out and tap again.",
       "openDirect": "Open the usual way",
-      "step2alt": "No \"Copy link address\"? Select the whole link and copy it (Ctrl+C), or choose \"Copy link to highlight\". Havruta will find the right link inside.",
+      "step2alt": "Right-click exactly on the blue words of the link. If you only see \"Copy link to highlight\", that is not it: it copies the words, not the address. In that case the easiest way is the sign-in extension (below).",
       "extTitle": "Want one click? Install the browser extension",
-      "extBody": "The extension gets the link for you, including your university sign-in. It is not in the Chrome Web Store yet, so you download a file and install it by hand. It takes a minute."
+      "extBody": "The extension gets the link for you, including your university sign-in. It is not in the Chrome Web Store yet, so you download a file and install it by hand. It takes a minute.",
+      "wrong": {
+        "highlight": "This is Chrome's \"link to highlight\": it holds only the link's words, not the link. Go back to the \"Confirmed\" page, right-click exactly on the blue words → \"Copy link address\".",
+        "pageUrl": "This is the address of the Moodle page, not the app link. On the \"Confirmed\" page, right-click the link → \"Copy link address\". The right link starts with moodlemobile://token=",
+        "url": "This is an ordinary link, not the app link. The right link starts with moodlemobile://token=",
+        "text": "This is text, not the link. Right-click the link itself → \"Copy link address\". The right link starts with moodlemobile://token=",
+        "empty": "The clipboard is empty: no link has been copied yet."
+      }
     },
     "passwordSite": "At this institution you sign in with your Moodle username and password, the same details as in the Moodle app. Works on phones too, no extension.",
     "extOutdated": "A newer version of the extension is available.",
@@ -2162,5 +2169,58 @@
     "challengeMsg": "I got {{score}}/{{total}} on the {{course}} quiz, beat that 👀",
     "right": "right",
     "wrong": "wrong"
+  },
+  "shareItem": {
+    "button": "Share",
+    "title": "Share {{kind}}",
+    "message": "Message (you can edit it)",
+    "whatsapp": "Send on WhatsApp",
+    "native": "Share…",
+    "copyAll": "Copy message + link",
+    "copyLink": "Copy link only",
+    "copyManual": "Automatic copying is not available here. Select and copy:",
+    "privacy": "The content itself is inside the link: anyone who gets it can see it. Nothing is uploaded to a server.",
+    "file": "Download as a .havruta.json file",
+    "tooBig": "This item is too large for a plain link. Download it as a file and send that on WhatsApp.",
+    "huge": "This item is too large to share.",
+    "failed": "Could not prepare the link.",
+    "deckTitle": "Flashcards — {{course}}",
+    "sheetTitle": "Cheat sheet — {{course}}",
+    "msg": {
+      "cheatsheet": "I made a cheat sheet for {{course}} — print it or edit it right in the browser (no sign-up):",
+      "deck": "I made {{n}} flashcards for {{course}} — practise right in the browser, no sign-up:",
+      "quiz": "I made a short {{n}}-question quiz for {{course}} — check if you are ready for the exam:"
+    }
+  },
+  "quizSaved": {
+    "title": "Saved quizzes",
+    "count": "{{n}} questions",
+    "play": "Practise",
+    "edit": "Edit",
+    "delete": "Delete",
+    "deleteConfirm": "Delete this quiz?",
+    "new": "New quiz by hand",
+    "save": "Save quiz",
+    "defaultTitle": "{{course}} quiz · {{date}}",
+    "aiNeedsFiles": "To make a quiz with AI, add course files above. You can also write a quiz by hand."
+  },
+  "quizEdit": {
+    "title": "Quiz by hand",
+    "name": "Quiz name",
+    "question": "Question",
+    "choice": "Multiple choice",
+    "open": "Open",
+    "option": "Answer {{n}}",
+    "correct": "Answer {{n}} is correct",
+    "markCorrect": "Mark the circle next to the correct answer.",
+    "addOption": "Another answer",
+    "answer": "Correct answer",
+    "explain": "Explanation (optional)",
+    "remove": "Remove question",
+    "addQ": "Another question",
+    "save": "Save",
+    "saved": "Quiz saved",
+    "fix": "The marked questions need text, a correct answer, or at least two options.",
+    "needName": "Give the quiz a name to save it."
   }
 }

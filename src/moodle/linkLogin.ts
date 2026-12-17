@@ -38,8 +38,9 @@ const FIND = /([a-z][a-z0-9+.-]*):\/\/token=([A-Za-z0-9+/=_%-]+)/i;
 /**
  * Finds the app link anywhere in pasted text. Besides the bare link this accepts:
  * - the link's text copied together with words around it (when the page shows it as text);
- * - Chrome's "Copy link to highlight", which gives the page address with the link URL-encoded
- *   in `#:~:text=…` (seen at Tel Aviv University, where "Copy link address" was not offered).
+ * - the link URL-encoded inside another address.
+ * Chrome's "Copy link to highlight" does NOT carry the link: it copies the page address plus the
+ * link's words ("Click here to launch the app"). describePaste() recognises that and says so.
  */
 export function extractAppLink(text: string): string | null {
   let s = (text ?? "").trim();
@@ -70,3 +71,18 @@ export function readAppLink(text: string, pending = pendingLinkLogin()): { siteU
   if (!signedFor(decoded.signature, pending.siteUrl, pending.passport)) throw new Error("WRONG_SITE");
   return { siteUrl: pending.siteUrl, token: decoded.token };
 }
+
+export type PasteKind = "app" | "highlight" | "pageUrl" | "url" | "text" | "empty";
+
+/** What was pasted, when it is not the app link, so the student is told what went wrong instead of nothing. */
+export function describePaste(text: string): PasteKind {
+  const s = (text ?? "").trim();
+  if (!s) return "empty";
+  if (extractAppLink(s)) return "app";
+  if (/#:~:text=/.test(s)) return "highlight";
+  if (/^https?:\/\/\S+$/i.test(s)) return /\/admin\/tool\/mobile\/launch\.php|\/login\/|\/my\/?|\/course\//i.test(s) ? "pageUrl" : "url";
+  return "text";
+}
+
+/** A description of a paste that is safe to show or send for help: kind and length, never the text. */
+export const pasteSummary = (text: string) => `${describePaste(text)} · ${(text ?? "").trim().length} chars`;

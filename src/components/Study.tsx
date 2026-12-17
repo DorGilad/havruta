@@ -18,6 +18,9 @@ import { parseSourceRef } from "../study/cite";
 import { Alert, Button, Card, Input, Select, Tabs, Textarea, errMsg } from "./ui";
 import { toast } from "./fx";
 import type { FileSource } from "./AiChat";
+import { ShareButton } from "../share/ShareButton";
+import { QuizEditor } from "./QuizEditor";
+import { deleteQuiz, listQuizzes, saveQuiz, type SavedQuiz } from "../study/quizzes";
 
 type Sub = "ask" | "cards" | "quiz";
 
@@ -45,22 +48,22 @@ function SourceRef({ text, onOpen }: { text: string; onOpen: (ref: string) => vo
 
 const money = (usd: number) => (usd < 0.01 ? "<$0.01" : `~$${usd.toFixed(2)}`);
 
-export function StudyTab({ courseId, files }: { courseId: string; files: FileSource[] }) {
+export function StudyTab({ courseId, files, courseName = "" }: { courseId: string; files: FileSource[]; courseName?: string }) {
   const { t } = useTranslation();
   const docs = useLiveQuery(() => db.studyDocs.where("courseId").equals(courseId).sortBy("addedAt"), [courseId]) ?? [];
   const [sub, setSub] = useState<Sub>("ask");
   return (
     <div className="space-y-4">
       <Materials courseId={courseId} files={files} docs={docs} />
-      {/* Cards work without material (import, own cards); asking and quizzes need indexed files. */}
-      <Tabs value={docs.length ? sub : "cards"} onChange={setSub} items={[
+      {/* Cards and quizzes work without material (import, own, saved); asking and AI generation need indexed files. */}
+      <Tabs value={!docs.length && sub === "ask" ? "cards" : sub} onChange={setSub} items={[
         ...(docs.length ? [{ id: "ask" as const, label: t("study.ask.tab"), icon: "❓" }] : []),
         { id: "cards", label: t("study.cards.tab"), icon: "🃏" },
-        ...(docs.length ? [{ id: "quiz" as const, label: t("study.quiz.tab"), icon: "📝" }] : []),
+        { id: "quiz" as const, label: t("study.quiz.tab"), icon: "📝" },
       ]} />
       {docs.length > 0 && sub === "ask" && <Ask courseId={courseId} />}
-      {(sub === "cards" || !docs.length) && <Cards courseId={courseId} docs={docs} />}
-      {docs.length > 0 && sub === "quiz" && <Quiz courseId={courseId} docs={docs} />}
+      {(sub === "cards" || (!docs.length && sub === "ask")) && <Cards courseId={courseId} docs={docs} courseName={courseName} />}
+      {sub === "quiz" && <Quiz courseId={courseId} docs={docs} courseName={courseName} />}
     </div>
   );
 }
@@ -260,7 +263,7 @@ function useGenerate(courseId: string) {
   return { busy, err, setErr, run, estimate };
 }
 
-function Cards({ courseId, docs }: { courseId: string; docs: StudyDoc[] }) {
+function Cards({ courseId, docs, courseName }: { courseId: string; docs: StudyDoc[]; courseName: string }) {
   const { t, i18n } = useTranslation();
   const cards = useLiveQuery(() => db.flashcards.where("courseId").equals(courseId).toArray(), [courseId]) ?? [];
   const cardPage = usePaged(cards, 50, courseId);
@@ -364,6 +367,8 @@ function Cards({ courseId, docs }: { courseId: string; docs: StudyDoc[] }) {
           <div className="flex flex-wrap items-center gap-2">
             <Button variant={due.length ? "primary" : "subtle"} disabled={!due.length} onClick={() => setSession(due)}>🃏 {t("study.cards.study", { count: due.length })}</Button>
             <Button variant="ghost" onClick={exportAnki}>⬇️ {t("study.cards.anki")}</Button>
+            {/* Only the card text travels: no review history, ease or due dates. */}
+            <ShareButton variant="ghost" build={() => ({ v: 1, t: "deck", title: t("shareItem.deckTitle", { course: courseName }), course: courseName || undefined, cards: cards.slice(0, 500).map((c) => ({ f: c.front, b: c.back, src: c.source })) })} />
             <span className="text-xs text-slate-500">{t("study.cards.total", { count: cards.length })}</span>
           </div>
           <div className="flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 p-2 text-sm">
@@ -466,13 +471,18 @@ function CramCards({ queue: start, onDone }: { queue: FlashCard[]; onDone: () =>
 
 interface QuizRun { questions: QuizQ[]; picks: (number | boolean | null)[]; checked: boolean }
 
-function Quiz({ courseId, docs }: { courseId: string; docs: StudyDoc[] }) {
+function Quiz({ courseId, docs, courseName }: { courseId: string; docs: StudyDoc[]; courseName: string }) {
   const { t, i18n } = useTranslation();
   const cite = useCite(courseId);
   const [docId, setDocId] = useState("");
   const [n, setN] = useState(8);
   const [est, setEst] = useState<{ usd: number; truncated: boolean } | null>(null);
   const [run, setRun] = useState<QuizRun | null>(null);
+  const [playing, setPlaying] = useState<SavedQuiz | null>(null);
+  const [editing, setEditing] = useState<SavedQuiz | "new" | null>(null);
+  const saved = useLiveQuery(() => listQuizzes(courseId), [courseId]) ?? [];
+  const quizItem = (title: string, qs: QuizQ[]) => ({ v: 1 as const, t: "quiz" as const, title, course: courseName || undefined, qs: qs.slice(0, 30) });
+  const start = (qz: SavedQuiz) => { setPlaying(qz); setRun({ questions: qz.qs, picks: qz.qs.map(() => null), checked: false }); };
   const [history, setHistory] = useState<{ at: number; score: number; total: number }[]>([]);
   const g = useGenerate(courseId);
   const system = studyPrompts.quiz(i18n.language, n);
@@ -485,6 +495,7 @@ function Quiz({ courseId, docs }: { courseId: string; docs: StudyDoc[] }) {
     if (out === null) return;
     const qs = validQuiz(parseJsonArray(out));
     if (!qs.length) { g.setErr(t("study.badJson")); return; }
+    setPlaying(null);
     setRun({ questions: qs, picks: qs.map(() => null), checked: false });
   }
 
@@ -501,15 +512,39 @@ function Quiz({ courseId, docs }: { courseId: string; docs: StudyDoc[] }) {
     setRun({ questions: wrong, picks: wrong.map(() => null), checked: false });
   }
 
+  if (editing) return (
+    <QuizEditor title={editing === "new" ? "" : editing.title} qs={editing === "new" ? undefined : editing.qs} onCancel={() => setEditing(null)}
+      onSave={async (title, qs) => { await saveQuiz(courseId, { id: editing === "new" ? undefined : editing.id, title, qs }); toast(t("quizEdit.saved")); setEditing(null); }} />
+  );
+
   return (
     <Card className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
+      {saved.length > 0 && !run && (
+        <div className="space-y-1">
+          <h3 className="text-sm font-semibold">📚 {t("quizSaved.title")}</h3>
+          <ul className="divide-y divide-slate-100 rounded-xl ring-1 ring-slate-200">
+            {saved.map((qz) => (
+              <li key={qz.id} className="flex flex-wrap items-center gap-2 p-2 text-sm">
+                <span className="min-w-0 flex-1 truncate font-medium" dir="auto">{qz.title}</span>
+                <span className="text-xs text-slate-500">{t("quizSaved.count", { n: qz.qs.length })}</span>
+                <Button variant="subtle" className="!py-1" onClick={() => start(qz)}>▶ {t("quizSaved.play")}</Button>
+                <ShareButton variant="ghost" build={() => quizItem(qz.title, qz.qs)} />
+                <button type="button" className="min-h-9 px-1 text-xs text-brand-700 hover:underline" onClick={() => setEditing(qz)}>✏️ {t("quizSaved.edit")}</button>
+                <button type="button" className="min-h-9 px-1 text-xs text-red-700 hover:underline" aria-label={t("quizSaved.delete")} onClick={() => { if (confirm(t("quizSaved.deleteConfirm"))) void deleteQuiz(courseId, qz.id); }}>✕</button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {!run && <Button variant="subtle" onClick={() => setEditing("new")}>✍️ {t("quizSaved.new")}</Button>}
+      {docs.length > 0 ? <div className="flex flex-wrap items-center gap-2">
         <DocPicker docs={docs} value={docId} onChange={setDocId} />
         <label className="flex items-center gap-1 text-sm">{t("study.quiz.count")}
           <Input type="number" min={3} max={20} value={n} onChange={(e) => setN(Math.max(3, Math.min(20, Number(e.target.value) || 8)))} className="w-20" />
         </label>
         <Button onClick={generate} disabled={g.busy}>{g.busy ? t("study.making") : `✨ ${t("study.quiz.make")}`}{!g.busy && est && ` (${money(est.usd)})`}</Button>
-      </div>
+      </div> : <p className="text-xs text-slate-500">{t("quizSaved.aiNeedsFiles")}</p>}
+      {playing && run && <p className="text-sm font-semibold" dir="auto">📝 {playing.title}</p>}
       {est?.truncated && <p className="text-xs text-amber-700">{t("study.truncated")}</p>}
       {g.err && <Alert tone="error">{g.err}</Alert>}
       {history.length > 0 && !run && <p className="text-xs text-slate-500">{t("study.quiz.last", { score: history[history.length - 1].score, total: history[history.length - 1].total })}</p>}
@@ -546,7 +581,9 @@ function Quiz({ courseId, docs }: { courseId: string; docs: StudyDoc[] }) {
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-semibold">{t("study.quiz.score", { score, total: run.questions.length })}</span>
               {score < run.questions.length && <Button variant="subtle" onClick={retryWrong}>🔁 {t("study.quiz.retryWrong")}</Button>}
-              <Button variant="ghost" onClick={() => setRun(null)}>{t("study.quiz.close")}</Button>
+              {!playing && <Button variant="subtle" onClick={async () => { const qz = await saveQuiz(courseId, { title: t("quizSaved.defaultTitle", { course: courseName, date: new Date().toLocaleDateString(i18n.language) }), qs: run.questions }); setPlaying(qz); toast(t("quizEdit.saved")); }}>💾 {t("quizSaved.save")}</Button>}
+              <ShareButton variant="ghost" build={() => quizItem(playing?.title ?? t("quizSaved.defaultTitle", { course: courseName, date: new Date().toLocaleDateString(i18n.language) }), run.questions)} />
+              <Button variant="ghost" onClick={() => { setRun(null); setPlaying(null); }}>{t("study.quiz.close")}</Button>
             </div>
           )}
         </div>
