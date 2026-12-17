@@ -233,10 +233,19 @@ export async function refreshStaffRoster(courseId: string): Promise<string[]> {
   if (!account) return [];
   try {
     const users = await (await clientFor(account)).enrolledUsers(course.moodleId);
-    const staff = users.filter((u) => u.roles?.length && classifyRoles(u.roles) === "staff").map((u) => normaliseName(u.fullname));
+    const staffUsers = users.filter((u) => (u.roles?.length && classifyRoles(u.roles) === "staff") || (u.id === account.userId && course.role === "staff"));
+    const staff = staffUsers.map((u) => normaliseName(u.fullname));
     if (course.role === "staff") staff.push(normaliseName(account.fullname));
     const roster = [...new Set(staff)];
     await setKV(`roster.${course.courseHash}`, roster);
+    // Key-bound verification: only staff profiles are read, so a student's own profile proves nothing.
+    const { keysFromProfile } = await import("../social/staffKey");
+    const keys: Record<string, string> = {};
+    for (const u of staffUsers) {
+      if (!u.description || !u.description.includes("havruta-staff-v1")) continue;
+      for (const k of await keysFromProfile(u.description.replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " "), course.courseHash, u.id)) keys[k] = u.fullname;
+    }
+    await setKV(`roster.keys.${course.courseHash}`, keys);
     return roster;
   } catch {
     return getKV<string[]>(`roster.${course.courseHash}`, []);

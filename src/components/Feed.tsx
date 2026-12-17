@@ -8,6 +8,7 @@ import { saveToCloud, shareToCloud } from "../cloud";
 import { AdSlot } from "../ads/AdSlot";
 import { Alert, Button, Input, Select, Textarea, errMsg, formatDate } from "./ui";
 import { Markdown } from "./Markdown";
+import { staffStatus, type StaffStatus } from "../social/staffStatus";
 import { ReportButton, useModeration } from "./ModerationUI";
 import { EXAM_KINDS, MOEDS, SEMESTERS, byQuestion, compareExams, matchesExam, type ExamFilter, type ExamMeta } from "../social/exams";
 
@@ -18,6 +19,8 @@ type Sort = "new" | "top";
 interface Ctx {
   lang: string;
   isStaff: (n?: string) => boolean;
+  /** Key-bound check for an author or a verifier (see social/staffKey). */
+  staffOf: (claimedName: string | undefined, pubkey: string) => StaffStatus;
   myStaffName?: string;
   moderated?: (p: Post) => boolean;
   onInfo: (s: string) => void;
@@ -36,14 +39,19 @@ function useAnchors(courseHash: string) {
   }, [courseHash]) ?? { units: [], assignments: [] };
 }
 
-const verifiedCount = (p: Post, isStaff: (n?: string) => boolean) => Object.values(p.staffVerifications ?? {}).filter((n) => isStaff(n)).length;
+type StaffOf = Ctx["staffOf"];
+/** A verification counts when it comes from a verified staff key, or from a staff name that has no registered key. */
+const trustedVerifiers = (p: Post, staffOf: StaffOf) => Object.entries(p.staffVerifications ?? {}).filter(([pk, n]) => { const s = staffOf(n, pk); return s === "verified" || s === "name"; });
+const verifiedCount = (p: Post, staffOf: StaffOf) => trustedVerifiers(p, staffOf).length;
 
 /** `staffName` is set when I am teaching staff in this course (my Moodle full name). */
 /** With `exams`, the feed shows only past exams and reconstructions, with their own filters and composer. */
 export function Feed({ courseHash, context, groupId, showAds = true, staffName, exams = false }: { courseHash: string; context: string; groupId?: string; showAds?: boolean; staffName?: string; exams?: boolean }) {
   const { t, i18n } = useTranslation();
   const roster = useLiveQuery(() => getKV<string[]>(`roster.${courseHash}`, []), [courseHash]) ?? [];
+  const staffKeys = useLiveQuery(() => getKV<Record<string, string>>(`roster.keys.${courseHash}`, {}), [courseHash]) ?? {};
   const isStaff = (name?: string) => !!name && roster.includes(normaliseName(name));
+  const staffOf: StaffOf = (name, pk) => staffStatus(name, pk, roster, staffKeys, normaliseName);
   const [filter, setFilter] = useState<PostKind | "all">("all");
   const [tag, setTag] = useState("");
   const [sort, setSort] = useState<Sort>("new");
@@ -68,13 +76,13 @@ export function Feed({ courseHash, context, groupId, showAds = true, staffName, 
   for (const p of visible) if (p.parentId) replies.set(p.parentId, [...(replies.get(p.parentId) ?? []), p]);
   const top = visible
     .filter((p) => !p.parentId && (exams
-      ? p.kind === "past_exam" && matchesExam(p.exam, examFilter, verifiedCount(p, isStaff) > 0)
+      ? p.kind === "past_exam" && matchesExam(p.exam, examFilter, verifiedCount(p, staffOf) > 0)
       : p.kind !== "past_exam" && (filter === "all" || p.kind === filter)) && (!tag || p.tags.includes(tag)))
     .sort(sort === "new"
       ? exams ? (a, b) => compareExams(a.exam!, b.exam!) || b.createdAt - a.createdAt : (a, b) => b.createdAt - a.createdAt
-      : (a, b) => verifiedCount(b, isStaff) - verifiedCount(a, isStaff) || b.upvotes - a.upvotes || (replies.get(b.id)?.length ?? 0) - (replies.get(a.id)?.length ?? 0) || b.createdAt - a.createdAt);
+      : (a, b) => verifiedCount(b, staffOf) - verifiedCount(a, staffOf) || b.upvotes - a.upvotes || (replies.get(b.id)?.length ?? 0) - (replies.get(a.id)?.length ?? 0) || b.createdAt - a.createdAt);
 
-  const ctx: Ctx = { lang: i18n.language, isStaff, myStaffName: staffName, onInfo: setMsg, onTag: setTag, groupId, courseHash, moderated };
+  const ctx: Ctx = { lang: i18n.language, isStaff, staffOf, myStaffName: staffName, onInfo: setMsg, onTag: setTag, groupId, courseHash, moderated };
   const chip = (active: boolean) => `rounded-full px-3 py-1 text-xs ${active ? "bg-brand-700 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}`;
 
   return (
@@ -285,11 +293,11 @@ function ReplyComposer({ parent, ctx, onDone }: { parent: Post; ctx: Ctx; onDone
 function PostCard({ post, replies, ctx, nested = false }: { post: Post; replies: Post[]; ctx: Ctx; nested?: boolean }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  const authorIsStaff = ctx.isStaff(post.staffClaim);
-  const verifiers = Object.values(post.staffVerifications ?? {}).filter((n) => ctx.isStaff(n));
+  const authorStatus = ctx.staffOf(post.staffClaim, post.author);
+  const verifiers = trustedVerifiers(post, ctx.staffOf).map(([pk, n]) => ctx.staffOf(n, pk) === "verified" ? `${n} ✓` : n);
   const iVerified = !!ctx.myStaffName && Object.values(post.staffVerifications ?? {}).includes(ctx.myStaffName);
-  const answered = replies.some((r) => verifiedCount(r, ctx.isStaff) > 0);
-  const sortedReplies = replies.slice().sort((a, b) => verifiedCount(b, ctx.isStaff) - verifiedCount(a, ctx.isStaff) || b.upvotes - a.upvotes || a.createdAt - b.createdAt);
+  const answered = replies.some((r) => verifiedCount(r, ctx.staffOf) > 0);
+  const sortedReplies = replies.slice().sort((a, b) => verifiedCount(b, ctx.staffOf) - verifiedCount(a, ctx.staffOf) || b.upvotes - a.upvotes || a.createdAt - b.createdAt);
   const small = "!px-2 !py-1 text-xs";
 
   return (
@@ -297,7 +305,9 @@ function PostCard({ post, replies, ctx, nested = false }: { post: Post; replies:
       <header className="mb-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
         {!nested && <span className="rounded bg-brand-50 px-1.5 py-0.5 font-medium text-brand-700">{t(`feed.kind.${post.kind}`)}</span>}
         <span>{post.authorName || `${t("feed.anonymous")} ${post.author.slice(0, 6)}`}</span>
-        {authorIsStaff && <span className="rounded bg-violet-100 px-1.5 py-0.5 font-medium text-violet-800" title={t("roles.staffBadgeHint")}>🎓 {t("roles.staffBadge")}</span>}
+        {authorStatus === "verified" && <span className="rounded bg-violet-100 px-1.5 py-0.5 font-medium text-violet-800" title={t("staffKey.verifiedHint")}>🎓 {t("roles.staffBadge")} ✓</span>}
+        {authorStatus === "name" && <span className="rounded bg-violet-100 px-1.5 py-0.5 font-medium text-violet-800" title={t("roles.staffBadgeHint")}>🎓 {t("roles.staffBadge")}</span>}
+        {authorStatus === "impostor" && <span className="rounded bg-amber-100 px-1.5 py-0.5 font-medium text-amber-800" title={t("staffKey.impostorHint")}>⚠️ {t("staffKey.impostor")}</span>}
         <span>·</span>
         <time>{formatDate(post.createdAt * 1000, ctx.lang)}</time>
         {!nested && post.tags.map((tag) => <button key={tag} onClick={() => ctx.onTag(tag)} className="rounded bg-slate-100 px-1.5 hover:bg-slate-200">#{tag}</button>)}

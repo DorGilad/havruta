@@ -1458,5 +1458,27 @@
     "aboutQuestion": "Which question",
     "general": "General",
     "question": "Question {{n}}"
+  },
+  "staffKey": {
+    "title": "Teaching staff verification",
+    "active": "Verified by key",
+    "inactive": "Not verified by key yet",
+    "setup": "Set up",
+    "showAgain": "Show code",
+    "why": "Without it, anyone can type your name and get the 🎓 badge. Paste a personal code into your Moodle profile once, and students will see 🎓 ✓ only on posts you really wrote, and a warning on anyone posing as you.",
+    "step1": "Copy the code below.",
+    "step2": "In Moodle: my profile → Edit profile → \"Description\". Paste the code on its own line and save.",
+    "openProfile": "Open profile editing",
+    "step3": "Come back and click \"Check\". The code only fits this course; each course you teach has its own, and you can paste several one under another.",
+    "copy": "Copy",
+    "copied": "Copied ✓",
+    "safe": "The code is not a secret: it is a signature that links your Havruta key to your Moodle account in this course. It can’t be used to post as you.",
+    "check": "Check",
+    "checking": "Checking with Moodle…",
+    "ok": "Done: the code is in your profile and checks out. Your posts are now marked 🎓 ✓.",
+    "notFound": "The code wasn’t found in your profile. Make sure you saved the profile and pasted the whole code. If your institution hides profile descriptions, key verification can’t work there and the badge stays name-based.",
+    "verifiedHint": "This post is signed with the key this staff member registered in their Moodle profile for the course.",
+    "impostor": "Staff name, different key",
+    "impostorHint": "This name belongs to teaching staff in the course, but the post isn’t signed with the key they registered in their Moodle profile. Someone may be posing as them."
   }
 }

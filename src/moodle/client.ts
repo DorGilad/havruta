@@ -154,7 +154,7 @@ export class MoodleClient {
   }
 
   enrolledUsers(courseid: number) {
-    return this.call<{ id: number; fullname: string; roles?: { roleid: number; name: string; shortname: string }[] }[]>("core_enrol_get_enrolled_users", { courseid, options: [{ name: "userfields", value: "id,fullname,roles" }] });
+    return this.call<{ id: number; fullname: string; description?: string; roles?: { roleid: number; name: string; shortname: string }[] }[]>("core_enrol_get_enrolled_users", { courseid, options: [{ name: "userfields", value: "id,fullname,roles,description" }] });
   }
 
   /** My own profile in several courses at once, including my roles there. */

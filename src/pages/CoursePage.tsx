@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useOverrides } from "../components/Reminders";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, type Account, type Assignment, type CourseSection } from "../db/db";
+import { StaffKeyCard } from "../components/StaffKeyCard";
 import { clientFor, refreshStaffRoster, syncCourseContents, verifyMembership } from "../moodle/sync";
 import { RoleBadge } from "../components/RoleBadge";
 import { Feed } from "../components/Feed";
@@ -132,6 +133,7 @@ export function CoursePage({ courseId }: { courseId: string }) {
           <div className="space-y-3">{assignments.map((a) => <AssignmentCard key={a.id} a={a} lang={i18n.language} isStaff={isStaff} courseName={course.fullname} files={aiFiles} />)}</div>
       )}
       {tab === "grades" && course.role !== "staff" && <CourseGrades courseId={courseId} />}
+      {tab === "feed" && isStaff && account && <StaffKeyCard courseId={course.id} courseHash={course.courseHash} moodleUserId={account.userId} siteUrl={account.siteUrl} />}
       {tab === "feed" && <Feed courseHash={course.courseHash} context={`${course.fullname} ${course.shortname}`} staffName={staffName} />}
       {tab === "exams" && <Feed key="exams" exams courseHash={course.courseHash} context={`${course.fullname} ${course.shortname}`} staffName={staffName} showAds={false} />}
       {tab === "study" && <Suspense fallback={<MaterialsSkeleton />}><StudyTab courseId={courseId} files={studyFiles} /></Suspense>}
