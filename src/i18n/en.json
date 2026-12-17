@@ -1224,5 +1224,17 @@
       "medical": "Medical extension",
       "personal": "My date"
     }
+  },
+  "md": {
+    "copy": "Copy",
+    "copied": "Copied",
+    "bold": "Bold",
+    "code": "Inline code",
+    "math": "Math ($x^2$)",
+    "codeBlock": "Code block",
+    "sample": "text",
+    "write": "Write",
+    "preview": "Preview",
+    "nothing": "Nothing to show yet."
   }
 }

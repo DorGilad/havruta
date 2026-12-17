@@ -7,6 +7,7 @@ import { normaliseName } from "../moodle/roles";
 import { saveToCloud, shareToCloud } from "../cloud";
 import { AdSlot } from "../ads/AdSlot";
 import { Alert, Button, Input, Select, Textarea, errMsg, formatDate } from "./ui";
+import { Markdown } from "./Markdown";
 
 const KINDS: PostKind[] = ["summary", "question", "answer", "solution", "discussion"];
 const AD_EVERY = 8;
@@ -198,7 +199,7 @@ function Composer({ courseHash, groupId, staffName }: { courseHash: string; grou
         </Select>
         <Input placeholder={t("feed.titlePh")} value={title} onChange={(e) => setTitle(e.target.value)} className="flex-1" />
       </div>
-      <Textarea rows={3} placeholder={t("feed.bodyPh")} value={body} onChange={(e) => setBody(e.target.value)} />
+      <MdEditor rows={3} placeholder={t("feed.bodyPh")} value={body} onChange={setBody} />
       {staffName && (
         <label className="flex items-center gap-2 text-xs text-slate-600">
           <input type="checkbox" checked={asStaff} onChange={(e) => setAsStaff(e.target.checked)} />
@@ -249,7 +250,7 @@ function ReplyComposer({ parent, ctx, onDone }: { parent: Post; ctx: Ctx; onDone
   }
   return (
     <form onSubmit={submit} className="space-y-2">
-      <Textarea rows={2} placeholder={t("feed.replyPh")} value={body} onChange={(e) => setBody(e.target.value)} />
+      <MdEditor rows={2} placeholder={t("feed.replyPh")} value={body} onChange={setBody} />
       <div className="flex flex-wrap items-start justify-between gap-2">
         <AttachButton files={files} setFiles={setFiles} groupId={ctx.groupId} />
         <Button type="submit" className="!py-1 text-xs" disabled={!body.trim()}>{t("feed.sendReply")}</Button>
@@ -283,7 +284,7 @@ function PostCard({ post, replies, ctx, nested = false }: { post: Post; replies:
       </header>
       {verifiers.length > 0 && <div className="mb-1 text-xs font-medium text-emerald-700">✓ {t("roles.verifiedBy", { names: verifiers.join(", ") })}</div>}
       {post.title && <h3 className="font-semibold">{post.title}</h3>}
-      <p className="prose-pre text-sm text-slate-800">{post.body}</p>
+      <Markdown text={post.body} className="text-sm text-slate-800" />
       {post.attachments?.length ? (
         <ul className="mt-2 flex flex-wrap gap-2">
           {post.attachments.map((a) => (
@@ -331,4 +332,38 @@ function PostCard({ post, replies, ctx, nested = false }: { post: Post; replies:
 
 function formatSize(n: number) {
   return n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
+}
+
+/** Text box with a small toolbar and a preview of how the post will look (Markdown, math, code). */
+function MdEditor({ value, onChange, rows, placeholder }: { value: string; onChange: (v: string) => void; rows: number; placeholder: string }) {
+  const { t } = useTranslation();
+  const [preview, setPreview] = useState(false);
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const wrap = (before: string, after = before, sample = "") => {
+    const el = ref.current;
+    if (!el) return;
+    const a = el.selectionStart, b = el.selectionEnd;
+    const mid = value.slice(a, b) || sample;
+    onChange(value.slice(0, a) + before + mid + after + value.slice(b));
+    requestAnimationFrame(() => { el.focus(); el.setSelectionRange(a + before.length, a + before.length + mid.length); });
+  };
+  const tools: [string, string, () => void][] = [
+    ["B", t("md.bold"), () => wrap("**", "**", t("md.sample"))],
+    ["</>", t("md.code"), () => wrap("`", "`", "x")],
+    ["∑", t("md.math"), () => wrap("$", "$", "x^2")],
+    ["{ }", t("md.codeBlock"), () => wrap("\n```\n", "\n```\n", "code")],
+  ];
+  return (
+    <div className="rounded-lg border border-slate-300 bg-white">
+      <div className="flex flex-wrap items-center gap-1 border-b border-slate-200 px-2 py-1 text-xs">
+        {!preview && tools.map(([label, title, fn]) => (
+          <button key={label} type="button" onClick={fn} title={title} aria-label={title} className="rounded px-1.5 py-0.5 font-mono text-slate-600 hover:bg-slate-100" dir="ltr">{label}</button>
+        ))}
+        <button type="button" onClick={() => setPreview(!preview)} aria-pressed={preview} className="ms-auto rounded px-2 py-0.5 text-brand-700 hover:bg-brand-50">{preview ? `✏️ ${t("md.write")}` : `👁 ${t("md.preview")}`}</button>
+      </div>
+      {preview
+        ? <div className="min-h-16 px-3 py-2">{value.trim() ? <Markdown text={value} /> : <span className="text-sm text-slate-400">{t("md.nothing")}</span>}</div>
+        : <Textarea ref={ref} rows={rows} placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} className="!rounded-none !border-0 !ring-0" />}
+    </div>
+  );
 }
