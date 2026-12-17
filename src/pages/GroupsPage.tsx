@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { whatsappUrl } from "../social/share";
 import { useTranslation } from "react-i18next";
 import { useLiveQuery } from "dexie-react-hooks";
 import QRCode from "qrcode";
@@ -34,6 +35,8 @@ export function GroupsPage({ groupId }: { groupId?: string }) {
           <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-slate-300 bg-white/60 px-6 py-10 text-center">
             <span className="animate-float text-4xl" aria-hidden>🤝</span>
             <p className="max-w-sm text-sm text-slate-500">{t("groups.empty")}</p>
+            <button type="button" className="mt-1 min-h-9 rounded-lg bg-brand-700 px-3 text-xs font-semibold text-white hover:bg-brand-800"
+              onClick={() => { const f = document.querySelector<HTMLInputElement>("form input[required]"); f?.scrollIntoView({ behavior: "smooth", block: "center" }); f?.focus(); }}>➕ {t("share.firstGroup")}</button>
           </div>
         ) : (
           <div className="grid gap-3 sm:grid-cols-2">
@@ -119,6 +122,10 @@ function GroupView({ g, courseName }: { g: Group; courseName: string }) {
               📤 {t("groups.share")}
             </Button>
           )}
+          <Button variant="subtle" onClick={() => {
+            // The link carries the group key: say so before it goes to a chat with other people in it.
+            if (confirm(t("share.groupWarn"))) window.open(whatsappUrl(`${t("groups.shareText", { name: g.name, course: courseName })} ${link}`), "_blank", "noopener,noreferrer");
+          }}>💬 {t("share.whatsappGroup")}</Button>
           <Button variant={canShare ? "subtle" : "primary"} onClick={async () => { await navigator.clipboard.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 2000); }}>
             {copied ? `✓ ${t("common.copied")}` : `🔗 ${t("groups.copyLink")}`}
           </Button>

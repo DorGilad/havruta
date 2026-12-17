@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from "react";
+import { SITE_URL, whatsappUrl } from "../social/share";
 import { useTranslation } from "react-i18next";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, getKV, setKV, type Attachment, type Post, type PostKind } from "../db/db";
@@ -124,6 +125,16 @@ export function Feed({ courseHash, courseKey, context, groupId, showAds = true, 
         <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-slate-300 bg-white/60 px-6 py-10 text-center">
           <span className="animate-float text-4xl" aria-hidden>{exams ? "🗂️" : "💬"}</span>
           <p className="text-sm text-slate-500">{exams ? t("exams.empty") : t("feed.empty")}</p>
+          <div className="mt-1 flex flex-wrap justify-center gap-2">
+            <button type="button" className="min-h-9 rounded-lg bg-brand-700 px-3 text-xs font-semibold text-white hover:bg-brand-800"
+              onClick={() => { const box = document.querySelector<HTMLTextAreaElement>("form textarea"); box?.scrollIntoView({ behavior: "smooth", block: "center" }); box?.focus(); }}>
+              ✍️ {exams ? t("share.firstExam") : t("share.firstPost")}
+            </button>
+            {!groupId && (
+              <a href={whatsappUrl(t("share.courseText", { course: context, url: SITE_URL }))} target="_blank" rel="noopener noreferrer"
+                className="inline-flex min-h-9 items-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-emerald-800 hover:bg-slate-50">💬 {t("share.inviteClass")}</a>
+            )}
+          </div>
         </div>
       ) : (
         <ul className="space-y-3">

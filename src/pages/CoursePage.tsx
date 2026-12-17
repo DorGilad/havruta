@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect, useState } from "react";
+import { SITE_URL, whatsappUrl } from "../social/share";
 import { useTranslation } from "react-i18next";
 import { useOverrides } from "../components/Reminders";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -79,6 +80,8 @@ export function CoursePage({ courseId }: { courseId: string }) {
               <span className="rounded-full bg-white/70 px-2 py-0.5 text-slate-700"><bdi>{course.shortname}</bdi></span>
               {verified && <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-medium text-emerald-800" title={`${t("course.members")}: ${course.courseHash.slice(0, 10)}`}>✓ {t("course.verified")}</span>}
               {nextDue && <span className="rounded-full bg-white/70 px-2 py-0.5 text-slate-700">⏰ {t("course.nextDue", { when: timeLeftText(nextDue.duedate - Date.now() / 1000, i18n.language) })}</span>}
+              <a href={whatsappUrl(t("share.courseText", { course: course.fullname, url: SITE_URL }))} target="_blank" rel="noopener noreferrer"
+                className="rounded-full bg-white/70 px-2 py-0.5 font-medium text-emerald-800 hover:bg-white">💬 {t("share.whatsappCourse")}</a>
             </div>
           </div>
           <Button variant="subtle" className="absolute -top-1 -end-1 !bg-white/80 !px-2.5 backdrop-blur sm:static sm:!px-3.5" onClick={refresh} disabled={busy} title={t("course.refresh")}>

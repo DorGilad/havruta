@@ -1572,5 +1572,15 @@
     "bannerHint": "Sample data only. Nothing is sent or saved to your account.",
     "connect": "Connect my Moodle",
     "exit": "Leave the demo"
+  },
+  "share": {
+    "whatsappCourse": "Share on WhatsApp",
+    "whatsappGroup": "Send on WhatsApp",
+    "courseText": "Found Havruta: a Q&A feed for {{course}}, past exams and deadline reminders. Free, no server: {{url}}",
+    "groupWarn": "The link carries the group key. Anyone who gets this message (forwarded too) can read the group. Send it?",
+    "firstPost": "Write the first post",
+    "firstExam": "Add an exam or reconstruction",
+    "inviteClass": "Invite the class on WhatsApp",
+    "firstGroup": "Start your first group"
   }
 }

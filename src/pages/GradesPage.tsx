@@ -99,6 +99,7 @@ export function GradesPage() {
         <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-slate-300 bg-white/60 px-6 py-10 text-center">
           <span className="animate-float text-4xl" aria-hidden>📊</span>
           <p className="max-w-sm text-sm text-slate-500">{t("grades.empty")}</p>
+          <a href="#/connect" className="mt-1 inline-flex min-h-9 items-center rounded-lg bg-brand-700 px-3 text-xs font-semibold text-white hover:bg-brand-800">🏛️ {t("palette.act.connect")}</a>
         </div>
       ) : (
         <ul className="space-y-3">
