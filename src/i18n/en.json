@@ -32,7 +32,9 @@
     "unverified": "Address not verified — check it",
     "optional": "optional",
     "close": "Close",
-    "saved": "Saved"
+    "saved": "Saved",
+    "showMore_one": "1 more",
+    "showMore_other": "{{count}} more"
   },
   "lock": {
     "createTitle": "Create your vault",

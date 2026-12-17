@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from "react";
+import { ShowMore, usePaged } from "./ShowMore";
 import { PollFields, PollView } from "./Poll";
 import { cleanPoll, type PollMeta } from "../social/polls";
 import { SITE_URL, whatsappUrl } from "../social/share";
@@ -93,6 +94,7 @@ export function Feed({ courseHash, courseKey, context, groupId, showAds = true, 
     .sort(sort === "new"
       ? exams ? (a, b) => compareExams(a.exam!, b.exam!) || b.createdAt - a.createdAt : (a, b) => b.createdAt - a.createdAt
       : (a, b) => verifiedCount(b, staffOf) - verifiedCount(a, staffOf) || b.upvotes - a.upvotes || (replies.get(b.id)?.length ?? 0) - (replies.get(a.id)?.length ?? 0) || b.createdAt - a.createdAt);
+  const page = usePaged(top, 20, `${courseHash}|${groupId}|${filter}|${tag}|${sort}|${exams}`);
 
   const ctx: Ctx = { lang: i18n.language, isStaff, staffOf, myStaffName: staffName, onInfo: setMsg, onTag: setTag, groupId, courseHash, moderated };
   const chip = (active: boolean) => `rounded-full px-3 py-1 text-xs ${active ? "bg-brand-700 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}`;
@@ -139,14 +141,17 @@ export function Feed({ courseHash, courseKey, context, groupId, showAds = true, 
           </div>
         </div>
       ) : (
+        <>
         <ul className="space-y-3">
-          {top.map((p, i) => (
+          {page.shown.map((p, i) => (
             <Fragment key={p.id}>
               <li><PostCard post={p} replies={replies.get(p.id) ?? []} ctx={ctx} /></li>
               {showAds && (i + 1) % AD_EVERY === 0 && <li><AdSlot context={context} seed={i} /></li>}
             </Fragment>
           ))}
         </ul>
+        <ShowMore rest={page.rest} onMore={page.more} />
+        </>
       )}
     </div>
   );

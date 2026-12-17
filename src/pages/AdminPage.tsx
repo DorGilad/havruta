@@ -5,6 +5,7 @@
  * The key can be kept in this device's vault as "admin-nostr-sk": never backed up, exported or paired.
  */
 import { useEffect, useMemo, useState } from "react";
+import { ShowMore, usePaged } from "../components/ShowMore";
 import { useTranslation } from "react-i18next";
 import { useLiveQuery } from "dexie-react-hooks";
 import { generateSecretKey, getPublicKey, nip19, type Event } from "nostr-tools";
@@ -257,7 +258,9 @@ function Users({ draft, save }: { draft: GlobalModerationListV1; save: Save }) {
     if (!isActive(b)) return "expired";
     return b.action === "app_lock" ? "locked" : "hidden";
   };
-  const shown = rows.filter((r) => !q || r.pk.includes(q.toLowerCase()) || (r.name ?? "").includes(q));
+  const filtered = rows.filter((r) => !q || r.pk.includes(q.toLowerCase()) || (r.name ?? "").includes(q));
+  const userPage = usePaged(filtered, 50, q);
+  const shown = userPage.shown;
   return (
     <Card className="space-y-3">
       <Alert tone="info">{t("admin.usersCaption")}</Alert>
@@ -275,7 +278,8 @@ function Users({ draft, save }: { draft: GlobalModerationListV1; save: Save }) {
               : <Button variant="ghost" className="!px-2 !py-0.5 text-xs" onClick={() => save({ ...draft, blockedPubkeys: draft.blockedPubkeys.filter((b) => b.pubkey !== r.pk) }, "unblock", r.pk)}>{t("admin.unblock")}</Button>}</td>
           </tr>
         ))}</tbody>
-      </table></div>
+      </table>
+      <ShowMore rest={userPage.rest} onMore={userPage.more} /></div>
     </Card>
   );
 }

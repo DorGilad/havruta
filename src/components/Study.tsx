@@ -4,6 +4,7 @@
  * Files are read in the browser; only the passages a question needs are sent to the AI provider.
  */
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { ShowMore, usePaged } from "./ShowMore";
 import { useTranslation } from "react-i18next";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, getKV, setKV, type StudyDoc } from "../db/db";
@@ -262,6 +263,7 @@ function useGenerate(courseId: string) {
 function Cards({ courseId, docs }: { courseId: string; docs: StudyDoc[] }) {
   const { t, i18n } = useTranslation();
   const cards = useLiveQuery(() => db.flashcards.where("courseId").equals(courseId).toArray(), [courseId]) ?? [];
+  const cardPage = usePaged(cards, 50, courseId);
   const [docId, setDocId] = useState("");
   const [n, setN] = useState(12);
   const [est, setEst] = useState<{ usd: number; truncated: boolean } | null>(null);
@@ -375,7 +377,7 @@ function Cards({ courseId, docs }: { courseId: string; docs: StudyDoc[] }) {
           <details>
             <summary className="cursor-pointer text-sm">{t("study.cards.all")}</summary>
             <ul className="mt-2 divide-y divide-slate-100">
-              {cards.map((c) => (
+              {cardPage.shown.map((c) => (
                 <li key={c.id} className="flex items-start gap-2 py-2 text-sm">
                   <div className="min-w-0 flex-1"><Markdown text={c.front} /><div className="text-slate-500"><Markdown text={c.back} className="text-xs" /></div></div>
                   <button className={`text-sm ${c.marked ? "" : "opacity-30 grayscale"}`} onClick={() => void db.flashcards.update(c.id, { marked: !c.marked, updatedAt: Date.now() })} aria-pressed={!!c.marked} aria-label={t("study.cards.mark")} title={t("study.cards.mark")}>⭐</button>
@@ -383,6 +385,7 @@ function Cards({ courseId, docs }: { courseId: string; docs: StudyDoc[] }) {
                 </li>
               ))}
             </ul>
+            <ShowMore rest={cardPage.rest} onMore={cardPage.more} />
           </details>
         </>
       )}

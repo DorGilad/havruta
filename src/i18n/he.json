@@ -34,7 +34,11 @@
     "unverified": "הכתובת לא אומתה — כדאי לבדוק",
     "optional": "לא חובה",
     "close": "סגירה",
-    "saved": "נשמר"
+    "saved": "נשמר",
+    "showMore_one": "עוד פריט אחד",
+    "showMore_two": "עוד 2",
+    "showMore_many": "עוד {{count}}",
+    "showMore_other": "עוד {{count}}"
   },
   "lock": {
     "createTitle": "יצירת כספת",
