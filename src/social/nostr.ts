@@ -1,4 +1,5 @@
 import { cleanExam, cleanQuestionNo, type ExamMeta } from "./exams";
+import { isSealedRef } from "./sealedFile";
 /**
  * Decentralised course feed over public Nostr relays (Schnorr-signed events).
  * Rooms are addressed by the deterministic course hash, so only students who can
@@ -62,6 +63,8 @@ interface Draft { courseHash: string; kind: PostKind; title?: string; body: stri
 
 export async function createPost(d: Draft): Promise<Post> {
   const { sk, pk } = await identity();
+  // A file key only ever travels inside an encrypted group post.
+  if (!d.groupId && d.attachments) d = { ...d, attachments: d.attachments.map(({ sealed: _s, ...a }) => a) };
   let content = JSON.stringify({ title: d.title, body: d.body, kind: d.kind, name: d.authorName, staff: d.staffName, files: d.attachments?.length ? d.attachments : undefined, exam: d.exam, q: d.questionNo });
   const tags: string[][] = [["t", APP_TAG], ["r", d.courseHash], ...d.tags.map((t) => ["unit", t])];
   if (d.parentId) tags.push(["e", d.parentId, "", "reply"]); // NIP-10 reply marker
@@ -174,7 +177,7 @@ export function cleanAttachments(raw: unknown): Attachment[] | undefined {
     let url: URL;
     try { url = new URL(a.url); } catch { continue; }
     if (url.protocol !== "https:") continue;
-    out.push({ name: a.name.slice(0, 120), url: url.toString(), size: typeof a.size === "number" ? a.size : undefined });
+    out.push({ name: a.name.slice(0, 120), url: url.toString(), size: typeof a.size === "number" ? a.size : undefined, sealed: isSealedRef(a.sealed) ? { k: a.sealed.k, iv: a.sealed.iv, sha256: a.sealed.sha256 } : undefined });
   }
   return out.length ? out : undefined;
 }

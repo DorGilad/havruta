@@ -8,6 +8,7 @@ import { saveToCloud, shareToCloud } from "../cloud";
 import { AdSlot } from "../ads/AdSlot";
 import { Alert, Button, Input, Select, Textarea, errMsg, formatDate } from "./ui";
 import { Markdown } from "./Markdown";
+import { SealedAttachment } from "./SealedAttachment";
 import { staffStatus, type StaffStatus } from "../social/staffStatus";
 import { ReportButton, useModeration } from "./ModerationUI";
 import { EXAM_KINDS, MOEDS, SEMESTERS, byQuestion, compareExams, matchesExam, type ExamFilter, type ExamMeta } from "../social/exams";
@@ -132,18 +133,30 @@ function AttachButton({ files, setFiles, groupId }: { files: Attachment[]; setFi
   const [err, setErr] = useState("");
 
   const [pendingFiles, setPendingFiles] = useState<File[] | null>(null);
+  // In a study group, files are encrypted before they leave the device unless the author turns it off.
+  const [seal, setSeal] = useState(!!groupId);
+  const [note, setNote] = useState("");
 
   async function pick(list: FileList | null) {
     if (!list?.length) return;
-    if (!(await getKV<boolean>("privacy.linkAck", false))) { setPendingFiles([...list]); return; }
+    if (!seal && (groupId || !(await getKV<boolean>("privacy.linkAck", false)))) { setPendingFiles([...list]); return; }
     await upload([...list]);
   }
 
   async function upload(list: File[]) {
-    setBusy(true); setErr("");
+    setBusy(true); setErr(""); setNote("");
     const added: Attachment[] = [];
     try {
-      for (const f of list.slice(0, 5 - files.length)) added.push(await shareToCloud(f));
+      for (const f of list.slice(0, 5 - files.length)) {
+        if (!seal) { added.push(await shareToCloud(f)); continue; }
+        const { sealFile, SEALED_LIMIT, SEALED_WARN } = await import("../social/sealedFile");
+        if (f.size > SEALED_LIMIT) throw new Error("TOO_BIG");
+        if (f.size > SEALED_WARN) setNote(t("sealed.large"));
+        const { blob, ref } = await sealFile(f);
+        const rand = [...crypto.getRandomValues(new Uint8Array(8))].map((x) => x.toString(16).padStart(2, "0")).join("");
+        const up = await shareToCloud(new File([blob], `${rand}.hvenc`, { type: "application/octet-stream" }));
+        added.push({ name: f.name, url: up.url, size: f.size, sealed: ref });
+      }
     } catch (e) {
       const code = errMsg(e);
       setErr({ NO_CLOUD: t("feed.attachNoCloud"), NO_SHARE: t("feed.attachNoShare"), TOO_BIG: t("feed.attachTooBig"), DROPBOX_SHARING_SCOPE: t("feed.dropboxScope"), CANCELLED: "" }[code] ?? code);
@@ -161,23 +174,29 @@ function AttachButton({ files, setFiles, groupId }: { files: Attachment[]; setFi
         <Button type="button" variant="subtle" className="!px-2 !py-1 text-xs" disabled={busy || files.length >= 5} onClick={() => input.current?.click()}>
           📎 {busy ? t("feed.attaching") : t("feed.attach")}
         </Button>
+        {groupId && (
+          <label className="flex items-center gap-1 text-xs text-slate-600" title={t("sealed.toggleHint")}>
+            <input type="checkbox" checked={seal} onChange={(e) => setSeal(e.target.checked)} disabled={busy} /> 🔒 {t("sealed.toggle")}
+          </label>
+        )}
         {files.map((f) => (
           <span key={f.url} className="flex items-center gap-1 rounded bg-slate-100 px-2 py-0.5 text-xs">
-            {f.name}
+            {f.sealed ? "🔒 " : ""}{f.name}
             <button type="button" aria-label={t("feed.removeFile")} onClick={() => setFiles(files.filter((x) => x.url !== f.url))}>×</button>
           </span>
         ))}
       </div>
       {pendingFiles && (
         <div role="alertdialog" className="animate-fade-up space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-          <p>🔗 {t("feed.linkWarn")}</p>
+          <p>🔗 {groupId ? t("sealed.plainInGroup") : t("feed.linkWarn")}</p>
           <div className="flex gap-2">
             <Button type="button" className="!py-1 text-xs" onClick={async () => { await setKV("privacy.linkAck", true); const l = pendingFiles; setPendingFiles(null); await upload(l); }}>{t("feed.linkWarnOk")}</Button>
             <Button type="button" variant="ghost" className="!py-1 text-xs" onClick={() => { setPendingFiles(null); if (input.current) input.current.value = ""; }}>{t("common.cancel")}</Button>
           </div>
         </div>
       )}
-      {files.length > 0 && <p className="text-xs text-slate-500">{groupId ? t("feed.groupFileNote") : t("feed.fileNote")}</p>}
+      {note && <p className="text-xs text-amber-700">{note}</p>}
+      {files.length > 0 && <p className="text-xs text-slate-500">{files.every((x) => x.sealed) ? t("sealed.note") : groupId ? t("feed.groupFileNote") : t("feed.fileNote")}</p>}
       {err && <Alert tone="error">{err}</Alert>}
     </div>
   );
@@ -321,7 +340,9 @@ function PostCard({ post, replies, ctx, nested = false }: { post: Post; replies:
       <Markdown text={post.body} className="text-sm text-slate-800" />
       {post.attachments?.length ? (
         <ul className="mt-2 flex flex-wrap gap-2">
-          {post.attachments.map((a) => (
+          {post.attachments.map((a) => a.sealed ? (
+            <li key={a.url}><SealedAttachment a={{ ...a, sealed: a.sealed }} /></li>
+          ) : (
             <li key={a.url}>
               <a href={a.url} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-1 rounded border border-slate-200 px-2 py-1 text-xs text-brand-700 hover:bg-slate-50">
                 📎 <bdi>{a.name}</bdi>{a.size ? <span dir="ltr">· {formatSize(a.size)}</span> : null} <span dir="ltr" className="text-slate-400">({new URL(a.url).hostname})</span>

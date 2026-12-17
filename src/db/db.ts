@@ -55,7 +55,11 @@ export interface Assignment {
 
 export type PostKind = "summary" | "question" | "answer" | "solution" | "discussion" | "past_exam";
 
-export interface Attachment { name: string; url: string; size?: number }
+export interface Attachment {
+  name: string; url: string; size?: number;
+  /** Group posts only: the file in the cloud is encrypted, and this is its key (see social/sealedFile). */
+  sealed?: { k: string; iv: string; sha256: string };
+}
 
 export interface Post {
   id: string; // nostr event id or local uuid

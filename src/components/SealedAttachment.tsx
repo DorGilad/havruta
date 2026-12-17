@@ -1,0 +1,74 @@
+import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { Attachment } from "../db/db";
+import { directUrl, openSealed, openedBlob, type Opened } from "../social/sealedFile";
+
+const formatSize = (n: number) => (n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+
+/** An encrypted group attachment: fetched, checked and decrypted in the browser. */
+export function SealedAttachment({ a }: { a: Attachment & { sealed: NonNullable<Attachment["sealed"]> } }) {
+  const { t } = useTranslation();
+  const [state, setState] = useState<"idle" | "busy" | "manual" | "done" | "error">("idle");
+  const [err, setErr] = useState("");
+  const [view, setView] = useState<{ url: string; inline: boolean; name: string; type: string } | null>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  useEffect(() => () => { if (view) URL.revokeObjectURL(view.url); }, [view]);
+
+  const show = (o: Opened) => {
+    const { blob, inline } = openedBlob(o);
+    setView({ url: URL.createObjectURL(blob), inline, name: o.name, type: blob.type });
+    setState("done");
+  };
+  const fail = (e: unknown) => {
+    const code = e instanceof Error ? e.message : String(e);
+    setErr(code === "TAMPERED" ? t("sealed.tampered") : code === "BAD_KEY" ? t("sealed.badKey") : code);
+    setState("error");
+  };
+  const open = async () => {
+    setState("busy"); setErr("");
+    let bytes: Uint8Array<ArrayBuffer>;
+    try {
+      const res = await fetch(directUrl(a.url), { credentials: "omit", referrerPolicy: "no-referrer" });
+      if (!res.ok) throw new Error(String(res.status));
+      bytes = new Uint8Array(await res.arrayBuffer());
+    } catch { setState("manual"); return; } // the cloud didn't allow a direct download from the page
+    try { show(await openSealed(bytes, a.sealed)); }
+    catch (e) {
+      // A cloud may answer with its own preview page instead of the file: offer the manual way.
+      if (e instanceof Error && e.message === "TAMPERED") setState("manual"); else fail(e);
+    }
+  };
+  const fromFile = async (f?: File) => {
+    if (!f) return;
+    try { show(await openSealed(new Uint8Array(await f.arrayBuffer()), a.sealed)); } catch (e) { fail(e); }
+  };
+
+  return (
+    <div className="space-y-1">
+      <button type="button" onClick={open} disabled={state === "busy"} className="inline-flex items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-2 py-1 text-xs text-emerald-800 hover:bg-emerald-100" title={t("sealed.hint")}>
+        🔒 <bdi>{a.name}</bdi>{a.size ? <span dir="ltr">· {formatSize(a.size)}</span> : null} · {state === "busy" ? t("sealed.opening") : t("sealed.open")}
+      </button>
+      {state === "manual" && (
+        <div className="max-w-md rounded-lg border border-slate-200 bg-white p-2 text-xs text-slate-700">
+          <p>{t("sealed.manual")}</p>
+          <div className="mt-1 flex flex-wrap gap-2">
+            <a href={a.url} target="_blank" rel="noopener noreferrer nofollow" className="text-brand-700 underline">1. {t("sealed.download")}</a>
+            <button type="button" className="text-brand-700 underline" onClick={() => picker.current?.click()}>2. {t("sealed.pick")}</button>
+            <input ref={picker} type="file" accept=".hvenc,application/octet-stream" hidden onChange={(e) => fromFile(e.target.files?.[0])} />
+          </div>
+        </div>
+      )}
+      {state === "error" && <p className="text-xs text-red-700">⚠️ {err}</p>}
+      {view && (
+        <div className="space-y-1">
+          {view.inline && view.type.startsWith("image/") && <img src={view.url} alt={view.name} className="max-h-80 max-w-full rounded border border-slate-200" />}
+          <div className="flex gap-3 text-xs">
+            {view.inline && view.type === "application/pdf" && <a href={view.url} target="_blank" rel="noopener noreferrer" className="text-brand-700 underline">{t("sealed.viewPdf")}</a>}
+            <a href={view.url} download={view.name} className="text-brand-700 underline">{t("sealed.save")}</a>
+            {!view.inline && <span className="text-slate-500">{t("sealed.noPreview")}</span>}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

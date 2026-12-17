@@ -1480,5 +1480,23 @@
     "verifiedHint": "This post is signed with the key this staff member registered in their Moodle profile for the course.",
     "impostor": "Staff name, different key",
     "impostorHint": "This name belongs to teaching staff in the course, but the post isn’t signed with the key they registered in their Moodle profile. Someone may be posing as them."
+  },
+  "sealed": {
+    "toggle": "Encrypt file",
+    "toggleHint": "The file is encrypted in your browser before it goes to your cloud. Only group members can open it.",
+    "note": "🔒 Encrypted: your cloud stores a file that can’t be read without the key, and the key is sent only inside the encrypted group message.",
+    "large": "Large file: encryption happens in your browser’s memory and may take a few seconds.",
+    "plainInGroup": "This file will be uploaded without encryption. Cloud links are open to anyone who has the link and aren’t end-to-end encrypted by Havruta. Continue?",
+    "hint": "Encrypted file: opened and checked here in your browser",
+    "open": "Open",
+    "opening": "Downloading and decrypting…",
+    "manual": "This cloud doesn’t allow a direct download from the page. Download the encrypted file (.hvenc) and pick it here, and it will open in your browser.",
+    "download": "Download the encrypted file",
+    "pick": "Pick the downloaded file",
+    "tampered": "This file differs from the one that was sent, so it wasn’t opened.",
+    "badKey": "The file couldn’t be decrypted.",
+    "viewPdf": "View PDF",
+    "save": "Save to device",
+    "noPreview": "No preview for this type. Save it to open."
   }
 }
