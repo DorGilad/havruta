@@ -7,6 +7,7 @@ import { Button, Input } from "../components/ui";
 import { backlinks, cheatSheet, findByTitle, lineDiff, wikiQuery, withVersion, type Note } from "../notes/notes";
 import { normalize } from "../search/fuzzy";
 import { toast } from "../components/fx";
+import { Syllabus } from "../components/Syllabus";
 
 const uid = () => crypto.randomUUID();
 const ago = (t: number, lang: string) => new Intl.DateTimeFormat(lang, { dateStyle: "short", timeStyle: "short" }).format(t);
@@ -40,10 +41,19 @@ export function NotesTab({ courseId, courseName, open: openId }: { courseId: str
     return [...notes].filter((n) => !nq || normalize(`${n.title} ${n.tags.join(" ")} ${n.unit ?? ""} ${n.body}`).includes(nq)).sort((a, b) => b.updatedAt - a.updatedAt);
   }, [notes, q]);
 
+  const [view, setView] = useState<"notes" | "syllabus">(() => (new URLSearchParams(location.hash.split("?")[1]).get("view") === "syllabus" ? "syllabus" : "notes"));
   if (sheet) return <CheatSheet notes={notes} courseName={courseName} onClose={() => setSheet(false)} />;
+
+  const switcher = (
+    <div role="tablist" aria-label={t("notes.sections")} className="mb-3 inline-flex rounded-xl bg-slate-100 p-1 text-sm">
+      {(["notes", "syllabus"] as const).map((v) => <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)} className={`rounded-lg px-3 py-1 ${view === v ? "bg-white font-semibold shadow-sm" : "text-slate-600"}`}>{v === "notes" ? `📓 ${t("course.notes")}` : `✅ ${t("syllabus.title")}`}</button>)}
+    </div>
+  );
+  if (view === "syllabus") return <div>{switcher}<Syllabus courseId={courseId} /></div>;
 
   return (
     <WikiContext.Provider value={(title) => void openTitle(title)}>
+      {switcher}
       <div className="grid gap-4 lg:grid-cols-[15rem_1fr]">
         <aside className="space-y-2" aria-label={t("notes.list")}>
           <div className="flex gap-2">

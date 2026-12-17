@@ -84,6 +84,7 @@ async function seed(lang: "he" | "en") {
     [cid(4)]: { credits: 3.5, include: true, outcome: "exempt", category: "science" },
   });
   await setKV("grades.degreeTarget", 155);
+  await setKV(`syllabus.${cid(1)}`, { items: { "m:101": { status: "mastered", exam: true }, "m:151": { status: "reviewed", exam: true }, "m:102": { status: "started", exam: true, minutes: 90 }, "m:103": { exam: true, minutes: 120 } }, custom: [{ id: "r24", title: he ? "שחזור 2024 מועד א׳" : "2024 exam reconstruction" }], examDate: (t + 12 * DAY) * 1000 });
   const note = (id: string, n: number, title: string, body: string, p: Record<string, unknown> = {}) => ({ id, courseId: cid(n), title, body, tags: [], versions: [], createdAt: t * 1000, updatedAt: t * 1000 - id.length * 60_000, ...p });
   await db.notes.bulkPut([
     note("demo-note-1", 1, he ? "דייקסטרה" : "Dijkstra", he

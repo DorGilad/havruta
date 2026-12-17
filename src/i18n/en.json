@@ -1808,6 +1808,41 @@
     "ltr": "Left to right",
     "allUnits": "All units",
     "showTitles": "Titles",
-    "sheetEmpty": "Mark notes with 📌 \"On the formula sheet\" and they show here, grouped by unit."
+    "sheetEmpty": "Mark notes with 📌 \"On the formula sheet\" and they show here, grouped by unit.",
+    "sections": "Notes and syllabus"
+  },
+  "syllabus": {
+    "title": "Syllabus",
+    "ready": "Exam readiness",
+    "readyAria": "{{pct}} percent ready",
+    "summary": "{{done}} of {{total}} topics mastered",
+    "minutesLeft": "about {{h}} hours of review left",
+    "daysLeft_one": "Exam tomorrow",
+    "daysLeft_other": "{{count}} days to the exam",
+    "examPassed": "The exam date has passed",
+    "examDate": "Exam date",
+    "notReviewed_one": "1 topic I haven't reviewed",
+    "notReviewed_other": "{{count}} topics I haven't reviewed",
+    "examOnly": "Exam material only",
+    "showHidden": "Show hidden",
+    "legend": "Key:",
+    "status": {
+      "none": "Not started",
+      "started": "In progress",
+      "reviewed": "Reviewed",
+      "mastered": "Mastered"
+    },
+    "empty": "No topics yet: refresh the course from Moodle or add your own topic.",
+    "mine": "Topics I added",
+    "statusOf": "Status: {{title}}",
+    "forExam": "Required for the exam",
+    "minutes": "Minutes",
+    "min": "min",
+    "minutesFor": "Estimated minutes for {{title}}",
+    "remove": "Remove {{title}}",
+    "hide": "Hide",
+    "unhide": "Show",
+    "addPlaceholder": "A topic not in Moodle, e.g. \"2024 exam reconstruction\"",
+    "add": "Add topic"
   }
 }

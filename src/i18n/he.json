@@ -1842,6 +1842,45 @@
     "ltr": "שמאל לימין",
     "allUnits": "כל היחידות",
     "showTitles": "כותרות",
-    "sheetEmpty": "סמנו פתקים ב-📌 \"לדף הנוסחאות\" והם יופיעו כאן, מסודרים לפי יחידה."
+    "sheetEmpty": "סמנו פתקים ב-📌 \"לדף הנוסחאות\" והם יופיעו כאן, מסודרים לפי יחידה.",
+    "sections": "פתקים וסילבוס"
+  },
+  "syllabus": {
+    "title": "סילבוס",
+    "ready": "מוכנות למבחן",
+    "readyAria": "מוכנות {{pct}} אחוז",
+    "summary": "{{done}} מתוך {{total}} נושאים בשליטה",
+    "minutesLeft": "עוד כ-{{h}} שעות לחזרה",
+    "daysLeft_one": "מחר המבחן",
+    "daysLeft_two": "עוד יומיים למבחן",
+    "daysLeft_many": "עוד {{count}} ימים למבחן",
+    "daysLeft_other": "עוד {{count}} ימים למבחן",
+    "examPassed": "תאריך המבחן עבר",
+    "examDate": "תאריך המבחן",
+    "notReviewed_one": "נושא אחד שעוד לא חזרתי עליו",
+    "notReviewed_two": "2 נושאים שעוד לא חזרתי עליהם",
+    "notReviewed_many": "{{count}} נושאים שעוד לא חזרתי עליהם",
+    "notReviewed_other": "{{count}} נושאים שעוד לא חזרתי עליהם",
+    "examOnly": "רק חומר למבחן",
+    "showHidden": "הצג מוסתרים",
+    "legend": "מקרא:",
+    "status": {
+      "none": "לא התחלתי",
+      "started": "בתהליך",
+      "reviewed": "חזרתי",
+      "mastered": "שולט"
+    },
+    "empty": "אין עדיין נושאים: רעננו את הקורס מ-Moodle או הוסיפו נושא משלכם.",
+    "mine": "נושאים שהוספתי",
+    "statusOf": "מצב: {{title}}",
+    "forExam": "חובה למבחן",
+    "minutes": "דקות",
+    "min": "דק׳",
+    "minutesFor": "הערכת דקות ל{{title}}",
+    "remove": "הסרת {{title}}",
+    "hide": "הסתרה",
+    "unhide": "החזרה",
+    "addPlaceholder": "נושא שלא מופיע במודל, למשל ״שחזור 2024 מועד א׳״",
+    "add": "הוספת נושא"
   }
 }
