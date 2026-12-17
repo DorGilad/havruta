@@ -225,7 +225,7 @@ export default function App() {
         {unlocked && <div className="pt-4"><InstallBanner /></div>}
         <UpdateBanner />
         {unlocked && <Suspense fallback={null}><AnnouncementBanner /><LockNotice /></Suspense>}
-        <main id="main" tabIndex={-1} className="mx-auto max-w-6xl px-4 py-6 outline-none md:px-8">
+        <main id="main" tabIndex={-1} className="mx-auto max-w-6xl px-4 pt-6 pb-24 outline-none md:px-8">
           <ErrorBoundary resetKey={route.join("/")}>
             <Suspense fallback={<PageSkeleton />}>
               <div key={route.join("/")} className="animate-fade-up [animation-duration:.35s]">{page}</div>
