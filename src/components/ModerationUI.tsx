@@ -1,12 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { getPublicKey } from "nostr-tools";
 import { vault } from "../crypto/vault";
 import { getKV, setKV } from "../db/db";
 import { ADMIN_PUBKEY } from "../config/owner";
-import { enforcement, isActive, moderationList, onModeration, type BlockedPubkey } from "../social/moderation";
-import { identity } from "../social/nostr";
-import { sendReport, type ReportCategory, type ReportTarget } from "../social/reports";
+import { enforcement, isActive, moderationList, onModeration, type BlockedPubkey } from "../social/moderationStore";
+import type { ReportCategory, ReportTarget } from "../social/reports";
 import { Alert, Button, Select, Textarea, formatDate } from "./ui";
 import { useUnlocked } from "./hooks";
 
@@ -18,8 +16,10 @@ export function useModeration() {
   useEffect(() => onModeration(() => setList(moderationList())), []);
   useEffect(() => {
     if (!unlocked) { setMyPk(null); return; }
-    void vault.get("nostr:sk").then((hex) => setMyPk(hex && /^[0-9a-f]{64}$/i.test(hex) ? getPublicKey(Uint8Array.from(hex.match(/../g)!.map((h) => parseInt(h, 16)))) : null)).catch(() => setMyPk(null));
-  }, [unlocked]);
+    // Only when the owner has a list with locks: the key check needs the crypto library, loaded on demand.
+    if (!ADMIN_PUBKEY || !list.blockedPubkeys.some((b) => b.action === "app_lock")) { setMyPk(null); return; }
+    void Promise.all([vault.get("nostr:sk"), import("nostr-tools")]).then(([hex, n]) => setMyPk(hex && /^[0-9a-f]{64}$/i.test(hex) ? n.getPublicKey(Uint8Array.from(hex.match(/../g)!.map((h) => parseInt(h, 16)))) : null)).catch(() => setMyPk(null));
+  }, [unlocked, list]);
   const enf = useMemo(() => enforcement(list), [list]);
   const myLock: BlockedPubkey | null = myPk ? enf.locked.get(myPk) ?? null : null;
   return { list, enf, myPk, myLock };
@@ -98,6 +98,7 @@ export function ReportButton({ targetType, targetPubkey, eventId, courseHash, ex
       {msg && <Alert tone={msg.tone}>{msg.text}</Alert>}
       <div className="flex gap-1">
         <Button className="!px-2 !py-1 text-xs" onClick={async () => {
+          const [{ identity }, { sendReport }] = await Promise.all([import("../social/nostr"), import("../social/reports")]);
           const own = named ? await identity() : null;
           const r = await sendReport({ targetType, targetPubkey, eventId, courseHash, category, details, excerpt: quote ? excerpt : undefined, includeReporterPubkey: named, reporterPubkey: own?.pk }, own?.sk);
           if (r === "sent") { setMsg({ tone: "success", text: t("mod.sent") }); setTimeout(() => setOpen(false), 1500); }

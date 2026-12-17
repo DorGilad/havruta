@@ -12,36 +12,8 @@ import { finalizeEvent, getPublicKey, verifyEvent, type Event } from "nostr-tool
 import { getKV, setKV } from "../db/db";
 import { ADMIN_PUBKEY } from "../config/owner";
 
-export const MOD_KIND = 30078;
-export const MOD_D = "havruta-global-moderation";
-export type ReasonCode = "spam" | "harassment" | "impersonation" | "abuse" | "copyright" | "other";
-export const REASON_CODES: ReasonCode[] = ["spam", "harassment", "impersonation", "abuse", "copyright", "other"];
-
-export interface BlockedPubkey {
-  pubkey: string;
-  action: "hide_posts" | "app_lock";
-  reasonCode: ReasonCode;
-  publicNote?: string;
-  expiresAt: number | null;
-  addedAt: number;
-}
-export interface BlockedEvent { eventId: string; reasonCode: ReasonCode; addedAt: number }
-export interface Announcement {
-  id: string;
-  level: "info" | "warning";
-  titleHe: string; titleEn: string; bodyHe: string; bodyEn: string;
-  expiresAt?: number | null;
-}
-export interface GlobalModerationListV1 {
-  schemaVersion: 1;
-  seq: number;
-  updatedAt: number;
-  blockedPubkeys: BlockedPubkey[];
-  blockedEventIds: BlockedEvent[];
-  announcement?: Announcement | null;
-}
-
-export const emptyList = (): GlobalModerationListV1 => ({ schemaVersion: 1, seq: 0, updatedAt: 0, blockedPubkeys: [], blockedEventIds: [], announcement: null });
+import { MOD_D, MOD_KIND, REASON_CODES, moderationList, setModerationList, type GlobalModerationListV1, type ReasonCode } from "./moderationStore";
+export * from "./moderationStore";
 
 const HEX64 = /^[0-9a-f]{64}$/;
 
@@ -92,28 +64,6 @@ export function pickNewest(candidates: unknown[], adminPk: string | null = ADMIN
   return best;
 }
 
-export const isActive = (b: { expiresAt?: number | null }, now = Date.now()) => b.expiresAt == null || b.expiresAt > now;
-
-export interface Enforcement {
-  hiddenAuthors: Set<string>;
-  hiddenEvents: Set<string>;
-  locked: Map<string, BlockedPubkey>;
-}
-export function enforcement(list: GlobalModerationListV1, now = Date.now()): Enforcement {
-  const active = list.blockedPubkeys.filter((b) => isActive(b, now));
-  return {
-    // app_lock also hides the author's posts.
-    hiddenAuthors: new Set(active.map((b) => b.pubkey)),
-    hiddenEvents: new Set(list.blockedEventIds.map((b) => b.eventId)),
-    locked: new Map(active.filter((b) => b.action === "app_lock").map((b) => [b.pubkey, b])),
-  };
-}
-
-/** Posts the owner's list hides. Filtering only: nothing is deleted from the device. */
-export function filterModerated<T extends { id: string; author: string }>(items: T[], e: Enforcement): T[] {
-  return items.filter((p) => !e.hiddenAuthors.has(p.author) && !e.hiddenEvents.has(p.id));
-}
-
 /** The list is public: warn before signing a note that looks like an email or a phone number. */
 export function privacyLint(text = ""): ("email" | "phone")[] {
   const out: ("email" | "phone")[] = [];
@@ -129,17 +79,13 @@ export function buildModerationEvent(list: GlobalModerationListV1, sk: Uint8Arra
 /* ---------- loading (non-blocking, cached) ---------- */
 
 const CACHE_KEY = "moderation.event";
-let current: GlobalModerationListV1 = emptyList();
-const listeners = new Set<() => void>();
-export const moderationList = () => current;
-export const onModeration = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
 
 function adopt(found: { ev: Event; list: GlobalModerationListV1 } | null) {
+  const current = moderationList();
   if (!found || (found.list.seq < current.seq)) return;
   if (found.list.seq === current.seq && current.seq !== 0) return;
-  current = found.list;
   void setKV(CACHE_KEY, found.ev);
-  listeners.forEach((fn) => fn());
+  setModerationList(found.list);
 }
 
 /** Load cache, then /moderation.json and the relays, keeping the highest valid seq. Never throws. */

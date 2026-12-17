@@ -3,6 +3,10 @@ import { db, type OutboxItem } from "../db/db";
 
 type Handler = (payload: any) => Promise<void>;
 const handlers: Partial<Record<OutboxItem["kind"], Handler>> = {};
+/** Handlers that live in modules loaded on demand: imported the first time a queued item needs them. */
+const lazyHandlers: Partial<Record<OutboxItem["kind"], () => Promise<unknown>>> = {
+  "nostr-publish": () => import("../social/nostr"),
+};
 let flushing = false;
 
 export function registerOutboxHandler(kind: OutboxItem["kind"], h: Handler) { handlers[kind] = h; }
@@ -18,6 +22,7 @@ export async function flushOutbox(): Promise<number> {
   let done = 0;
   try {
     for (const item of await db.outbox.orderBy("createdAt").toArray()) {
+      if (!handlers[item.kind] && lazyHandlers[item.kind]) await lazyHandlers[item.kind]!().catch(() => {});
       const h = handlers[item.kind];
       if (!h) continue;
       try {

@@ -37,6 +37,16 @@ export default defineConfig({
       workbox: {
         globPatterns: ["**/*.{js,css,html,svg,json}", "icon-*.png", "apple-touch-icon.png", "**/rubik-{hebrew,latin}-wght-normal-*.woff2"],
         // Never cache Moodle / AI / Graph calls in the SW: they carry tokens.
+        // Heavy chunks that only some users need are not part of the first
+        // download: they are cached the first time a page uses them.
+        globIgnores: ["**/assets/{sdk,dist,Configuration,katex,AdminPage}-*.js", "**/assets/katex-*.css"],
+        runtimeCaching: [
+          {
+            urlPattern: ({ url, sameOrigin }) => sameOrigin && /\/assets\/[^/]+-[A-Za-z0-9_-]{8}\.(js|css|woff2)$/.test(url.pathname),
+            handler: "CacheFirst",
+            options: { cacheName: "havruta-chunks", expiration: { maxEntries: 80, maxAgeSeconds: 60 * 60 * 24 * 60 } },
+          },
+        ],
         navigateFallback: "index.html",
         importScripts: ["sw-notify.js"],
       },

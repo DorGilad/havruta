@@ -3,7 +3,7 @@ import { ModerationStatus } from "../components/ModerationUI";
 import { ownerEnabled } from "../config/owner";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { LANGUAGES } from "../i18n";
+import { LANGUAGES, setLanguage } from "../i18n";
 import { db, exportSnapshot, getKV, importSnapshot, setKV } from "../db/db";
 import { vault } from "../crypto/vault";
 import { DEFAULT_LLM, MODELS, getLlmSettings, keyName, monthSpend, type LlmSettings, type Provider } from "../llm/client";
@@ -48,7 +48,7 @@ export function SettingsPage() {
           <h2 className="font-semibold">👤 {t("settings.sections.profile")}</h2>
           <KVInput k="settings.displayName" label={t("settings.displayName")} />
           <Field label={t("settings.language")}>
-            <Select value={i18n.language} onChange={(e) => i18n.changeLanguage(e.target.value)}>
+            <Select value={i18n.language} onChange={(e) => void setLanguage(e.target.value)}>
               {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
             </Select>
           </Field>

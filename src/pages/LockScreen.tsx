@@ -1,9 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { vault } from "../crypto/vault";
 import { Alert, Button, Field, Input, errMsg } from "../components/ui";
-import { PROVIDERS, restoreVault, setActiveProvider, type CloudProvider } from "../cloud";
-import { providerLabel } from "../components/CloudSettings";
+import type { CloudProvider, ProviderId } from "../cloud";
 import { getKV, setKV } from "../db/db";
 import { AnimatedLogo, HeroBackdrop, codeStrength, confetti, toast } from "../components/fx";
 import { Welcome } from "./Welcome";
@@ -11,6 +10,9 @@ import { RecoverForm } from "../components/RecoveryKey";
 import { ensurePersistentStorage } from "../pwa/install";
 
 const STRENGTH_COLORS = ["bg-slate-200", "bg-red-400", "bg-amber-400", "bg-emerald-400", "bg-emerald-500"];
+
+const ICONS: Record<ProviderId, string> = { gdrive: "🟢", onedrive: "🔷", dropbox: "📦", folder: "📁" };
+const providerLabel = (p: CloudProvider, t: (k: string) => string) => `${ICONS[p.id]} ${p.id === "folder" ? t("cloud.folderName") : p.name}`;
 
 export function LockScreen() {
   const { t } = useTranslation();
@@ -29,9 +31,14 @@ export function LockScreen() {
   const [hasRecovery, setHasRecovery] = useState(false);
   useEffect(() => { void vault.hasRecovery().then(setHasRecovery); }, [exists]);
 
+  // The cloud code loads after the first paint; it is ready long before anyone taps "restore".
+  const cloud = useRef<typeof import("../cloud") | null>(null);
   useEffect(() => {
     vault.exists().then(setExists);
-    Promise.all(PROVIDERS.map(async (p) => ((await p.available()) ? p : null))).then((l) => setRestorable(l.filter((p): p is CloudProvider => !!p)));
+    void import("../cloud").then((m) => {
+      cloud.current = m;
+      return Promise.all(m.PROVIDERS.map(async (p) => ((await p.available()) ? p : null)));
+    }).then((l) => setRestorable(l.filter((p): p is CloudProvider => !!p))).catch(() => {});
   }, []);
 
   const fail = (text: string) => { setErr(text); setShake((n) => n + 1); };
@@ -65,8 +72,9 @@ export function LockScreen() {
     setErr("");
     try {
       if (!(await p.connected())) await p.connect();
-      await setActiveProvider(p.id);
-      if (await restoreVault(p)) { setExists(true); toast(t("lock.restored")); }
+      const m = cloud.current!;
+      await m.setActiveProvider(p.id);
+      if (await m.restoreVault(p)) { setExists(true); toast(t("lock.restored")); }
       else fail(t("cloud.nothingToRestore", { name: providerLabel(p, t) }));
     } catch (e) { fail(errMsg(e)); }
   }

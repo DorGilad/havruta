@@ -1,15 +1,15 @@
 import { Suspense, lazy, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { LANGUAGES } from "./i18n";
+import { LANGUAGES, setLanguage } from "./i18n";
 import { vault } from "./crypto/vault";
 import { go, useOnline, useRoute, useUnlocked } from "./components/hooks";
 import { parseInvite } from "./social/groups";
 import type { Group } from "./db/db";
 import { LockScreen } from "./pages/LockScreen";
 import { Welcome } from "./pages/Welcome";
-import { Dashboard } from "./pages/Dashboard";
 
-// Pages past the dashboard load on demand, so the first screen downloads less.
+// Pages load on demand, so the first screen downloads less.
+const Dashboard = lazy(() => import("./pages/Dashboard").then((m) => ({ default: m.Dashboard })));
 const Connect = lazy(() => import("./pages/Connect").then((m) => ({ default: m.Connect })));
 const CoursePage = lazy(() => import("./pages/CoursePage").then((m) => ({ default: m.CoursePage })));
 const GroupsPage = lazy(() => import("./pages/GroupsPage").then((m) => ({ default: m.GroupsPage })));
@@ -27,7 +27,7 @@ import { AnnouncementBanner, LockNotice } from "./components/ModerationUI";
 import { ADMIN_PUBKEY, ownerEnabled } from "./config/owner";
 const ADMIN_PK = () => ADMIN_PUBKEY as string;
 import { startAnalytics } from "./analytics";
-import { PairReceive } from "./components/Pairing";
+const PairReceive = lazy(() => import("./components/Pairing").then((m) => ({ default: m.PairReceive })));
 import { Alert } from "./components/ui";
 import { capturePairLink, pendingPair } from "./moodle/pairing";
 
@@ -110,7 +110,7 @@ export default function App() {
               <span className={`h-2 w-2 rounded-full ${online ? "bg-emerald-500" : "animate-pulse bg-amber-500"}`} />
               <span className={online ? "hidden sm:inline" : ""}>{online ? t("nav.online") : t("nav.offline")}</span>
             </span>
-            <select aria-label={t("settings.language")} value={i18n.language} onChange={(e) => i18n.changeLanguage(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-xs sm:px-2 sm:text-sm">
+            <select aria-label={t("settings.language")} value={i18n.language} onChange={(e) => void setLanguage(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-xs sm:px-2 sm:text-sm">
               {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
             </select>
             {unlocked && (

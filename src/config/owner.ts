@@ -4,7 +4,7 @@
  * The private key never appears in the code, the repository or CI.
  * When unset (local development, forks), every owner feature is off and does nothing.
  */
-import { nip19 } from "nostr-tools";
+import { bech32 } from "@scure/base";
 
 export function normalizePubkey(raw: string | undefined | null): string | null {
   const v = (raw ?? "").trim();
@@ -12,8 +12,9 @@ export function normalizePubkey(raw: string | undefined | null): string | null {
   if (/^[0-9a-f]{64}$/i.test(v)) return v.toLowerCase();
   if (v.startsWith("npub1")) {
     try {
-      const d = nip19.decode(v);
-      return d.type === "npub" ? d.data : null;
+      const { prefix, words } = bech32.decode(v as `${string}1${string}`, 90);
+      const bytes = bech32.fromWords(words);
+      return prefix === "npub" && bytes.length === 32 ? [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("") : null;
     } catch { return null; }
   }
   return null;
