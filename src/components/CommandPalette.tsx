@@ -56,6 +56,8 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
         ...(["profile", "reminders", "cloud", "ai", "checks", "advanced", "data"] as const).map((s) => ({
           id: `s:${s}`, icon: "⚙️", kind: t("palette.kind.setting"), title: `${t("nav.settings")} · ${t(`settings.sections.${s}`)}`, run: () => toSetting(s),
         })),
+        { id: "x:focus", icon: "⏱️", kind: t("palette.kind.action"), title: t("focus.title"), extra: "pomodoro timer פומודורו טיימר", run: () => go("focus") },
+        { id: "x:planner", icon: "🗓️", kind: t("palette.kind.action"), title: t("planner.view.planner"), extra: "plan schedule תכנון לוז", run: () => openHash("#/calendar?view=planner") },
         { id: "x:connect", icon: "🏛️", kind: t("palette.kind.action"), title: t("palette.act.connect"), run: () => go("connect") },
         { id: "x:theme", icon: "🌓", kind: t("palette.kind.action"), title: t(resolvedDark() ? "palette.act.light" : "palette.act.dark"), extra: "theme dark light ערכת", run: () => setTheme(resolvedDark() ? "light" : "dark") },
         ...LANGUAGES.filter((l) => l.code !== i18n.language).map((l) => ({ id: `x:lang:${l.code}`, icon: "🌐", kind: t("palette.kind.action"), title: `${t("settings.language")}: ${l.label}`, extra: "language שפה", run: () => void setLanguage(l.code) })),

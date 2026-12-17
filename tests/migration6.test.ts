@@ -22,12 +22,39 @@ describe("schema 6 upgrade", () => {
 
     const db = new HavrutaDB(name);
     await db.open();
-    expect(db.verno).toBe(6);
+    expect(db.verno).toBe(7);
     expect(await db.posts.count()).toBe(2);
     expect((await db.posts.get("p1"))?.upvotes).toBe(2);
     expect((await db.courses.get("c1"))?.courseHash).toBe("h1");
     await db.posts.where("courseHash").equals("h1").modify({ courseKey: "k1" });
     expect(await db.posts.where("courseKey").equals("k1").count()).toBe(2);
+    db.close();
+  });
+});
+
+describe("schema 7 upgrade", () => {
+  it("adds the planner tables and keeps everything from schema 6", async () => {
+    const name = "havruta-upgrade-7";
+    const old = new Dexie(name);
+    old.version(6).stores({
+      accounts: "id, institutionId", courses: "id, accountId, courseHash", sections: "id, courseId", assignments: "id, courseId, duedate",
+      posts: "id, courseHash, courseKey, groupId, createdAt, kind", groups: "id, courseHash", outbox: "++id, kind, createdAt", kv: "key",
+      deadlines: "id, courseId, due", grades: "id, courseId", classes: "id, courseId, day",
+      studyDocs: "id, courseId", studyChunks: "id, docId, courseId", flashcards: "id, courseId, due",
+    });
+    await old.table("assignments").put({ id: "a1", courseId: "c1", assignId: 1, cmid: 2, name: "HW", intro: "", duedate: 100 });
+    await old.table("kv").put({ key: "grades.meta", value: { c1: { credits: 3 } }, updatedAt: 1 });
+    old.close();
+
+    const db = new HavrutaDB(name);
+    await db.open();
+    expect(db.verno).toBe(7);
+    expect((await db.assignments.get("a1"))?.name).toBe("HW");
+    expect((await db.kv.get("grades.meta"))?.value).toEqual({ c1: { credits: 3 } });
+    await db.plannerItems.put({ id: "p1", title: "Lab", due: 200, checklist: [], status: "todo", updatedAt: 1 });
+    await db.studyBlocks.put({ id: "b1", start: 1, end: 2, title: "x", updatedAt: 1 });
+    expect(await db.plannerItems.where("due").above(100).count()).toBe(1);
+    expect(await db.studyBlocks.count()).toBe(1);
     db.close();
   });
 });

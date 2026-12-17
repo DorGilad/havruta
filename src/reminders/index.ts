@@ -113,6 +113,8 @@ export function mergeDeadlines(assignments: Assignment[], events: Deadline[], co
   return out.sort((a, b) => a.due - b.due);
 }
 
+export const plannerDueId = (id: string) => `plan:${id}`;
+
 export async function upcoming(days = 14, now = Date.now()): Promise<DueItem[]> {
   const from = Math.floor(now / 1000);
   return dueBetween(from, from + days * 86400);
@@ -132,7 +134,13 @@ export async function dueBetween(from: number, to: number): Promise<DueItem[]> {
   // Trust the calendar only when every account's last sync read it successfully.
   const accounts = await db.accounts.toArray();
   const calendarWorks = accounts.length > 0 && accounts.every((a) => !!a.lastSyncOk && !a.partial?.includes("calendar"));
-  return applyOverrides(mergeDeadlines(assignments, events, courses, qFrom, qTo, calendarWorks), overrides, from, to);
+  const fromMoodle = mergeDeadlines(assignments, events, courses, qFrom, qTo, calendarWorks);
+  // Assignments Moodle does not know about (typed in the planner) count like any other deadline.
+  const name = new Map(courses.map((c) => [c.id, c.fullname]));
+  const external = (await db.plannerItems.where("due").between(qFrom, qTo, true, true).toArray())
+    .filter((p) => !p.deleted && p.status !== "done")
+    .map((p): DueItem => ({ id: plannerDueId(p.id), courseId: p.courseId ?? "", courseName: name.get(p.courseId ?? "") ?? "", name: p.title, due: p.due, kind: "external", url: "#/calendar?view=planner" }));
+  return applyOverrides([...fromMoodle, ...external].sort((a, b) => a.due - b.due), overrides, from, to);
 }
 
 /**

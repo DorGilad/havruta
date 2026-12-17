@@ -17,6 +17,7 @@ const CoursePage = lazy(() => import("./pages/CoursePage").then((m) => ({ defaul
 const GroupsPage = lazy(() => import("./pages/GroupsPage").then((m) => ({ default: m.GroupsPage })));
 const CalendarPage = lazy(() => import("./pages/CalendarPage").then((m) => ({ default: m.CalendarPage })));
 const GradesPage = lazy(() => import("./pages/GradesPage").then((m) => ({ default: m.GradesPage })));
+const FocusPage = lazy(() => import("./pages/FocusPage").then((m) => ({ default: m.FocusPage })));
 const SettingsPage = lazy(() => import("./pages/SettingsPage").then((m) => ({ default: m.SettingsPage })));
 const JoinGroup = lazy(() => import("./pages/JoinGroup").then((m) => ({ default: m.JoinGroup })));
 // The owner panel is its own chunk: students never download it.
@@ -115,7 +116,7 @@ export default function App() {
     return { "": due.length, grades: fresh } as Record<string, number>;
   }, [unlocked]) ?? {};
   const badge = (id: string) => (badges[id] ? <span className="ms-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold leading-none text-white" aria-label={t("nav.badge", { count: badges[id] })}>{badges[id] > 9 ? "9+" : badges[id]}</span> : null);
-  const active = (id: string) => (route[0] ?? "") === id || (id === "" && route[0] === "course");
+  const active = (id: string) => (route[0] ?? "") === id || (id === "" && route[0] === "course") || (id === "calendar" && route[0] === "focus");
 
   let page;
   // The admin key setup needs no vault and no Moodle: it only makes a key pair in this browser.
@@ -130,6 +131,7 @@ export default function App() {
   else if (route[0] === "settings") page = <SettingsPage />;
   else if (route[0] === "grades") page = <GradesPage />;
   else if (route[0] === "calendar") page = <CalendarPage />;
+  else if (route[0] === "focus") page = <FocusPage />;
   else if (route[0] === "admin") page = <AdminPage />;
   else page = <Dashboard />;
 

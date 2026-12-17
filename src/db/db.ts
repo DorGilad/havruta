@@ -172,6 +172,42 @@ export interface ClassSlot {
   deleted?: boolean; // kept as a marker so a cloud backup does not bring it back
 }
 
+/** An assignment Moodle does not know about (course website, Git, lab report…), typed by the student. */
+export interface PlannerItem {
+  id: string;
+  title: string;
+  courseId?: string;
+  url?: string;          // where to hand it in, https only
+  due: number;           // unix seconds, like Moodle dates
+  hours?: number;        // the student's estimate of the work left
+  checklist: { id: string; text: string; done: boolean }[];
+  status: "todo" | "doing" | "done";
+  updatedAt: number;
+  deleted?: boolean;     // kept as a marker so a cloud backup does not bring it back
+}
+
+/** A planned study session on the calendar. */
+export interface StudyBlock {
+  id: string;
+  start: number;         // epoch ms
+  end: number;
+  title: string;
+  taskId?: string;       // the DueItem id it prepares for
+  courseId?: string;
+  updatedAt: number;
+  deleted?: boolean;
+}
+
+/** Time actually studied with the focus timer. Stays on this device and in the user's own backup. */
+export interface StudySession {
+  id: string;
+  start: number;         // epoch ms
+  minutes: number;
+  courseId?: string;
+  blockId?: string;
+  updatedAt: number;
+}
+
 /** A course file read on this device for search and study (text only; the file itself is not kept). */
 export interface StudyDoc {
   id: string; courseId: string; title: string; kind: "pdf" | "pptx" | "docx" | "text";
@@ -202,6 +238,9 @@ export class HavrutaDB extends Dexie {
   studyDocs!: Table<StudyDoc, string>;
   studyChunks!: Table<import("../study/search").Chunk, string>;
   flashcards!: Table<import("../study/srs").Card, string>;
+  plannerItems!: Table<PlannerItem, string>;
+  studyBlocks!: Table<StudyBlock, string>;
+  studySessions!: Table<StudySession, string>;
 
   constructor(name = "havruta") {
     super(name);
@@ -222,6 +261,8 @@ export class HavrutaDB extends Dexie {
     this.version(5).stores({ studyDocs: "id, courseId", studyChunks: "id, docId, courseId", flashcards: "id, courseId, due" });
     // Adds an index only: existing posts stay as they are and get their courseKey on the next sync.
     this.version(6).stores({ posts: "id, courseHash, courseKey, groupId, createdAt, kind" });
+    // New tables only: external assignments and planned study sessions.
+    this.version(7).stores({ plannerItems: "id, due, courseId", studyBlocks: "id, start", studySessions: "id, start, courseId" });
   }
 }
 
@@ -244,7 +285,7 @@ export async function setKV(key: string, value: unknown) {
 export const isDeviceLocalKey = (k: string) => /^(vault\.|cloud\.|onedrive\.|votes\.parked\.|vote\.|remind\.sent\.|backup\.|pair\.|report\.|moderation\.(event|showHidden)|admin\.)/.test(k);
 
 /** Current Dexie schema version; a backup from a newer app is refused instead of half-applied. */
-export const DB_VERSION = 6;
+export const DB_VERSION = 7;
 
 /* Deletions travel as tombstones (kv "deleted.<table>" = id → time), merged by union, so a
  * disconnected institution or a left group does not come back from another device's backup. */
@@ -283,16 +324,17 @@ export async function validateSnapshot(s: unknown): Promise<Snapshot> {
 export const isGradeKey = (k: string) => k.startsWith("grades.") || k.startsWith("private.");
 
 export async function exportSnapshot() {
-  const [accounts, courses, sections, assignments, posts, groups, allKv, grades, classes, flashcards] = await Promise.all([
+  const [accounts, courses, sections, assignments, posts, groups, allKv, grades, classes, flashcards, plannerItems, studyBlocks, studySessions] = await Promise.all([
     db.accounts.toArray(), db.courses.toArray(), db.sections.toArray(), db.assignments.toArray(),
     db.posts.toArray(), db.groups.toArray(), db.kv.toArray(), db.grades.toArray(), db.classes.toArray(), db.flashcards.toArray(),
+    db.plannerItems.toArray(), db.studyBlocks.toArray(), db.studySessions.toArray(),
   ]);
   const kv = allKv.filter((r) => !isDeviceLocalKey(r.key) && !isGradeKey(r.key));
   const gradeKv = allKv.filter((r) => isGradeKey(r.key));
   const { vault } = await import("../crypto/vault");
   // Encrypted with the vault key; left out entirely when the vault is locked.
   const sealedGrades = vault.isUnlocked() && (grades.length || gradeKv.length) ? await vault.sealJSON({ grades, kv: gradeKv }) : undefined;
-  const snap = { v: 1, schema: DB_VERSION, exportedAt: Date.now(), accounts, courses, sections, assignments, posts, groups, kv, classes, flashcards, sealedGrades, sha256: "" as string | undefined };
+  const snap = { v: 1, schema: DB_VERSION, exportedAt: Date.now(), accounts, courses, sections, assignments, posts, groups, kv, classes, flashcards, plannerItems, studyBlocks, studySessions, sealedGrades, sha256: "" as string | undefined };
   snap.sha256 = await snapshotHash(snap);
   return snap;
 }
@@ -305,7 +347,7 @@ export async function importSnapshot(raw: Snapshot) {
   // Clock-skew guard: a row stamped more than a day ahead would win every merge forever.
   const future = Date.now() + 24 * 3600_000;
   const sane = <T extends { updatedAt: number }>(r: T) => r.updatedAt <= future;
-  await db.transaction("rw", [db.accounts, db.courses, db.sections, db.assignments, db.posts, db.groups, db.kv, db.classes, db.flashcards], async () => {
+  await db.transaction("rw", [db.accounts, db.courses, db.sections, db.assignments, db.posts, db.groups, db.kv, db.classes, db.flashcards, db.plannerItems, db.studyBlocks, db.studySessions], async () => {
     // Tombstones first (union of both sides), so deleted rows are skipped below.
     const deleted: Record<string, Record<string, number>> = {};
     for (const table of ["accounts", "groups"] as const) {
@@ -325,6 +367,17 @@ export async function importSnapshot(raw: Snapshot) {
       const cur = await db.flashcards.get(c.id);
       if (!cur || cur.updatedAt < c.updatedAt) await db.flashcards.put(c);
     }
+    // Older backups have no planner. Newest edit wins; a deletion is an edit (deleted: true).
+    for (const it of (s.plannerItems ?? []).filter(sane)) {
+      const cur = await db.plannerItems.get(it.id);
+      if (!cur || cur.updatedAt < it.updatedAt) await db.plannerItems.put(it);
+    }
+    for (const b of (s.studyBlocks ?? []).filter(sane)) {
+      const cur = await db.studyBlocks.get(b.id);
+      if (!cur || cur.updatedAt < b.updatedAt) await db.studyBlocks.put(b);
+    }
+    // Sessions are only ever added: union by id.
+    for (const x of (s.studySessions ?? []).filter(sane)) if (!(await db.studySessions.get(x.id))) await db.studySessions.put(x);
     // A deletion wins over rows created before it; connecting again (newer createdAt) wins over the deletion.
     await db.accounts.bulkPut(s.accounts.filter((a) => !(deleted.accounts[a.id] >= a.createdAt)));
     await db.courses.bulkPut(s.courses);

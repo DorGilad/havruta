@@ -34,7 +34,7 @@ export function CourseAvatar({ course, size = 44 }: { course: Pick<Course, "full
 
 /** Moodle module names → an icon and an i18n key under "mod." */
 export const MODULE_ICON: Record<string, string> = {
-  resource: "📄", folder: "📁", url: "🔗", page: "📃", book: "📖", forum: "💬", assign: "📝", quiz: "❓",
+  external: "🧾", resource: "📄", folder: "📁", url: "🔗", page: "📃", book: "📖", forum: "💬", assign: "📝", quiz: "❓",
   lesson: "🧭", label: "🏷️", choice: "☑️", feedback: "📋", glossary: "🔤", wiki: "📚", workshop: "🛠️",
   lti: "🧩", h5pactivity: "🎯", scorm: "🎓", data: "🗃️", chat: "💭", survey: "📊", zoom: "🎥", bigbluebuttonbn: "🎥", kalvidres: "🎬", groupselect: "👥",
 };

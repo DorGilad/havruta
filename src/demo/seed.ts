@@ -107,6 +107,10 @@ async function seed(lang: "he" | "en") {
     newCard({ courseId: cid(2), front: he ? "מהי התמרת פורייה של $\\delta(t)$?" : "Fourier transform of $\\delta(t)$?", back: "$1$", difficulty: "easy" }),
   ]);
 
+  await db.plannerItems.put({ id: "demo-ext-1", title: he ? "פרויקט במערכות – הגשה ב-Git" : "Systems project – hand in on Git", courseId: cid(2), url: "https://git.demo.invalid/project",
+    due: t + 5 * DAY, hours: 6, checklist: [{ id: "s1", text: he ? "לקרוא את ההנחיות" : "Read the brief", done: true }, { id: "s2", text: he ? "לכתוב קוד" : "Write the code", done: false }], status: "doing", updatedAt: Date.now() });
+  await db.studySessions.bulkPut([1, 2, 3, 5, 6, 9, 12].map((n, i) => ({ id: `demo-ss-${n}`, start: (t - n * DAY) * 1000, minutes: [50, 25, 90, 50, 25, 50, 75][i], courseId: cid((i % 3) + 1), updatedAt: Date.now() })));
+
   const day = (d: number, start: string, end: string, n: number, kind: "lecture" | "tutorial") =>
     ({ id: `demo-class-${n}-${d}-${start}`, courseId: cid(n), title: courses[n - 1].fullname, day: d, start, end, kind, source: "manual" as const, updatedAt: Date.now() });
   await db.classes.bulkPut([day(0, "10:30", "12:30", 1, "lecture"), day(2, "14:30", "16:30", 2, "lecture"), day(3, "08:30", "10:30", 3, "lecture"), day(3, "12:30", "13:30", 1, "tutorial"), day(4, "10:30", "12:30", 4, "lecture")]);
