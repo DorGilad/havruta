@@ -22,6 +22,8 @@ const SettingsPage = lazy(() => import("./pages/SettingsPage").then((m) => ({ de
 const JoinGroup = lazy(() => import("./pages/JoinGroup").then((m) => ({ default: m.JoinGroup })));
 // The owner panel is its own chunk: students never download it.
 const AdminPage = lazy(() => import("./pages/AdminPage").then((m) => ({ default: m.AdminPage })));
+// A shared study item (#/s/...): its own chunk, opened with no PIN and no Moodle.
+const GuestView = lazy(() => import("./share/GuestView"));
 const AdminSetup = lazy(() => import("./pages/AdminPage").then((m) => ({ default: m.AdminSetup })));
 import { AdSlot } from "./ads/AdSlot";
 import { startReminders } from "./reminders";
@@ -125,6 +127,7 @@ export default function App() {
   let page;
   // The admin key setup needs no vault and no Moodle: it only makes a key pair in this browser.
   if (route[0] === "admin" && !ownerEnabled()) page = <AdminSetup />;
+  else if (route[0] === "s") page = <GuestView route={route} />;
   else if (route[0] === "about") page = <Welcome started onStart={() => go("")} />;
   else if (!unlocked) page = <>{pair && <div className="mx-auto mb-4 max-w-md"><Alert tone="info">📲 {t("pair.unlockFirst")}</Alert></div>}<LockScreen /></>;
   else if (pair) page = <PairReceive blob={pair.blob} onDone={() => setPair(null)} />;

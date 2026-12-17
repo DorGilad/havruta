@@ -8,6 +8,7 @@ import { backlinks, cheatSheet, findByTitle, lineDiff, wikiQuery, withVersion, t
 import { normalize } from "../search/fuzzy";
 import { toast } from "../components/fx";
 import { Syllabus } from "../components/Syllabus";
+import { SheetPaper, usePrintSheet } from "../components/SheetPaper";
 
 const uid = () => crypto.randomUUID();
 const ago = (t: number, lang: string) => new Intl.DateTimeFormat(lang, { dateStyle: "short", timeStyle: "short" }).format(t);
@@ -222,12 +223,7 @@ function CheatSheet({ notes, courseName, onClose }: { notes: Note[]; courseName:
   const units = [...new Set(notes.filter((n) => n.pinToCheatSheet && n.unit).map((n) => n.unit!))];
   const groups = cheatSheet(notes, unit || undefined);
 
-  useEffect(() => {
-    const style = document.createElement("style");
-    style.textContent = `@media print { @page { size: A4; margin: ${margin}mm; } body * { visibility: hidden !important; } #cheat-sheet, #cheat-sheet * { visibility: visible !important; } #cheat-sheet { position: absolute; inset: 0; width: auto !important; box-shadow: none !important; border: 0 !important; padding: 0 !important; } }`;
-    document.head.appendChild(style);
-    return () => style.remove();
-  }, [margin]);
+  usePrintSheet(margin);
 
   return (
     <div className="space-y-3">
@@ -251,23 +247,7 @@ function CheatSheet({ notes, courseName, onClose }: { notes: Note[]; courseName:
         <label className="flex items-center gap-1.5"><input type="checkbox" checked={titles} onChange={(e) => setTitles(e.target.checked)} />{t("notes.showTitles")}</label>
       </div>
       {!groups.length ? <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">{t("notes.sheetEmpty")}</p> : (
-        <div className="overflow-x-auto">
-          <div id="cheat-sheet" dir={dir} className="mx-auto bg-white text-black shadow ring-1 ring-slate-200"
-            style={{ width: "210mm", minHeight: "297mm", padding: `${margin}mm`, fontSize: `${pt}pt`, lineHeight: 1.25, columnCount: cols, columnGap: "4mm", columnRule: "0.5px solid #ccc" }}>
-            <div style={{ columnSpan: "all", fontWeight: 700, borderBottom: "1px solid #000", marginBottom: "2mm" }}>{courseName}</div>
-            {groups.map((g) => (
-              <div key={g.unit || "-"}>
-                {g.unit && <div style={{ fontWeight: 700, background: "#eee", padding: "0 1mm", margin: "1mm 0", breakAfter: "avoid" }}>{g.unit}</div>}
-                {g.notes.map((n) => (
-                  <div key={n.id} style={{ breakInside: "avoid-column", marginBottom: "1.5mm" }}>
-                    {titles && <div style={{ fontWeight: 700 }}>{n.title}</div>}
-                    <Markdown text={n.body.replace(/\[\[([^[\]\n]{1,80})\]\]/g, "$1")} className="sheet-md" />
-                  </div>
-                ))}
-              </div>
-            ))}
-          </div>
-        </div>
+        <SheetPaper title={courseName} groups={groups} cols={cols} pt={pt} margin={margin} dir={dir} titles={titles} />
       )}
     </div>
   );

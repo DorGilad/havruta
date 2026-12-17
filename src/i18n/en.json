@@ -2137,5 +2137,30 @@
     "close": "Close to the course",
     "closeConfirm": "Close the group to the course? It leaves the list of open groups. People who already joined stay in.",
     "notOwner": "Only the person who created the group can change this."
+  },
+  "shared": {
+    "opening": "Opening…",
+    "errBad": "This link is broken or was cut short. Ask the sender to send it again, or to send the file.",
+    "errLarge": "This item is too large for a link. Ask the sender for the .havruta.json file.",
+    "errBrowser": "This browser cannot open the link. Try Chrome or Safari.",
+    "whatIs": "What is Havruta?",
+    "kind": {
+      "cheatsheet": "Cheat sheet",
+      "deck": "Flashcards",
+      "quiz": "Quiz"
+    },
+    "cta": "Want to save this, edit it, or build your own?",
+    "save": "Save to my Havruta",
+    "print": "Print / save as PDF",
+    "printHint": "If printing does not open (inside WhatsApp, for example), open the link in your browser.",
+    "again": "Start over",
+    "swipeHint": "You can also swipe: right if you knew it, left to see it again.",
+    "reveal": "Show the answer",
+    "next": "Next",
+    "finish": "Finish",
+    "challenge": "Challenge friends on WhatsApp",
+    "challengeMsg": "I got {{score}}/{{total}} on the {{course}} quiz, beat that 👀",
+    "right": "right",
+    "wrong": "wrong"
   }
 }

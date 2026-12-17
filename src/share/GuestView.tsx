@@ -1,0 +1,193 @@
+/**
+ * #/s/u/<payload>: a shared cheat sheet, deck or quiz, usable at once with no PIN, no Moodle and no account.
+ * Nothing here touches the vault or the database; "Save to my Havruta" hands the item to the import flow.
+ */
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
+import { Markdown } from "../components/Markdown";
+import { SheetPaper, usePrintSheet } from "../components/SheetPaper";
+import { Alert, Button, Card } from "../components/ui";
+import { go } from "../components/hooks";
+import { cramNext, expandCloze, hasCloze } from "../study/srs";
+import { whatsappUrl } from "../social/share";
+import { decodeItem, shareUrl } from "./codec";
+import { scoreQuiz, type SharedDeck, type SharedItem, type SharedQuiz, type SharedSheet } from "./payload";
+import { keepPending } from "./pending";
+
+export default function GuestView({ route }: { route: string[] }) {
+  const { t } = useTranslation();
+  const payload = route[1] === "u" ? route[2] ?? "" : "";
+  const [item, setItem] = useState<SharedItem | null>(null);
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    let live = true;
+    setItem(null); setErr("");
+    if (!payload) { setErr("BAD_FORMAT"); return; }
+    decodeItem(payload).then((i) => { if (live) setItem(i); }, (e: Error) => { if (live) setErr(e.message); });
+    return () => { live = false; };
+  }, [payload]);
+
+  if (err) return (
+    <div className="mx-auto max-w-md space-y-3">
+      <Alert tone="error">{t(err === "TOO_LARGE" ? "shared.errLarge" : err === "NO_DECOMPRESS" ? "shared.errBrowser" : "shared.errBad")}</Alert>
+      <Button variant="subtle" onClick={() => go("about")}>{t("shared.whatIs")}</Button>
+    </div>
+  );
+  if (!item) return <p className="text-center text-sm text-slate-500" aria-live="polite">{t("shared.opening")}</p>;
+
+  const link = shareUrl(payload);
+  return (
+    <div className="mx-auto max-w-3xl space-y-4 pb-28">
+      <header className="space-y-1">
+        <p className="text-xs font-medium text-brand-700">{t(`shared.kind.${item.t}`)}{item.course && ` · ${item.course}`}</p>
+        <h1 className="text-2xl font-extrabold text-brand-800" dir="auto">{item.title || t(`shared.kind.${item.t}`)}</h1>
+      </header>
+      {item.t === "cheatsheet" && <SheetGuest item={item} />}
+      {item.t === "deck" && <DeckGuest item={item} />}
+      {item.t === "quiz" && <QuizGuest item={item} link={link} />}
+      {createPortal(
+      <div className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
+        <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-2">
+          <p className="min-w-0 flex-1 text-sm text-slate-700">{t("shared.cta")}</p>
+          <Button onClick={() => { keepPending(payload); go(""); }}>💾 {t("shared.save")}</Button>
+        </div>
+      </div>,
+        document.body,
+      )}
+    </div>
+  );
+}
+
+function SheetGuest({ item }: { item: SharedSheet }) {
+  const { t } = useTranslation();
+  usePrintSheet(8);
+  return (
+    <div className="space-y-3">
+      <div className="no-print flex flex-wrap items-center gap-2">
+        <Button onClick={() => { try { window.print(); } catch { /* the in-app browser has no printing */ } }}>🖨️ {t("shared.print")}</Button>
+        <p className="text-xs text-slate-500">{t("shared.printHint")}</p>
+      </div>
+      <SheetPaper title={item.title || item.course || ""} groups={item.groups} cols={item.cols} pt={item.pt} margin={8} dir={item.dir} titles={item.titles} fit />
+    </div>
+  );
+}
+
+/** Practise a shared deck "exam tomorrow" style: until each card is known once. Swipe or tap. */
+function DeckGuest({ item }: { item: SharedDeck }) {
+  const { t } = useTranslation();
+  const all = useMemo(() => item.cards.flatMap((c, i) => (hasCloze(c.f) ? expandCloze(c.f, c.b).map((x, k) => ({ id: `${i}.${k}`, ...x })) : [{ id: `${i}`, front: c.f, back: c.b }])), [item]);
+  const [queue, setQueue] = useState(all);
+  const [flipped, setFlipped] = useState(false);
+  const [tries, setTries] = useState(0);
+  const touch = useRef<number | null>(null);
+  const c = queue[0];
+  const answer = (knew: boolean) => { setTries((n) => n + 1); setFlipped(false); setQueue((q) => cramNext(q, knew)); };
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLElement && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+      if (e.key === " " || e.key === "Enter") { e.preventDefault(); setFlipped((f) => !f); }
+      else if (flipped && (e.key === "1" || e.key === "ArrowDown")) answer(false);
+      else if (flipped && (e.key === "2" || e.key === "ArrowUp")) answer(true);
+    };
+    addEventListener("keydown", k);
+    return () => removeEventListener("keydown", k);
+  });
+  if (!c) return (
+    <Card className="space-y-3 text-center">
+      <p className="text-3xl" aria-hidden>🎉</p>
+      <p className="font-semibold">{t("study.cards.cramDone", { count: all.length, tries: t("study.cards.tries", { count: tries }) })}</p>
+      <Button onClick={() => { setQueue(all); setTries(0); }}>🔁 {t("shared.again")}</Button>
+    </Card>
+  );
+  return (
+    <Card className="space-y-3">
+      <p className="text-sm text-slate-500" aria-live="polite">🔥 {t("study.cards.cramLeft", { count: queue.length, total: all.length })}</p>
+      <div className="h-1.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full bg-amber-500 transition-all" style={{ width: `${((all.length - queue.length) / all.length) * 100}%` }} /></div>
+      <button type="button" className="min-h-48 w-full touch-pan-y rounded-2xl border border-amber-200 bg-white p-5 text-center shadow-sm transition hover:shadow"
+        onClick={() => setFlipped(!flipped)} aria-label={t("study.cards.flip")}
+        onTouchStart={(e) => { touch.current = e.touches[0].clientX; }}
+        onTouchEnd={(e) => {
+          const x0 = touch.current; touch.current = null;
+          if (x0 === null || !flipped) return;
+          const dx = e.changedTouches[0].clientX - x0;
+          if (Math.abs(dx) > 60) { e.preventDefault(); answer(dx > 0); }
+        }}>
+        <Markdown text={flipped ? c.back || c.front : c.front} className="text-base" />
+        {!flipped && <p className="mt-3 text-xs text-slate-400">{t("study.cards.tapToFlip")}</p>}
+      </button>
+      {flipped && (
+        <>
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="subtle" onClick={() => answer(false)}>↻ {t("study.cards.cramAgain")}</Button>
+            <Button onClick={() => answer(true)}>✓ {t("study.cards.cramKnew")}</Button>
+          </div>
+          <p className="text-center text-xs text-slate-400">{t("shared.swipeHint")}</p>
+        </>
+      )}
+    </Card>
+  );
+}
+
+/** One question at a time with instant feedback, then the score and a WhatsApp challenge. */
+function QuizGuest({ item, link }: { item: SharedQuiz; link: string }) {
+  const { t } = useTranslation();
+  const qs = item.qs;
+  const [i, setI] = useState(0);
+  const [picks, setPicks] = useState<(number | boolean | null)[]>(() => qs.map(() => null));
+  const [shown, setShown] = useState(false);
+  const done = i >= qs.length;
+  const pick = (v: number | boolean) => { if (shown && qs[i].options) return; setPicks((p) => p.map((x, k) => (k === i ? v : x))); if (qs[i].options) setShown(true); };
+  if (done) {
+    const s = scoreQuiz(qs, picks);
+    const msg = t("shared.challengeMsg", { score: s.correct, total: s.total, course: item.course || item.title || "" });
+    return (
+      <Card className="space-y-3 text-center">
+        <p className="text-4xl" aria-hidden>{s.correct === s.total ? "🏆" : s.correct >= s.total * 0.7 ? "💪" : "📚"}</p>
+        <p className="text-xl font-bold" aria-live="polite">{t("study.quiz.score", { score: s.correct, total: s.total })}</p>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <a className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#25D366] px-4 font-semibold text-white" href={whatsappUrl(`${msg} ${link}`)} target="_blank" rel="noopener noreferrer">💬 {t("shared.challenge")}</a>
+          <Button variant="subtle" onClick={() => { setI(0); setPicks(qs.map(() => null)); setShown(false); }}>🔁 {t("shared.again")}</Button>
+        </div>
+        <ol className="space-y-1 text-start text-sm">
+          {qs.map((q, k) => <li key={k} className="flex gap-2"><span aria-hidden>{s.right[k] ? "✅" : "❌"}</span><span className="sr-only">{s.right[k] ? t("shared.right") : t("shared.wrong")}</span><Markdown text={q.q} /></li>)}
+        </ol>
+      </Card>
+    );
+  }
+  const q = qs[i];
+  return (
+    <Card className="space-y-3">
+      <div className="flex items-center justify-between text-xs text-slate-500">
+        <span>{t("study.quiz.q", { n: i + 1 })} / {qs.length}</span>
+      </div>
+      <div className="h-1.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full bg-brand-600 transition-all" style={{ width: `${(i / qs.length) * 100}%` }} /></div>
+      <Markdown text={q.q} className="text-base" />
+      {q.options ? (
+        <div className="grid gap-2" role="radiogroup">
+          {q.options.map((o, k) => {
+            const picked = picks[i] === k, right = shown && k === q.answer, wrong = shown && picked && k !== q.answer;
+            return (
+              <button key={k} type="button" role="radio" aria-checked={picked} disabled={shown} onClick={() => pick(k)}
+                className={`flex min-h-11 items-start gap-2 rounded-lg border p-2.5 text-start text-sm transition ${right ? "border-emerald-400 bg-emerald-50" : wrong ? "border-red-300 bg-red-50" : picked ? "border-brand-400" : "border-slate-200 hover:bg-slate-50"}`}>
+                <span aria-hidden>{right ? "✅" : wrong ? "❌" : "○"}</span><Markdown text={o} />
+              </button>
+            );
+          })}
+        </div>
+      ) : !shown ? (
+        <Button variant="subtle" onClick={() => setShown(true)}>👀 {t("shared.reveal")}</Button>
+      ) : (
+        <div className="space-y-2 text-sm">
+          <div className="rounded-lg bg-slate-50 p-2"><Markdown text={String(q.answer)} /></div>
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant={picks[i] === true ? "primary" : "subtle"} onClick={() => pick(true)}>✓ {t("study.quiz.gotIt")}</Button>
+            <Button variant={picks[i] === false ? "primary" : "subtle"} onClick={() => pick(false)}>✗ {t("study.quiz.missedIt")}</Button>
+          </div>
+        </div>
+      )}
+      {shown && q.explain && <div className="rounded-lg bg-sky-50 p-2 text-sm text-sky-900"><Markdown text={q.explain} /></div>}
+      {shown && (q.options || picks[i] !== null) && <Button onClick={() => { setI(i + 1); setShown(false); }}>{i + 1 < qs.length ? t("shared.next") : t("shared.finish")}</Button>}
+    </Card>
+  );
+}
