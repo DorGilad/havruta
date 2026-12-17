@@ -4,12 +4,13 @@ import { useLiveQuery } from "dexie-react-hooks";
 import QRCode from "qrcode";
 import { db, type Group } from "../db/db";
 import { createGroup, inviteLink, leaveGroup } from "../social/groups";
+import { useModeration } from "../components/ModerationUI";
 import { Feed } from "../components/Feed";
 import { CourseAvatar } from "../components/look";
 import { StudyRoomCard } from "../components/StudyRoom";
 import { AiChat, type AiPreset } from "../components/AiChat";
 import { groupContext } from "../components/aiContext";
-import { Button, Card, Field, Input, Select } from "../components/ui";
+import { Alert, Button, Card, Field, Input, Select } from "../components/ui";
 import { go } from "../components/hooks";
 
 export function GroupsPage({ groupId }: { groupId?: string }) {
@@ -18,6 +19,7 @@ export function GroupsPage({ groupId }: { groupId?: string }) {
   const courses = useLiveQuery(() => db.courses.toArray(), []);
   const [name, setName] = useState("");
   const [courseHash, setCourseHash] = useState("");
+  const { myLock } = useModeration();
   const current = groups?.find((g) => g.id === groupId);
 
   if (current) return <GroupView g={current} courseName={courses?.find((c) => c.courseHash === current.courseHash)?.fullname ?? ""} />;
@@ -52,7 +54,7 @@ export function GroupsPage({ groupId }: { groupId?: string }) {
         )}
       </div>
       <Card>
-        <form className="space-y-3" onSubmit={async (e) => {
+        {myLock ? <Alert tone="error">⛔ {t("groups.locked")}</Alert> : <form className="space-y-3" onSubmit={async (e) => {
           e.preventDefault();
           if (!name.trim() || !courseHash) return;
           const g = await createGroup(name.trim(), courseHash);
@@ -68,7 +70,7 @@ export function GroupsPage({ groupId }: { groupId?: string }) {
             </Select>
           </Field>
           <Button type="submit">{t("groups.create")}</Button>
-        </form>
+        </form>}
       </Card>
     </div>
   );

@@ -17,10 +17,16 @@ const CalendarPage = lazy(() => import("./pages/CalendarPage").then((m) => ({ de
 const GradesPage = lazy(() => import("./pages/GradesPage").then((m) => ({ default: m.GradesPage })));
 const SettingsPage = lazy(() => import("./pages/SettingsPage").then((m) => ({ default: m.SettingsPage })));
 const JoinGroup = lazy(() => import("./pages/JoinGroup").then((m) => ({ default: m.JoinGroup })));
+// The owner panel is its own chunk: students never download it.
+const AdminPage = lazy(() => import("./pages/AdminPage").then((m) => ({ default: m.AdminPage })));
 import { AdSlot } from "./ads/AdSlot";
 import { startReminders } from "./reminders";
 import { AnimatedLogo } from "./components/fx";
 import { InstallBanner } from "./components/InstallBanner";
+import { AnnouncementBanner, LockNotice } from "./components/ModerationUI";
+import { ADMIN_PUBKEY, ownerEnabled } from "./config/owner";
+const ADMIN_PK = () => ADMIN_PUBKEY as string;
+import { startAnalytics } from "./analytics";
 import { PairReceive } from "./components/Pairing";
 import { Alert } from "./components/ui";
 import { capturePairLink, pendingPair } from "./moodle/pairing";
@@ -41,6 +47,19 @@ export default function App() {
     window.addEventListener("hashchange", h);
     return () => window.removeEventListener("hashchange", h);
   }, []);
+
+  // The owner's moderation list loads after the first screen, from cache, the site and the relays.
+  useEffect(() => {
+    if (!ownerEnabled()) return;
+    const id = setTimeout(() => {
+      void Promise.all([import("./social/moderation"), import("./social/nostr")]).then(async ([m, n]) => {
+        const rs = await n.relays();
+        await m.loadModeration({ relays: rs, query: (r) => n.getPool().querySync(r, { kinds: [m.MOD_KIND], authors: [ADMIN_PK()], "#d": [m.MOD_D] }, { maxWait: 4000 }) });
+      }).catch(() => {});
+    }, 1200);
+    return () => clearTimeout(id);
+  }, []);
+  useEffect(() => { startAnalytics(); }, []);
 
   // Deadline reminders run while the app is open and unlocked.
   useEffect(() => (unlocked ? startReminders((k, o) => i18n.t(k, o ?? {}) as string, () => i18n.language) : undefined), [unlocked, i18n]);
@@ -65,6 +84,7 @@ export default function App() {
   else if (route[0] === "settings") page = <SettingsPage />;
   else if (route[0] === "grades") page = <GradesPage />;
   else if (route[0] === "calendar") page = <CalendarPage />;
+  else if (route[0] === "admin" && ownerEnabled()) page = <AdminPage />;
   else page = <Dashboard />;
 
   return (
@@ -102,6 +122,8 @@ export default function App() {
         </div>
       </header>
       {unlocked && <div className="pt-4"><InstallBanner /></div>}
+      {unlocked && <AnnouncementBanner />}
+      {unlocked && <LockNotice />}
       <main className="mx-auto max-w-6xl px-4 py-6">
         <Suspense fallback={<PageSkeleton />}>
           <div key={route.join("/")} className="animate-fade-up [animation-duration:.35s]">{page}</div>

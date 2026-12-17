@@ -8,6 +8,7 @@ import { saveToCloud, shareToCloud } from "../cloud";
 import { AdSlot } from "../ads/AdSlot";
 import { Alert, Button, Input, Select, Textarea, errMsg, formatDate } from "./ui";
 import { Markdown } from "./Markdown";
+import { ReportButton, useModeration } from "./ModerationUI";
 
 const KINDS: PostKind[] = ["summary", "question", "answer", "solution", "discussion"];
 const AD_EVERY = 8;
@@ -17,6 +18,7 @@ interface Ctx {
   lang: string;
   isStaff: (n?: string) => boolean;
   myStaffName?: string;
+  moderated?: (p: Post) => boolean;
   onInfo: (s: string) => void;
   onTag: (tag: string) => void;
   groupId?: string;
@@ -44,6 +46,9 @@ export function Feed({ courseHash, context, groupId, showAds = true, staffName }
   const [tag, setTag] = useState("");
   const [sort, setSort] = useState<Sort>("new");
   const [msg, setMsg] = useState("");
+  const { enf, myLock } = useModeration();
+  const showModerated = useLiveQuery(() => getKV<boolean>("moderation.showHidden", false), []) ?? false;
+  const moderated = (p: Post) => enf.hiddenAuthors.has(p.author) || enf.hiddenEvents.has(p.id);
   const all = useLiveQuery(
     () => db.posts.where("courseHash").equals(courseHash).filter((p) => !p.hidden && (groupId ? p.groupId === groupId : !p.groupId)).toArray(),
     [courseHash, groupId],
@@ -56,19 +61,20 @@ export function Feed({ courseHash, context, groupId, showAds = true, staffName }
   }, [courseHash]);
 
   const replies = new Map<string, Post[]>();
-  for (const p of all ?? []) if (p.parentId) replies.set(p.parentId, [...(replies.get(p.parentId) ?? []), p]);
-  const top = (all ?? [])
+  const visible = (all ?? []).filter((p) => showModerated || !moderated(p));
+  for (const p of visible) if (p.parentId) replies.set(p.parentId, [...(replies.get(p.parentId) ?? []), p]);
+  const top = visible
     .filter((p) => !p.parentId && (filter === "all" || p.kind === filter) && (!tag || p.tags.includes(tag)))
     .sort(sort === "new"
       ? (a, b) => b.createdAt - a.createdAt
       : (a, b) => verifiedCount(b, isStaff) - verifiedCount(a, isStaff) || b.upvotes - a.upvotes || (replies.get(b.id)?.length ?? 0) - (replies.get(a.id)?.length ?? 0) || b.createdAt - a.createdAt);
 
-  const ctx: Ctx = { lang: i18n.language, isStaff, myStaffName: staffName, onInfo: setMsg, onTag: setTag, groupId, courseHash };
+  const ctx: Ctx = { lang: i18n.language, isStaff, myStaffName: staffName, onInfo: setMsg, onTag: setTag, groupId, courseHash, moderated };
   const chip = (active: boolean) => `rounded-full px-3 py-1 text-xs ${active ? "bg-brand-700 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}`;
 
   return (
     <div className="space-y-4">
-      <Composer courseHash={courseHash} groupId={groupId} staffName={staffName} />
+      {myLock ? <Alert tone="error">⛔ {t("mod.composerLocked")}</Alert> : <Composer courseHash={courseHash} groupId={groupId} staffName={staffName} />}
       {!groupId && <p className="text-xs text-slate-500">{t("feed.publicNote")}</p>}
       <div className="flex flex-wrap items-center gap-1">
         {(["all", ...KINDS] as const).map((k) => (
@@ -282,6 +288,7 @@ function PostCard({ post, replies, ctx, nested = false }: { post: Post; replies:
         {post.pending && <span className="text-amber-700">{t("feed.pending")}</span>}
         {!nested && post.kind === "question" && answered && <span className="rounded bg-emerald-100 px-1.5 font-medium text-emerald-800">✓ {t("feed.answered")}</span>}
       </header>
+      {ctx.moderated?.(post) && <div className="mb-1 rounded bg-red-50 px-2 py-0.5 text-xs text-red-800">🛡️ {t("mod.removedByOwner")}</div>}
       {verifiers.length > 0 && <div className="mb-1 text-xs font-medium text-emerald-700">✓ {t("roles.verifiedBy", { names: verifiers.join(", ") })}</div>}
       {post.title && <h3 className="font-semibold">{post.title}</h3>}
       <Markdown text={post.body} className="text-sm text-slate-800" />
@@ -314,6 +321,7 @@ function PostCard({ post, replies, ctx, nested = false }: { post: Post; replies:
           }}>{t("cloud.save")}</Button>
         )}
         <Button variant="ghost" className={small} onClick={() => db.posts.update(post.id, { hidden: true })}>{t("feed.hide")}</Button>
+        <ReportButton targetType={ctx.groupId ? "group_message" : nested ? "reply" : "post"} targetPubkey={post.author} eventId={post.id} courseHash={post.courseHash} excerpt={`${post.title ? `${post.title}\n` : ""}${post.body}`.slice(0, 280)} inGroup={!!ctx.groupId} />
         <Button variant="ghost" className={small} onClick={async () => {
           const list = await getKV<string[]>("moderation.blockedAuthors", []);
           await setKV("moderation.blockedAuthors", [...new Set([...list, post.author])]);

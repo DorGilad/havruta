@@ -21,6 +21,9 @@ jobs:
           VITE_MSAL_CLIENT_ID: ${{ vars.MSAL_CLIENT_ID }}
           VITE_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
           VITE_DROPBOX_APP_KEY: ${{ vars.DROPBOX_APP_KEY }}
+          # Public values only: the owner's Nostr PUBLIC key and the public analytics beacon token.
+          VITE_ADMIN_PUBKEY: ${{ vars.VITE_ADMIN_PUBKEY }}
+          VITE_CF_ANALYTICS_TOKEN: ${{ vars.VITE_CF_ANALYTICS_TOKEN }}
       - uses: actions/upload-pages-artifact@v3
         with: { path: dist }
   deploy:

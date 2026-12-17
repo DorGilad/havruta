@@ -284,7 +284,8 @@
     "copyLink": "Copy link",
     "shareText": "Join the study group \"{{name}}\" ({{course}}) on Havruta:",
     "leaveConfirm": "Leave this group on this device? You can come back with the invite link.",
-    "inviteFriends": "Invite friends"
+    "inviteFriends": "Invite friends",
+    "locked": "Creating groups is suspended for this account."
   },
   "settings": {
     "title": "Settings",
@@ -624,31 +625,37 @@
     "disclaimer": "Havruta is an independent project, not affiliated with Moodle or any institution."
   },
   "mod": {
-    "resource": "File",
-    "folder": "Folder",
-    "url": "Link",
-    "page": "Page",
-    "book": "Book",
-    "forum": "Forum",
-    "assign": "Assignment",
-    "quiz": "Quiz",
-    "lesson": "Lesson",
-    "label": "Label",
-    "choice": "Choice",
-    "feedback": "Feedback",
-    "glossary": "Glossary",
-    "wiki": "Wiki",
-    "workshop": "Peer review",
-    "lti": "External tool",
-    "h5pactivity": "Interactive",
-    "scorm": "SCORM package",
-    "data": "Database",
-    "chat": "Chat",
-    "survey": "Survey",
-    "zoom": "Zoom",
-    "bigbluebuttonbn": "Online class",
-    "kalvidres": "Video",
-    "groupselect": "Group selection"
+    "report": "Report",
+    "reportTitle": "Report to the Havruta owner",
+    "reportPrivacy": "The report is encrypted and goes only to the project owner. By default it is anonymous: even the owner does not learn who reported.",
+    "category": "Reason",
+    "details": "Details (optional, up to 500 characters)",
+    "includeExcerpt": "Include a short quote of the content (up to 280 characters)",
+    "groupWarn": "This is an encrypted group: the quote leaves the group and is sent, encrypted, only to the owner.",
+    "named": "Include my ID (otherwise the report is anonymous)",
+    "send": "Send report",
+    "sent": "Report sent. Thank you!",
+    "cooldown": "You just reported this. You can report it again in a minute.",
+    "disabled": "Reports are not enabled on this site.",
+    "reason": {
+      "spam": "Spam",
+      "harassment": "Harassment",
+      "impersonation": "Impersonation",
+      "abuse": "Abuse",
+      "copyright": "Copyright",
+      "other": "Other"
+    },
+    "lockedTitle": "Your Havruta account is suspended",
+    "lockedBody": "The Havruta owner suspended posting from this account (reason: {{reason}}).",
+    "lockedUntil": "The suspension ends on {{date}}.",
+    "lockedData": "Your grades, deadlines, drafts and backups remain yours and fully available.",
+    "lockedExport": "Export a backup",
+    "composerLocked": "Posting is suspended for this account. You can keep reading.",
+    "removedByOwner": "Removed by the Havruta owner (shown because you asked)",
+    "statusOn": "Community moderation active (list #{{seq}}): {{authors}} accounts and {{posts}} posts hidden.",
+    "statusNone": "Community moderation: no active list right now.",
+    "statusHint": "The project owner's signed list. It only decides what the official site shows; public relays stay open.",
+    "showHidden": "Show removed content too (marked)"
   },
   "inst": {
     "yearly": "Each academic year has a new site (moodle25, moodle26…). Havruta picks the current year for you.",
@@ -1236,5 +1243,70 @@
     "write": "Write",
     "preview": "Preview",
     "nothing": "Nothing to show yet."
+  },
+  "admin": {
+    "title": "Havruta admin",
+    "gate": "Enter the admin key (nsec). It is checked against the site's public key and sent nowhere.",
+    "denied": "This key does not match.",
+    "remember": "Remember on this device (encrypted in the vault; never in backups, exports or phone pairing)",
+    "open": "Open",
+    "close": "Leave and forget the key",
+    "soft": "Soft control: the list decides what the official site shows and allows. Public Nostr relays stay open, and a modified copy of the app need not follow it.",
+    "tab": {
+      "reports": "Reports",
+      "users": "Users",
+      "moderation": "Blocks & notices",
+      "publish": "Publish & export",
+      "ads": "Ads"
+    },
+    "noReports": "No reports.",
+    "status": {
+      "new": "New",
+      "actioned": "Handled",
+      "dismissed": "Dismissed"
+    },
+    "by": "by",
+    "anonymous": "anonymous",
+    "hidePost": "Hide post",
+    "blockFor": "Block for {{d}}",
+    "lock": "Lock access",
+    "dismiss": "Dismiss",
+    "d": {
+      "24h": "24 hours",
+      "7d": "7 days",
+      "30d": "30 days",
+      "forever": "permanently"
+    },
+    "draftHint": "Actions are saved as a draft on this device. They take effect only after \"Sign and publish\".",
+    "usersCaption": "This list shows only keys that posted public content on Nostr, not silent students who only read (there is no server).",
+    "search": "Search",
+    "col": {
+      "key": "Key",
+      "posts": "Posts",
+      "courses": "Courses",
+      "last": "Last active",
+      "status": "Status"
+    },
+    "state": {
+      "active": "Active",
+      "hidden": "Hidden",
+      "locked": "Locked",
+      "expired": "Expired"
+    },
+    "unblock": "Unblock",
+    "blocked": "Active blocks",
+    "hidePosts": "Hide posts",
+    "publicNote": "Short public note (no identifying details, up to 160 characters)",
+    "piiWarn": "This looks like an email or phone number. The list is public: do not include personal details.",
+    "add": "Add",
+    "announcement": "System announcement",
+    "setAnnouncement": "Set announcement",
+    "clearAnnouncement": "Remove announcement",
+    "seqInfo": "Live list: #{{live}} · draft: #{{draft}} · {{users}} accounts · {{posts}} posts",
+    "signPublish": "Sign and publish to relays",
+    "downloadJson": "Download signed file",
+    "jsonHint": "You can commit moderation.json to the public folder as a static backup.",
+    "audit": "Action log (this device)",
+    "adsOk": "The file is valid."
   }
 }

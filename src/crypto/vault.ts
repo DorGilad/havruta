@@ -89,6 +89,8 @@ function newRecoveryKey(): string {
   return chars.match(/.{5}/g)!.join("-");
 }
 
+export const isDeviceOnlySecret = (name: string) => /^admin-/.test(name);
+
 export const vault = {
   subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; },
   isUnlocked: () => sessionKey !== null,
@@ -193,12 +195,16 @@ export const vault = {
   async exportBlob(): Promise<VaultBlob | null> {
     const meta = await getKV<VaultMeta | null>("vault.meta", null);
     if (!meta) return null;
-    return { meta, secrets: await getKV<Record<string, Sealed>>("vault.secrets", {}) };
+    // The owner's admin key (admin-*) never leaves this device: not in cloud backups, exports or pairing.
+    const all = await getKV<Record<string, Sealed>>("vault.secrets", {});
+    return { meta, secrets: Object.fromEntries(Object.entries(all).filter(([k]) => !isDeviceOnlySecret(k))) };
   },
 
   async importBlob(blob: VaultBlob) {
     await setKV("vault.meta", blob.meta);
-    await setKV("vault.secrets", blob.secrets);
+    const local = await getKV<Record<string, Sealed>>("vault.secrets", {});
+    const keep = Object.fromEntries(Object.entries(local).filter(([k]) => isDeviceOnlySecret(k)));
+    await setKV("vault.secrets", { ...Object.fromEntries(Object.entries(blob.secrets).filter(([k]) => !isDeviceOnlySecret(k))), ...keep });
     sessionKey = null;
     sessionRaw = null;
     notify();

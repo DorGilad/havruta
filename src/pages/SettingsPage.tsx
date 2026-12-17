@@ -1,4 +1,6 @@
 import { LocalBackupCard } from "../components/LocalBackup";
+import { ModerationStatus } from "../components/ModerationUI";
+import { ownerEnabled } from "../config/owner";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { LANGUAGES } from "../i18n";
@@ -70,6 +72,8 @@ export function SettingsPage() {
             <ProxyInput />
             <TurnInput />
             <KVInput k="settings.adManifestUrl" label={t("settings.ads")} ltr hint="./ads/manifest.json" />
+            <ModerationStatus />
+            {ownerEnabled() && <a href="#/admin" className="block text-end text-[11px] text-slate-300 hover:text-slate-500">admin</a>}
           </div>
         </details>
       </div>
