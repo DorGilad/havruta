@@ -24,6 +24,8 @@ export interface Institution {
    * only way older Moodle (4.3 and below, no launch cookie) hands over the link at such sites.
    */
   ssoWantsUrl?: string;
+  /** The institution's own video portal (usually Panopto), opened with the browser's university sign-in. Only addresses we know; otherwise it is found from course links. */
+  videoPortal?: string;
   /** i18n key under "inst." for a short note shown under the Moodle address */
   notes?: string;
   /** Day this entry was last confirmed against the live site (YYYY-MM-DD). */
@@ -45,7 +47,7 @@ export function institutionById(id: string): Institution | undefined {
  * Entries marked verified:false are educated guesses and must be confirmed by the user.
  */
 export const INSTITUTIONS: Institution[] = [
-  { id: "il-tau", name: { he: "אוניברסיטת תל אביב", en: "Tel Aviv University" }, country: "IL", baseUrl: "https://moodle.tau.ac.il/{yyyy}", rotatesYearly: true, auth: ["sso", "manual-token"], verified: true, notes: "tauYearly" },
+  { id: "il-tau", name: { he: "אוניברסיטת תל אביב", en: "Tel Aviv University" }, country: "IL", baseUrl: "https://moodle.tau.ac.il/{yyyy}", rotatesYearly: true, auth: ["sso", "manual-token"], verified: true, notes: "tauYearly", videoPortal: "https://tau.cloud.panopto.eu" },
   { id: "il-technion", name: { he: "הטכניון", en: "Technion" }, country: "IL", baseUrl: "https://moodle{yy}.technion.ac.il", rotatesYearly: true, auth: ["sso", "manual-token"], verified: true, notes: "yearly",
     // Short names look like "00440268.200": the 8-digit course number, then a term code.
     canonicalCodeRules: [/\.\d{3}$/] },

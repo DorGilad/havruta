@@ -3,7 +3,8 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { useCoursePrefs } from "./courses/prefs";
 import { db } from "./db/db";
 import { useTranslation } from "react-i18next";
-import { LANGUAGES, setLanguage } from "./i18n";
+import { BottomNav, FocusPill, LangSelect, Sidebar, type NavItem } from "./components/AppNav";
+import { setFocusWords } from "./planner/focusRun";
 import { vault } from "./crypto/vault";
 import { go, useOnline, useRoute, useUnlocked } from "./components/hooks";
 import { parseInvite } from "./social/groups";
@@ -18,6 +19,9 @@ const CoursePage = lazy(() => import("./pages/CoursePage").then((m) => ({ defaul
 const GroupsPage = lazy(() => import("./pages/GroupsPage").then((m) => ({ default: m.GroupsPage })));
 const CalendarPage = lazy(() => import("./pages/CalendarPage").then((m) => ({ default: m.CalendarPage })));
 const GradesPage = lazy(() => import("./pages/GradesPage").then((m) => ({ default: m.GradesPage })));
+const RecordingsPage = lazy(() => import("./pages/RecordingsPage").then((m) => ({ default: m.RecordingsPage })));
+const StudyToolsPage = lazy(() => import("./pages/StudyToolsPage").then((m) => ({ default: m.StudyToolsPage })));
+const FeedbackBubble = lazy(() => import("./components/FeedbackBubble"));
 const FocusPage = lazy(() => import("./pages/FocusPage").then((m) => ({ default: m.FocusPage })));
 const SettingsPage = lazy(() => import("./pages/SettingsPage").then((m) => ({ default: m.SettingsPage })));
 const JoinGroup = lazy(() => import("./pages/JoinGroup").then((m) => ({ default: m.JoinGroup })));
@@ -28,14 +32,14 @@ const GuestView = lazy(() => import("./share/GuestView"));
 const ImportDialog = lazy(() => import("./share/ImportDialog"));
 const AdminSetup = lazy(() => import("./pages/AdminPage").then((m) => ({ default: m.AdminSetup })));
 import { AdSlot } from "./ads/AdSlot";
-import { startReminders } from "./reminders";
 import { AnimatedLogo } from "./components/fx";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { InstallBanner } from "./components/InstallBanner";
 import { DemoBanner } from "./components/DemoBanner";
 import { isDemo } from "./demo/mode";
-import { AnnouncementBanner, LockNotice } from "./components/ModerationUI";
+const AnnouncementBanner = lazy(() => import("./components/ModerationUI").then((m) => ({ default: m.AnnouncementBanner })));
+const LockNotice = lazy(() => import("./components/ModerationUI").then((m) => ({ default: m.LockNotice })));
 import { ADMIN_PUBKEY, ownerEnabled } from "./config/owner";
 const ADMIN_PK = () => ADMIN_PUBKEY as string;
 import { startAnalytics } from "./analytics";
@@ -96,7 +100,15 @@ export default function App() {
   const closePalette = () => { setPalette(false); setTimeout(() => paletteOpener.current?.focus?.(), 0); };
 
   // Deadline reminders run while the app is open and unlocked.
-  useEffect(() => (unlocked ? startReminders((k, o) => i18n.t(k, o ?? {}) as string, () => i18n.language) : undefined), [unlocked, i18n]);
+  useEffect(() => { setFocusWords((k, o) => i18n.t(k, o ?? {}) as string); }, [i18n]);
+  useEffect(() => {
+    if (!unlocked) return;
+    let stop: (() => void) | undefined, gone = false;
+    void import("./reminders").then(({ startReminders }) => {
+      if (!gone) stop = startReminders((k, o) => i18n.t(k, o ?? {}) as string, () => i18n.language);
+    });
+    return () => { gone = true; stop?.(); };
+  }, [unlocked, i18n]);
 
   // The "Admin" menu item shows only on a device whose vault holds the owner's key (saved with
   // "remember on this device" in the panel), checked against ADMIN_PUBKEY. Nostr loads only then.
@@ -113,13 +125,18 @@ export default function App() {
     return () => { live = false; };
   }, [unlocked, route[0]]);
 
-  const nav = [
-    { id: "", label: t("nav.dashboard"), icon: "🏠" },
-    { id: "calendar", label: t("nav.calendar"), icon: "📅" },
-    { id: "grades", label: t("nav.grades"), icon: "📊" },
-    { id: "groups", label: t("nav.groups"), icon: "👥" },
-    { id: "settings", label: t("nav.settings"), icon: "⚙️" },
-    ...(ownerDevice ? [{ id: "admin", label: t("nav.admin"), icon: "🛡️" }] : []),
+  const nav: NavItem[] = [
+    { id: "", label: t("nav.dashboard"), icon: "🏠", group: "main" },
+    { id: "courses", label: t("nav.courses"), icon: "📚", group: "main" },
+    { id: "calendar", label: t("nav.calendar"), icon: "📅", group: "main" },
+    { id: "grades", label: t("nav.grades"), icon: "📊", group: "main" },
+    { id: "recordings", label: t("nav.recordings"), icon: "🎥", group: "main" },
+    { id: "focus", label: t("nav.focus"), icon: "⏱️", group: "main" },
+    { id: "groups", label: t("nav.groups"), icon: "👥", group: "main" },
+    { id: "cards", label: t("nav.cards"), icon: "🃏", group: "tools" },
+    { id: "notes", label: t("nav.notes"), icon: "📓", group: "tools" },
+    ...(ownerDevice ? [{ id: "admin", label: t("nav.admin"), icon: "🛡️", group: "end" as const }] : []),
+    { id: "settings", label: t("nav.settings"), icon: "⚙️", group: "end" },
   ];
   // Small counters on the menu: deadlines in the next 24 hours, grades not seen yet.
   const badges = useLiveQuery(async () => {
@@ -129,7 +146,7 @@ export default function App() {
     return { "": due.length, grades: fresh } as Record<string, number>;
   }, [unlocked]) ?? {};
   const badge = (id: string) => (badges[id] ? <span className="ms-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold leading-none text-white" aria-label={t("nav.badge", { count: badges[id] })}>{badges[id] > 9 ? "9+" : badges[id]}</span> : null);
-  const active = (id: string) => (route[0] ?? "") === id || (id === "" && route[0] === "course") || (id === "calendar" && route[0] === "focus");
+  const active = (id: string) => (route[0] ?? "") === id || (id === "courses" && route[0] === "course");
 
   let page;
   // The admin key setup needs no vault and no Moodle: it only makes a key pair in this browser.
@@ -146,94 +163,86 @@ export default function App() {
   else if (route[0] === "grades") page = <GradesPage />;
   else if (route[0] === "calendar") page = <CalendarPage />;
   else if (route[0] === "focus") page = <FocusPage />;
+  else if (route[0] === "courses") page = <Dashboard mode="courses" />;
+  else if (route[0] === "recordings") page = <RecordingsPage />;
+  else if (route[0] === "cards") page = <StudyToolsPage kind="cards" />;
+  else if (route[0] === "notes") page = <StudyToolsPage kind="notes" />;
   else if (route[0] === "admin") page = <AdminPage />;
   else page = <Dashboard />;
 
-  return (
-    <div className="min-h-dvh">
-      <a href="#main" onClick={(e) => { e.preventDefault(); document.getElementById("main")?.focus(); }} className="sr-only focus:not-sr-only focus:fixed focus:start-2 focus:top-2 focus:z-50 focus:rounded-lg focus:bg-brand-700 focus:px-4 focus:py-2 focus:text-white">{t("a11y.skip")}</a>
-      <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/85 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center gap-2 px-4 py-2.5 sm:gap-3">
-          <a href="#/" className="group flex min-h-11 items-center gap-2 font-bold text-brand-700">
-            <AnimatedLogo size={30} animate={false} className="transition group-hover:scale-110 group-hover:-rotate-6" />
-            <span className="text-lg">{t("app.name")}</span>
-          </a>
-          {unlocked && (
-            <nav className="ms-2 hidden gap-1 sm:flex" aria-label={t("nav.main")}>
-              {nav.map((n) => (
-                <a key={n.id} href={`#/${n.id}`} aria-current={active(n.id) ? "page" : undefined}
-                  className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm transition ${active(n.id) ? "bg-brand-50 font-semibold text-brand-700" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}>
-                  <span aria-hidden>{n.icon}</span>{n.label}{badge(n.id)}
-                </a>
-              ))}
-            </nav>
-          )}
-          <div className="ms-auto flex items-center gap-1.5 sm:gap-2">
-            <span className={`flex items-center gap-1 text-xs ${online ? "text-emerald-700" : "text-amber-700"}`} title={online ? t("nav.online") : t("nav.offline")}>
-              <span className={`h-2 w-2 rounded-full ${online ? "bg-emerald-500" : "animate-pulse bg-amber-500"}`} />
-              <span className={online ? "hidden sm:inline" : ""}>{online ? t("nav.online") : t("nav.offline")}</span>
-            </span>
-            {unlocked && queued > 0 && (
-              <a href="#/settings" onClick={() => sessionStorage.setItem("havruta.scrollTo", "set-outbox")} className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900" title={t("outbox.title")}>
-                📤 {queued}
-              </a>
-            )}
-            {unlocked && (
-              <button onClick={openPalette} className="flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-2 text-sm text-slate-500 transition hover:bg-slate-100" title={t("palette.open")} aria-label={t("palette.open")}>
-                <span aria-hidden>🔎</span><kbd className="hidden rounded bg-slate-100 px-1 text-[10px] lg:inline">{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd>
-              </button>
-            )}
-            <select aria-label={t("settings.language")} value={i18n.language} onChange={(e) => void setLanguage(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-xs sm:px-2 sm:text-sm">
-              {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
-            </select>
-            {unlocked && !isDemo() && (
-              <button onClick={() => vault.lock()} className="flex items-center gap-1 rounded-lg px-2 py-1 text-sm text-slate-600 transition hover:bg-slate-100" title={t("nav.lockHint")}>
-                <span aria-hidden>🚪</span><span className="hidden sm:inline">{t("nav.lock")}</span><span className="sr-only sm:hidden">{t("nav.lock")}</span>
-              </button>
-            )}
-          </div>
-        </div>
-      </header>
-      <DemoBanner />
-      {palette && <Suspense fallback={null}><CommandPalette onClose={closePalette} /></Suspense>}
-      {importing && unlocked && <Suspense fallback={null}><ImportDialog onDone={() => setImporting(false)} /></Suspense>}
-      {unlocked && <Shortcuts />}
-      {unlocked && <div className="pt-4"><InstallBanner /></div>}
-      <UpdateBanner />
-      {unlocked && <AnnouncementBanner />}
-      {unlocked && <LockNotice />}
-      <main id="main" tabIndex={-1} className="mx-auto max-w-6xl px-4 py-6 outline-none">
-        <ErrorBoundary resetKey={route.join("/")}>
-          <Suspense fallback={<PageSkeleton />}>
-            <div key={route.join("/")} className="animate-fade-up [animation-duration:.35s]">{page}</div>
-          </Suspense>
-        </ErrorBoundary>
-      </main>
-      {unlocked && (
-        <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md sm:hidden" aria-label={t("nav.main")}>
-          <div className="mx-auto flex max-w-md justify-around">
-            {nav.map((n) => (
-              <a key={n.id} href={`#/${n.id}`} aria-current={active(n.id) ? "page" : undefined}
-                className={`relative flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] transition ${active(n.id) ? "font-semibold text-brand-700" : "text-slate-500"}`}>
-                {active(n.id) && <span className="absolute top-0 h-0.5 w-10 rounded-full bg-brand-700" aria-hidden />}
-                <span className={`relative text-xl transition ${active(n.id) ? "scale-110" : "grayscale-[60%]"}`}><span aria-hidden>{n.icon}</span>
-                  {badges[n.id] ? <span className="absolute -end-2.5 -top-1">{badge(n.id)}</span> : null}</span>
-                {n.label}
-              </a>
-            ))}
-          </div>
-        </nav>
+  const status = (
+    <>
+      <span className={`flex items-center gap-1 ${online ? "text-emerald-700" : "text-amber-700"}`} title={online ? t("nav.online") : t("nav.offline")}>
+        <span className={`h-2 w-2 rounded-full ${online ? "bg-emerald-500" : "animate-pulse bg-amber-500"}`} />{online ? t("nav.online") : t("nav.offline")}
+      </span>
+      {queued > 0 && (
+        <a href="#/settings" onClick={() => sessionStorage.setItem("havruta.scrollTo", "set-outbox")} className="rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-900" title={t("outbox.title")}>📤 {queued}</a>
       )}
-      <footer className={`mx-auto max-w-6xl space-y-4 px-4 ${unlocked ? "pb-24 sm:pb-8" : "pb-8"}`}>
-        {unlocked && <AdSlot variant="banner" context="general" seed={new Date().getDate()} />}
-        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 border-t border-slate-200 pt-4 text-xs text-slate-500">
-          <a href="#/about" className="hover:underline">{t("footer.about")}</a>
-          <a href={`./privacy.html${i18n.language === "en" ? "#en" : ""}`} className="hover:underline">{t("footer.privacy")}</a>
-          <a href={`./terms.html${i18n.language === "en" ? "#en" : ""}`} className="hover:underline">{t("footer.terms")}</a>
-          <a href="https://github.com/havruta-app/havruta-app.github.io" target="_blank" rel="noopener noreferrer" className="hover:underline">{t("footer.source")}</a>
-          <span>{t("footer.disclaimer")}</span>
-        </div>
-      </footer>
+    </>
+  );
+  const shell = unlocked && route[0] !== "s" && route[0] !== "about";
+  const logout = unlocked && !isDemo() ? () => vault.lock() : undefined;
+  const navProps = { items: nav, active, badge, onSearch: openPalette, onLogout: logout, status };
+
+  return (
+    <div className="min-h-dvh md:flex">
+      <a href="#main" onClick={(e) => { e.preventDefault(); document.getElementById("main")?.focus(); }} className="sr-only focus:not-sr-only focus:fixed focus:start-2 focus:top-2 focus:z-50 focus:rounded-lg focus:bg-brand-700 focus:px-4 focus:py-2 focus:text-white">{t("a11y.skip")}</a>
+      {shell && <Sidebar {...navProps} />}
+      <div className="min-w-0 flex-1">
+        <header className={`sticky top-0 z-20 border-b border-slate-200/80 bg-white/85 backdrop-blur-md ${shell ? "md:hidden" : ""}`}>
+          <div className="mx-auto flex max-w-6xl items-center gap-2 px-4 py-2.5 sm:gap-3">
+            <a href="#/" className="group flex min-h-11 items-center gap-2 font-bold text-brand-700">
+              <AnimatedLogo size={30} animate={false} className="transition group-hover:scale-110 group-hover:-rotate-6" />
+              <span className="text-lg">{t("app.name")}</span>
+            </a>
+            <div className="ms-auto flex items-center gap-1.5 text-xs sm:gap-2">
+              {shell ? (
+                <>
+                  <span className={`flex items-center gap-1 ${online ? "text-emerald-700" : "text-amber-700"}`} title={online ? t("nav.online") : t("nav.offline")}>
+                    <span className={`h-2 w-2 rounded-full ${online ? "bg-emerald-500" : "animate-pulse bg-amber-500"}`} />
+                    {!online && t("nav.offline")}<span className="sr-only">{online ? t("nav.online") : ""}</span>
+                  </span>
+                  <a href="#/focus" className="no-underline"><FocusPill /></a>
+                  <button onClick={openPalette} className="flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-slate-200 text-sm text-slate-500 transition hover:bg-slate-100" title={t("palette.open")} aria-label={t("palette.open")}>🔎</button>
+                </>
+              ) : (
+                <>
+                  <span className={`flex items-center gap-1 ${online ? "text-emerald-700" : "text-amber-700"}`}>
+                    <span className={`h-2 w-2 rounded-full ${online ? "bg-emerald-500" : "animate-pulse bg-amber-500"}`} /><span className={online ? "hidden sm:inline" : ""}>{online ? t("nav.online") : t("nav.offline")}</span>
+                  </span>
+                  <LangSelect />
+                </>
+              )}
+            </div>
+          </div>
+        </header>
+        <DemoBanner />
+        {palette && <Suspense fallback={null}><CommandPalette onClose={closePalette} /></Suspense>}
+        {importing && unlocked && <Suspense fallback={null}><ImportDialog onDone={() => setImporting(false)} /></Suspense>}
+        {unlocked && <Shortcuts />}
+        {unlocked && <div className="pt-4"><InstallBanner /></div>}
+        <UpdateBanner />
+        {unlocked && <Suspense fallback={null}><AnnouncementBanner /><LockNotice /></Suspense>}
+        <main id="main" tabIndex={-1} className="mx-auto max-w-6xl px-4 py-6 outline-none md:px-8">
+          <ErrorBoundary resetKey={route.join("/")}>
+            <Suspense fallback={<PageSkeleton />}>
+              <div key={route.join("/")} className="animate-fade-up [animation-duration:.35s]">{page}</div>
+            </Suspense>
+          </ErrorBoundary>
+        </main>
+        <footer className={`mx-auto max-w-6xl space-y-4 px-4 md:px-8 ${shell ? "pb-24 md:pb-8" : "pb-8"}`}>
+          {unlocked && <AdSlot variant="banner" context="general" seed={new Date().getDate()} />}
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 border-t border-slate-200 pt-4 text-xs text-slate-500">
+            <a href="#/about" className="hover:underline">{t("footer.about")}</a>
+            <a href={`./privacy.html${i18n.language === "en" ? "#en" : ""}`} className="hover:underline">{t("footer.privacy")}</a>
+            <a href={`./terms.html${i18n.language === "en" ? "#en" : ""}`} className="hover:underline">{t("footer.terms")}</a>
+            <a href="https://github.com/havruta-app/havruta-app.github.io" target="_blank" rel="noopener noreferrer" className="hover:underline">{t("footer.source")}</a>
+            <span>{t("footer.disclaimer")}</span>
+          </div>
+        </footer>
+      </div>
+      {shell && <BottomNav {...navProps} />}
+      {shell && <Suspense fallback={null}><FeedbackBubble /></Suspense>}
     </div>
   );
 }

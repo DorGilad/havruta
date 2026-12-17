@@ -61,3 +61,17 @@ describe("other video hosts", () => {
     expect(videoHost("https://example.com")).toBeUndefined();
   });
 });
+
+import { panoptoPortals } from "../src/moodle/recordings";
+describe("video portal from course links", () => {
+  it("finds the Panopto site used most, https only, ignoring other hosts", () => {
+    expect(panoptoPortals([
+      "https://tau.cloud.panopto.eu/Panopto/Pages/Viewer.aspx?id=1",
+      "https://tau.cloud.panopto.eu/Panopto/Pages/Sessions/List.aspx#folderID=2",
+      "https://other.hosted.panopto.com/x",
+      "http://insecure.panopto.com/y",
+      "https://www.youtube.com/watch?v=x",
+      "not a url",
+    ])).toEqual(["https://tau.cloud.panopto.eu", "https://other.hosted.panopto.com"]);
+  });
+});

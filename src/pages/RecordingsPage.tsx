@@ -1,0 +1,135 @@
+/**
+ * All recordings in one place: every visible course's lecture recordings (Panopto, Zoom, Kaltura…),
+ * grouped by course, searchable, with a quick button to the university's video portal.
+ * Links open in the browser, which signs in through the university (Moodle gives its token to its own app only).
+ */
+import { useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useLiveQuery } from "dexie-react-hooks";
+import { db, getKV, type Course } from "../db/db";
+import { courseName, isHidden, useCoursePrefs } from "../courses/prefs";
+import { isLocalCourse } from "../courses/local";
+import { courseRecordings, coursePageUrl, courseToolsUrl, panoptoPortals, type CourseRecordings } from "../moodle/recordings";
+import { INSTITUTIONS } from "../moodle/institutions";
+import { safeHref } from "../lib/safe";
+import { courseLook } from "../components/look";
+import { Card } from "../components/ui";
+
+type BlockInfo = { hasBlock: boolean; links: { title: string; href: string }[] };
+const fold = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[\u0591-\u05C7]/g, "").replace(/["'׳״]/g, "");
+
+export function RecordingsPage() {
+  const { t } = useTranslation();
+  const prefs = useCoursePrefs();
+  const [q, setQ] = useState("");
+  const [only, setOnly] = useState("");
+  const data = useLiveQuery(async () => {
+    const [courses, accounts, sections] = await Promise.all([db.courses.toArray(), db.accounts.toArray(), db.sections.toArray()]);
+    const by = new Map<string, typeof sections>();
+    for (const s of sections) by.set(s.courseId, [...(by.get(s.courseId) ?? []), s]);
+    const moodle = courses.filter((c) => !isLocalCourse(c));
+    const recs = await Promise.all(moodle.map(async (c) => courseRecordings(c.id, by.get(c.id) ?? [], await getKV<BlockInfo | null>(`recBlocks.${c.id}`, null))));
+    return { courses: moodle, accounts, recs };
+  }, []);
+  const view = useMemo(() => {
+    if (!data) return null;
+    const courses = data.courses.filter((c) => !isHidden(c.id, prefs));
+    const recOf = new Map(data.recs.map((r) => [r.courseId, r]));
+    const portals = panoptoPortals(data.recs.flatMap((r) => [...r.items.map((i) => i.href), ...r.blockLinks.map((l) => l.href)]));
+    for (const a of data.accounts) {
+      const p = INSTITUTIONS.find((i) => i.id === a.institutionId)?.videoPortal;
+      if (p && !portals.includes(p)) portals.push(p);
+    }
+    const needle = fold(q.trim());
+    const groups = courses
+      .filter((c) => !only || c.id === only)
+      .map((c) => {
+        const r = recOf.get(c.id)!;
+        const items = needle ? r.items.filter((i) => fold(`${i.name} ${i.section}`).includes(needle) || fold(courseName(c, prefs)).includes(needle)) : r.items;
+        return { c, r: { ...r, items } as CourseRecordings };
+      })
+      .filter(({ r }) => r.items.length || r.blockLinks.length || r.hasBlock || !needle);
+    return { courses, groups, portals };
+  }, [data, prefs, q, only]);
+
+  if (!view) return null;
+  const site = (c: Course) => data!.accounts.find((a) => a.id === c.accountId)?.siteUrl;
+  const total = view.groups.reduce((n, g) => n + g.r.items.length + g.r.blockLinks.length, 0);
+
+  return (
+    <div className="mx-auto max-w-4xl space-y-5">
+      <header className="flex flex-wrap items-end gap-3">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-2xl font-bold text-slate-900">🎥 {t("rechub.title")}</h1>
+          <p className="mt-1 text-sm text-slate-600">{t("rechub.sub")}</p>
+        </div>
+        {view.portals.map((p) => (
+          <a key={p} href={safeHref(p) ?? "#"} target="_blank" rel="noopener noreferrer"
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-violet-700 px-4 text-sm font-medium text-white shadow-sm hover:bg-violet-800">
+            ▶️ {t("rechub.portal")} <span className="text-xs opacity-80" dir="ltr">{new URL(p).hostname}</span>
+          </a>
+        ))}
+      </header>
+
+      {view.courses.length === 0 ? (
+        <Card className="py-10 text-center"><div className="text-4xl" aria-hidden>🎬</div><p className="mt-2 text-sm text-slate-600">{t("rechub.noCourses")}</p></Card>
+      ) : (
+        <>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("rechub.search")} aria-label={t("rechub.search")}
+              className="min-h-11 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-sm" />
+            <select value={only} onChange={(e) => setOnly(e.target.value)} aria-label={t("rechub.filter")} className="min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm sm:w-64">
+              <option value="">{t("rechub.all")}</option>
+              {view.courses.map((c) => <option key={c.id} value={c.id}>{courseName(c, prefs)}</option>)}
+            </select>
+          </div>
+          {q && <p className="text-xs text-slate-500" aria-live="polite">{t("rechub.found", { count: total })}</p>}
+          <div className="space-y-3">
+            {view.groups.map(({ c, r }) => {
+              const look = courseLook(c);
+              const s = site(c);
+              const count = r.items.length + r.blockLinks.length;
+              return (
+                <details key={c.id} open={count > 0 && count <= 12} className="group overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                  <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 px-4 py-2 [&::-webkit-details-marker]:hidden">
+                    <span className="h-8 w-1.5 shrink-0 rounded-full" style={{ background: look.gradient }} aria-hidden />
+                    <span className="min-w-0 flex-1 break-words font-semibold text-slate-800">{courseName(c, prefs)}</span>
+                    <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">{count || (r.hasBlock ? "▶" : "0")}</span>
+                    <span aria-hidden className="text-slate-400 transition-transform group-open:rotate-180">▾</span>
+                  </summary>
+                  <div className="border-t border-slate-100 px-2 py-2">
+                    <ul className="space-y-0.5">
+                      {r.items.map((i) => (
+                        <li key={i.id}>
+                          <a href={safeHref(i.href, { allowHttp: true }) ?? "#"} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center gap-2 rounded-xl px-2 py-1.5 text-sm hover:bg-slate-50">
+                            <span aria-hidden>▶️</span>
+                            <span className="min-w-0 flex-1"><span className="break-words font-medium text-slate-800">{i.name}</span>
+                              {i.host && <span className="ms-2 rounded-full bg-violet-100 px-1.5 py-0.5 text-[11px] text-violet-800">{i.host === "video" ? t("rec.videoFile") : i.host}</span>}
+                              <span className="block text-xs text-slate-500">{i.section}</span></span>
+                            <span aria-hidden className="text-slate-400">↗</span>
+                          </a>
+                        </li>
+                      ))}
+                      {r.blockLinks.map((l) => (
+                        <li key={l.href}><a href={safeHref(l.href, { allowHttp: true }) ?? "#"} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center gap-2 rounded-xl px-2 py-1.5 text-sm hover:bg-slate-50">
+                          <span aria-hidden>▶️</span><span className="min-w-0 flex-1 break-words font-medium text-slate-800">{l.title}</span><span className="text-xs text-slate-500">{t("rec.fromBlock")}</span></a></li>
+                      ))}
+                    </ul>
+                    {!count && s && (
+                      <p className="px-2 py-2 text-xs text-slate-500">
+                        {r.hasBlock ? t("rec.blockOpen") : t("rec.lookingFor")}{" "}
+                        <a className="text-brand-700 hover:underline" href={coursePageUrl(s, c.moodleId)} target="_blank" rel="noopener noreferrer">{t("rec.coursePage")}</a>{" · "}
+                        <a className="text-brand-700 hover:underline" href={courseToolsUrl(s, c.moodleId)} target="_blank" rel="noopener noreferrer">{t("rec.tools")}</a>
+                      </p>
+                    )}
+                  </div>
+                </details>
+              );
+            })}
+          </div>
+          <p className="text-xs text-slate-500">{t("rec.hint")}</p>
+        </>
+      )}
+    </div>
+  );
+}

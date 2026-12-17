@@ -1,40 +1,11 @@
 import { courseName } from "../courses/prefs";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "../db/db";
 import { PRESETS, heatmap, level, minutesByCourse, streak } from "../planner/focus";
 import { Button, Card, Field, Input, Select } from "../components/ui";
-
-type Phase = "work" | "rest";
-interface Run { phase: Phase; endsAt: number | null; left: number; workMin: number; restMin: number; startedAt: number }
-
-const MUTE_KEY = "havruta.focus.muted";
-
-/** A short soft chime, made with Web Audio (no sound file to download). */
-function chime() {
-  try {
-    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    const ctx = new Ctx();
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, ctx.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.25, ctx.currentTime + 0.02);
-    g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 1.2);
-    g.connect(ctx.destination);
-    for (const [f, at] of [[880, 0], [660, 0.25]] as const) {
-      const o = ctx.createOscillator();
-      o.type = "sine"; o.frequency.value = f; o.connect(g);
-      o.start(ctx.currentTime + at); o.stop(ctx.currentTime + at + 0.9);
-    }
-    setTimeout(() => void ctx.close(), 1500);
-  } catch { /* no audio: the visual cue still shows */ }
-}
-
-async function notify(title: string, body: string) {
-  if (!document.hidden || typeof Notification === "undefined" || Notification.permission !== "granted") return;
-  try { (await navigator.serviceWorker?.ready)?.showNotification(title, { body, tag: "havruta-focus", icon: "./icon-192.png" }); }
-  catch { new Notification(title, { body }); }
-}
+import { MUTE_KEY, mmss, pauseFocus, resumeFocus, setFocusCourse, startFocus, stopFocus, useFocusRun } from "../planner/focusRun";
 
 export function FocusPage() {
   const { t, i18n } = useTranslation();
@@ -45,50 +16,23 @@ export function FocusPage() {
   const [courseId, setCourseId] = useState("");
   const [preset, setPreset] = useState<string>("50");
   const [custom, setCustom] = useState({ work: 40, rest: 8 });
-  const [run, setRun] = useState<Run | null>(null);
-  const [now, setNow] = useState(Date.now());
+  const { run, left: runLeft } = useFocusRun();
   const [muted, setMuted] = useState(() => localStorage.getItem(MUTE_KEY) === "1");
-  const runRef = useRef(run);
-  runRef.current = run;
 
   useEffect(() => { if (block?.courseId) setCourseId(block.courseId); }, [block?.courseId]);
-  useEffect(() => { const i = setInterval(() => setNow(Date.now()), 500); return () => clearInterval(i); }, []);
+  useEffect(() => { if (run) setCourseId(run.courseId ?? ""); }, [run?.startedAt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const p = PRESETS.find((x) => x.id === preset);
   const workMin = p ? p.work : Math.max(1, custom.work);
   const restMin = p ? p.rest : Math.max(1, custom.rest);
-  const left = run ? (run.endsAt ? Math.max(0, run.endsAt - now) : run.left) : workMin * 60_000;
+  const left = run ? runLeft : workMin * 60_000;
+  const start = () => startFocus({ workMin, restMin, courseId: courseId || undefined, blockId });
+  const pause = () => pauseFocus();
+  const resume = () => resumeFocus();
+  const stop = () => stopFocus();
+  const pickCourse = (id: string) => { setCourseId(id); setFocusCourse(id); };
 
-  async function log(minutes: number, startedAt: number) {
-    if (minutes < 1) return;
-    await db.studySessions.put({ id: crypto.randomUUID(), start: startedAt, minutes: Math.round(minutes), courseId: courseId || undefined, blockId, updatedAt: Date.now() });
-  }
-
-  // Phase change, checked on every tick (end times, not counting ticks, so a throttled background tab stays right).
-  useEffect(() => {
-    const r = runRef.current;
-    if (!r?.endsAt || now < r.endsAt) return;
-    if (!muted) chime();
-    if (r.phase === "work") {
-      void log(r.workMin, r.startedAt);
-      void notify(t("focus.breakTitle"), t("focus.breakBody", { count: r.restMin }));
-      setRun({ ...r, phase: "rest", endsAt: Date.now() + r.restMin * 60_000, left: 0, startedAt: Date.now() });
-    } else {
-      void notify(t("focus.backTitle"), t("focus.backBody"));
-      setRun(null);
-    }
-  }, [now]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const start = () => setRun({ phase: "work", endsAt: Date.now() + workMin * 60_000, left: 0, workMin, restMin, startedAt: Date.now() });
-  const pause = () => run?.endsAt && setRun({ ...run, endsAt: null, left: run.endsAt - Date.now() });
-  const resume = () => run && !run.endsAt && setRun({ ...run, endsAt: Date.now() + run.left });
-  const stop = async () => {
-    if (run?.phase === "work") await log((run.workMin * 60_000 - left) / 60_000, run.startedAt);
-    setRun(null);
-  };
-
-  const mm = String(Math.floor(left / 60_000)).padStart(2, "0");
-  const ss = String(Math.floor((left % 60_000) / 1000)).padStart(2, "0");
+  const [mm, ss] = mmss(left).split(":");
   const total = (run?.phase === "rest" ? run.restMin : run?.workMin ?? workMin) * 60_000;
   const frac = Math.min(1, 1 - left / total);
   const R = 88, C = 2 * Math.PI * R;
@@ -142,7 +86,7 @@ export function FocusPage() {
             </div>
           )}
           <Field label={t("focus.course")}>
-            <Select value={courseId} onChange={(e) => setCourseId(e.target.value)}>
+            <Select value={courseId} onChange={(e) => pickCourse(e.target.value)}>
               <option value="">{t("focus.general")}</option>
               {courses.map((c) => <option key={c.id} value={c.id}>{courseName(c)}</option>)}
             </Select>

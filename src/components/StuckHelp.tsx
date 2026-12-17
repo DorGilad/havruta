@@ -47,7 +47,7 @@ export function StuckHelp({ institution, method, className = "" }: { institution
   );
 }
 
-function StuckDialog({ info, onClose }: { info: string; onClose: () => void }) {
+export function StuckDialog({ info, onClose, title, body }: { info: string; onClose: () => void; title?: string; body?: string }) {
   const { t } = useTranslation();
   const box = useRef<HTMLDivElement>(null);
   useFocusTrap(box, true, onClose);
@@ -61,10 +61,10 @@ function StuckDialog({ info, onClose }: { info: string; onClose: () => void }) {
       <div ref={box} role="dialog" aria-modal="true" aria-labelledby="stuck-title" tabIndex={-1}
         className="max-h-[90dvh] w-full max-w-md space-y-3 overflow-y-auto rounded-t-2xl bg-white p-4 shadow-xl sm:rounded-2xl" style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}>
         <div className="flex items-center gap-2">
-          <h2 id="stuck-title" className="flex-1 font-bold">🆘 {t("stuck.title")}</h2>
+          <h2 id="stuck-title" className="flex-1 font-bold">{title ?? `🆘 ${t("stuck.title")}`}</h2>
           <button type="button" onClick={onClose} className="min-h-9 rounded-lg px-2 text-slate-500 hover:bg-slate-100" aria-label={t("common.close")}>✕</button>
         </div>
-        <p className="text-sm text-slate-600">{t("stuck.body")}</p>
+        <p className="text-sm text-slate-600">{body ?? t("stuck.body")}</p>
         <a href={INSTAGRAM_URL} target="_blank" rel="noopener noreferrer"
           className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-fuchsia-600 to-orange-500 px-4 font-semibold text-white">📸 {t("stuck.instagram")}</a>
         <Button variant="subtle" className="w-full" onClick={() => void copy()}>📋 {t("stuck.copy")}</Button>

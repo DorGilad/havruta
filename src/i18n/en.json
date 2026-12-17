@@ -16,7 +16,17 @@
     "admin": "Admin",
     "badge_one": "1 new item",
     "badge_other": "{{count}} new items",
-    "lockHint": "Log out: your data stays saved and encrypted on this device; sign back in with your code."
+    "lockHint": "Log out: your data stays saved and encrypted on this device; sign back in with your code.",
+    "courses": "Courses",
+    "recordings": "Recordings",
+    "focus": "Focus timer",
+    "cards": "Flashcards",
+    "notes": "Notebook",
+    "tools": "Study tools",
+    "search": "Search",
+    "more": "More",
+    "collapse": "Collapse menu",
+    "expand": "Expand menu"
   },
   "common": {
     "save": "Save",
@@ -2332,5 +2342,43 @@
     "hiddenTag": "hidden",
     "settingsTitle": "Course names and hiding",
     "settingsHint": "Give each course a short name of your own, or hide courses you don't need. Only you see this; Moodle doesn't change."
+  },
+  "courses": {
+    "sub_one": "1 course",
+    "sub_other": "{{count}} courses"
+  },
+  "rechub": {
+    "title": "Recordings",
+    "sub": "Every course's recordings in one place. Links open in your browser with your university sign-in.",
+    "portal": "Open the video portal",
+    "noCourses": "No Moodle courses yet. Once Moodle is connected, recordings show up here.",
+    "search": "Search recordings…",
+    "filter": "Filter by course",
+    "all": "All courses",
+    "found_one": "1 recording found",
+    "found_other": "{{count}} recordings found"
+  },
+  "tools": {
+    "cardsTitle": "Flashcards",
+    "notesTitle": "Notebook",
+    "cardsSub": "All flashcards by course. Practice happens in each course's Study tab.",
+    "notesSub": "All notes by course, and each course's cheat sheet.",
+    "dueToday_one": "1 card is due for review today",
+    "dueToday_other": "{{count}} cards are due for review today",
+    "recentNotes": "Recent notes",
+    "untitled": "Untitled",
+    "noCourses": "No courses yet. Connect Moodle or create a personal course.",
+    "cardCount_one": "1 card",
+    "cardCount_other": "{{count}} cards",
+    "noteCount_one": "1 note",
+    "noteCount_other": "{{count}} notes",
+    "due_one": "1 due",
+    "due_other": "{{count}} due"
+  },
+  "feedback": {
+    "open": "Feedback, an idea or a problem",
+    "hide": "Hide this button (the links stay in Settings)",
+    "title": "Got feedback, an idea, or hit a snag?",
+    "body": "Quickest: a message on Instagram. If something broke, include the technical details: they contain no passwords, codes or grades."
   }
 }

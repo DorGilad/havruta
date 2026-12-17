@@ -20,7 +20,8 @@ import type { Course } from "../db/db";
 import { isLocalCourse } from "../courses/local";
 import { AddLocalCourse, ImportFileButton } from "../components/PersonalCourses";
 
-export function Dashboard() {
+export function Dashboard({ mode = "home" }: { mode?: "home" | "courses" }) {
+  const coursesMode = mode === "courses";
   const { t, i18n } = useTranslation();
   const lang = i18n.language as "he" | "en";
   const accounts = useLiveQuery(() => db.accounts.toArray(), []);
@@ -111,7 +112,7 @@ export function Dashboard() {
   ];
 
   const grid = (items: Course[]) => (
-    <div className="grid gap-3 sm:grid-cols-2">
+    <div className={`grid gap-3 sm:grid-cols-2 ${coursesMode ? "xl:grid-cols-3" : ""}`}>
       {items.map((c, i) => {
         const look = courseLook(c);
         const next = nextFor(c.id);
@@ -146,11 +147,18 @@ export function Dashboard() {
   return (
     <div className="space-y-6">
       <section className="flex flex-col gap-3 sm:flex-row sm:items-end">
+        {coursesMode ? (
+          <div className="min-w-0 flex-1">
+            <h1 className="text-2xl font-bold text-slate-900">📚 {t("nav.courses")}</h1>
+            <p className="mt-1 text-sm text-slate-600">{t("courses.sub", { count: shown.length })}</p>
+          </div>
+        ) : (
         <div className="min-w-0 flex-1">
           <p className="text-sm text-slate-500">{today}</p>
           <h1 className="text-2xl font-extrabold text-brand-800 sm:text-3xl">{hello}</h1>
           <p className="mt-1 text-sm text-slate-600">{thisWeek ? t("dash.weekSummary", { count: thisWeek }) : t("dash.weekClear")}</p>
         </div>
+        )}
         <div className="grid grid-cols-2 gap-2 sm:flex">
           <Button variant="subtle" onClick={() => go("connect")}>＋ {t("dash.connectShort")}</Button>
           {accounts.length > 0 && <Button onClick={() => syncAll()} disabled={busy}>
@@ -159,7 +167,7 @@ export function Dashboard() {
         </div>
       </section>
 
-      <ul className="grid grid-cols-3 gap-3">
+      {!coursesMode && <ul className="grid grid-cols-3 gap-3">
         {stats.map((s, i) => {
           const body = (
             <>
@@ -171,9 +179,9 @@ export function Dashboard() {
           const cls = "flex h-full animate-pop flex-col items-center gap-0.5 rounded-2xl bg-white p-3 text-center shadow-sm ring-1 ring-slate-200 sm:flex-row sm:gap-3 sm:text-start";
           return <li key={s.label} style={{ animationDelay: `${i * 80}ms` }}>{s.href ? <a href={s.href} className={`${cls} lift`}>{body}</a> : <div className={cls}>{body}</div>}</li>;
         })}
-      </ul>
+      </ul>}
 
-      {recoveryNudge && (
+      {!coursesMode && recoveryNudge && (
         <div className="flex animate-fade-up flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <span className="text-2xl" aria-hidden>🔑</span>
           <p className="min-w-0 flex-1 text-sm text-slate-700">{t("recovery.nudge")}</p>
@@ -193,7 +201,7 @@ export function Dashboard() {
       ))}
       {err && <Alert tone="error">{err}</Alert>}
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
+      <div className={coursesMode ? "space-y-6" : "grid gap-6 lg:grid-cols-[1fr_340px]"}>
         <div className="space-y-6">
           {accounts.map((a) => {
             const list = shown.filter((c) => c.accountId === a.id);
@@ -232,9 +240,9 @@ export function Dashboard() {
             )}
           </section>
         </div>
-        <aside className="space-y-4">
+        {!coursesMode && <aside className="space-y-4">
           <UpcomingCard />
-        </aside>
+        </aside>}
       </div>
     </div>
   );

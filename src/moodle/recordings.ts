@@ -90,3 +90,21 @@ export function panoptoFromBlocks(blocks: BlockLike[]): { hasBlock: boolean; lin
 /** The course page in Moodle, and its "LTI External tools" page (tools placed in the course menu, Moodle 4.3+). */
 export const coursePageUrl = (site: string, moodleId: number) => `${site.replace(/\/+$/, "")}/course/view.php?id=${moodleId}`;
 export const courseToolsUrl = (site: string, moodleId: number) => `${site.replace(/\/+$/, "")}/mod/lti/coursetools.php?id=${moodleId}`;
+
+/** Panopto portals seen in links (scheme + host), most used first. The portal home lists every folder the student can see. */
+export function panoptoPortals(hrefs: string[]): string[] {
+  const n = new Map<string, number>();
+  for (const h of hrefs) {
+    try {
+      const u = new URL(h);
+      if (u.protocol === "https:" && /(^|\.)panopto\.(com|eu)$|panopto\./i.test(u.hostname) && /panopto/i.test(u.hostname)) n.set(u.origin, (n.get(u.origin) ?? 0) + 1);
+    } catch { /* not a URL */ }
+  }
+  return [...n.entries()].sort((a, b) => b[1] - a[1]).map(([o]) => o);
+}
+
+export interface CourseRecordings { courseId: string; items: Recording[]; blockLinks: { title: string; href: string }[]; hasBlock: boolean }
+/** Everything found for one course: section links plus the Panopto block. */
+export function courseRecordings(courseId: string, sections: SectionLike[], block?: { hasBlock: boolean; links: { title: string; href: string }[] } | null): CourseRecordings {
+  return { courseId, items: findRecordings(sections), blockLinks: block?.links ?? [], hasBlock: !!block?.hasBlock };
+}

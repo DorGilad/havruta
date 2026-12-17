@@ -82,3 +82,15 @@ describe("encrypted reports", () => {
     expect(named.sealedBy).toBe(myPk);
   });
 });
+
+import { normalizePubkey as np } from "../src/config/owner";
+describe("npub decoding without a library", () => {
+  it("matches nostr-tools for real keys and rejects bad checksums", () => {
+    for (const hex of ["0".repeat(64), "f".repeat(64), "3bf0c63fcb93463407af97a5e5ee64fa883d107ef9e558472c4eb9aaaefa459d"]) {
+      const npub = nip19.npubEncode(hex);
+      expect(np(npub)).toBe(hex);
+      expect(np(npub.slice(0, -1) + (npub.endsWith("q") ? "p" : "q"))).toBeNull();
+    }
+    expect(np(nip19.noteEncode("a".repeat(64)))).toBeNull();
+  });
+});
