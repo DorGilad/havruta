@@ -343,7 +343,8 @@
       "ai": "AI",
       "checks": "Checks",
       "advanced": "Advanced",
-      "data": "Data"
+      "data": "Data",
+      "outbox": "Waiting to send"
     },
     "proxyHttps": "The address must start with https://. Any other address is ignored.",
     "proxyWarn": "A proxy sees every request that passes through it, including your Moodle token. Use only a personal proxy of your own, never someone else’s.",
@@ -1942,5 +1943,33 @@
     "addPoll": "Add a poll",
     "removePoll": "Remove the poll",
     "invalid": "A poll needs 2–6 different, non-empty options."
+  },
+  "outbox": {
+    "title": "Waiting to send",
+    "intro": "Posts, votes, board changes and reports that haven't reached the Nostr relays yet. They go out on their own when you're online, and after a failure they wait a little longer each time.",
+    "empty": "Everything was sent.",
+    "retry": "Try now",
+    "copy": "Copy content",
+    "delete": "Delete",
+    "deleteConfirm": "Delete this item? It won't be sent, and a post that hasn't gone out is removed from this device too.",
+    "retryIn": "Next try in {{s}}s",
+    "attempts_one": "1 attempt",
+    "attempts_other": "{{count}} attempts",
+    "state": {
+      "waiting": "Waiting",
+      "retrying": "Waiting to retry",
+      "failed": "Failed, retry by hand"
+    },
+    "kind": {
+      "post": "Feed post",
+      "groupPost": "Group message",
+      "reaction": "Reaction (👍 or staff check)",
+      "vote": "Poll vote",
+      "kanban": "Board change",
+      "report": "Report to the admin",
+      "moderation": "Moderation list",
+      "cloud-backup": "Cloud backup",
+      "other": "Nostr event"
+    }
   }
 }

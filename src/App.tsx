@@ -45,6 +45,7 @@ export default function App() {
   const { t, i18n } = useTranslation();
   const unlocked = useUnlocked();
   const online = useOnline();
+  const queued = useLiveQuery(() => db.outbox.count(), []) ?? 0;
   const route = useRoute();
   const [invite, setInvite] = useState<Group | null>(() => parseInvite(location.hash));
   const [pair, setPair] = useState(() => pendingPair());
@@ -158,6 +159,11 @@ export default function App() {
               <span className={`h-2 w-2 rounded-full ${online ? "bg-emerald-500" : "animate-pulse bg-amber-500"}`} />
               <span className={online ? "hidden sm:inline" : ""}>{online ? t("nav.online") : t("nav.offline")}</span>
             </span>
+            {unlocked && queued > 0 && (
+              <a href="#/settings" onClick={() => sessionStorage.setItem("havruta.scrollTo", "set-outbox")} className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900" title={t("outbox.title")}>
+                📤 {queued}
+              </a>
+            )}
             {unlocked && (
               <button onClick={openPalette} className="flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-2 text-sm text-slate-500 transition hover:bg-slate-100" title={t("palette.open")} aria-label={t("palette.open")}>
                 <span aria-hidden>🔎</span><kbd className="hidden rounded bg-slate-100 px-1 text-[10px] lg:inline">{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd>

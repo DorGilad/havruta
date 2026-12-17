@@ -3,9 +3,9 @@
 <!-- RESUME_HERE -->
 **RESUME_HERE**
 - Phase: 3 (collaboration and staff tools)
-- Phase 3 next: 3.4 outbox inspector
-- Tests: 250 passed
-- Initial bundle: JS 453.8 KB raw / 143.3 KB gzip · CSS 79.4 KB raw / 14.8 KB gzip (`npm run check:bundle`)
+- Phase 3 next: 3.5 staff tools
+- Tests: 255 passed
+- Initial bundle: JS 455.0 KB raw / 143.7 KB gzip · CSS 80.0 KB raw / 14.9 KB gzip (`npm run check:bundle`)
 - Last commit: see git log
 - Push policy for this run: commit only, no push (the run's instructions say not to push unless asked)
 <!-- /RESUME_HERE -->
@@ -61,7 +61,7 @@ Gaps found:
 - [x] 3.1 Room notes: line-level Lamport merge (unit test with 3 peers in 4 merge orders; also run live with 3 browsers over a local relay)
 - [x] 3.2 Group exam kanban: `src/social/kanban.ts` (per-field LWW, delete as a timestamped field, card sanitizing), `GroupBoard.tsx` tab in each group, cards sent encrypted with the group key as Nostr events through the outbox. Two browsers through a local relay: card arrives, concurrent "take it" + move both kept, delete reaches the other side. Changes travel over Nostr only, not over the room DataChannel (relay round trip is about a second).
 - [x] 3.3 Polls: `src/social/polls.ts` (2–6 options, single/multi, closing time, latest vote per pubkey wins, late votes ignored, withdraw), `Poll.tsx` in the composer and posts. Votes are signed Nostr events tagged to the poll; in groups they are encrypted with the group key. Votes that arrive before the poll are parked. Two browsers in a group: poll arrives, both votes counted, a changed vote reaches the other side.
-- [ ] 3.4 Outbox inspector (backoff with jitter, retry now, copy, delete)
+- [x] 3.4 Outbox inspector: `src/sync/backoff.ts` (doubling wait 5 s → 30 min with jitter, states, item names), outbox keeps items that failed 10 times as "failed" instead of deleting them, retry now, delete (an unsent post is removed with it), copy (the readable post text when it is on the device). Card in Settings and a 📤 count in the header. Browser check with the relay blocked: count shows, retry waits longer, delete clears it.
 - [ ] 3.5 Staff: FAQ clustering with local PII scrub, office hours generator, course health snapshot
 
 ## Phase 4: hardening

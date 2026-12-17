@@ -1,4 +1,5 @@
 import { LocalBackupCard } from "../components/LocalBackup";
+import { OutboxCard } from "../components/OutboxCard";
 import { ModerationStatus } from "../components/ModerationUI";
 import { ownerEnabled } from "../config/owner";
 import { useEffect, useState } from "react";
@@ -22,7 +23,7 @@ import { Alert, Button, Card, Field, Input, Select, Textarea, errMsg } from "../
 
 const SECTIONS = [
   { id: "profile", icon: "👤" }, { id: "reminders", icon: "🔔" }, { id: "cloud", icon: "☁️" }, { id: "ai", icon: "✨" },
-  { id: "checks", icon: "🩺" }, { id: "advanced", icon: "🛠️" }, { id: "data", icon: "💾" },
+  { id: "checks", icon: "🩺" }, { id: "advanced", icon: "🛠️" }, { id: "outbox", icon: "📤" }, { id: "data", icon: "💾" },
 ] as const;
 
 export function SettingsPage() {
@@ -79,6 +80,7 @@ export function SettingsPage() {
           </div>
         </details>
       </div>
+      <div id="set-outbox" className="scroll-mt-28"><OutboxCard /></div>
       <div id="set-data" className="scroll-mt-28"><DataSettings /></div>
       <Card className="text-center">
         <AnimatedLogo size={40} className="mx-auto mb-2" />

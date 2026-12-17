@@ -120,6 +120,8 @@ export interface OutboxItem {
   createdAt: number;
   attempts: number;
   lastError?: string;
+  /** Not retried before this time (ms); grows with each failure. */
+  nextAt?: number;
 }
 
 /** Anything with a due time from the Moodle calendar: quizzes, forums, workshops, assignments… */
