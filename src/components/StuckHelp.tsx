@@ -12,7 +12,7 @@ import { useFocusTrap } from "./useFocusTrap";
 import { Button, Textarea } from "./ui";
 import { toast } from "./fx";
 
-export const INSTAGRAM_URL = "https://instagram.com/HevrutaApp";
+export const INSTAGRAM_URL = "https://www.instagram.com/havrutaapp/";
 export const ISSUES_URL = "https://github.com/havruta-app/havruta-app.github.io/issues/new";
 
 function browserAndOs(ua = navigator.userAgent): string {

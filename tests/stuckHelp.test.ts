@@ -17,7 +17,7 @@ describe("help dialog details", () => {
   });
   it("names in-app browsers and points to the right places", () => {
     expect(debugInfo({ ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0) AppleWebKit Instagram 300.0 Version/18.0 Mobile Safari" })).toContain("(in-app) · iOS");
-    expect(INSTAGRAM_URL).toBe("https://instagram.com/HevrutaApp");
+    expect(INSTAGRAM_URL).toBe("https://www.instagram.com/havrutaapp/");
     expect(ISSUES_URL).toBe("https://github.com/havruta-app/havruta-app.github.io/issues/new");
   });
 });
