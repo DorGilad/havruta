@@ -130,7 +130,7 @@ export function toast(text: string, ms = 2600) {
   el.textContent = text;
   Object.assign(el.style, {
     position: "fixed", top: "18px", left: "50%", transform: "translate(-50%, -20px)", opacity: "0", zIndex: "10000",
-    background: "#1e3a5f", color: "#fff", padding: "10px 18px", borderRadius: "999px", fontWeight: "600",
+    background: "#273449", color: "#f6f7f9", padding: "10px 18px", borderRadius: "999px", fontWeight: "600",
     boxShadow: "0 12px 30px -10px rgb(30 58 95 / .5)", transition: "opacity .35s ease, transform .35s cubic-bezier(.34,1.56,.64,1)",
     fontFamily: "inherit", maxWidth: "90vw", textAlign: "center",
   });

@@ -3,9 +3,9 @@ import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAt
 type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "ghost" | "danger" | "subtle" };
 export function Button({ variant = "primary", className = "", ...p }: BtnProps) {
   const v = {
-    primary: "bg-brand-700 text-white hover:bg-brand-800 disabled:bg-slate-300",
+    primary: "bg-brand-700 text-white shadow-sm hover:bg-brand-800 disabled:bg-slate-300",
     ghost: "text-brand-700 hover:bg-brand-50",
-    subtle: "border border-slate-300 bg-white text-slate-800 hover:bg-slate-50",
+    subtle: "border border-slate-200 bg-white text-slate-700 shadow-sm hover:border-slate-300 hover:bg-slate-50",
     danger: "bg-red-600 text-white hover:bg-red-700",
   }[variant];
   return <button {...p} className={`inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition disabled:cursor-not-allowed ${v} ${className}`} />;

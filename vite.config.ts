@@ -58,7 +58,7 @@ export default defineConfig({
         description: "כל הקורס במקום אחד, ולומדים יחד: Moodle, תזכורות להגשות, פיד לכל קורס, חדרי לימוד ו-AI.",
         lang: "he",
         dir: "rtl",
-        theme_color: "#1e3a5f",
+        theme_color: "#3557a0",
         background_color: "#f8fafc",
         display: "standalone",
         start_url: ".",
