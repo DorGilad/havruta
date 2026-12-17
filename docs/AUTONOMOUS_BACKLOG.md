@@ -3,7 +3,7 @@
 <!-- RESUME_HERE -->
 **RESUME_HERE**
 - Phase: 1 (UX)
-- Next task: 1.5 load-unpacked guide, free stores doc
+- Next task: 1.4b mobile nav counters, then Phase 2.1 planner
 - Tests: 182 passed (25 files)
 - Initial bundle: JS 449.5 KB raw / 142.1 KB gzip · CSS 72.1 KB raw / 13.5 KB gzip (`npm run check:bundle`)
 - Last commit: e06b21f
@@ -46,7 +46,7 @@ Gaps found:
 - [x] 1.2 Demo mode in a separate database
 - [x] 1.3 WhatsApp share (course + group with warning), Open Graph tags, better empty states
 - [ ] 1.4b Mobile bottom navigation counters (safe area already in place)
-- [ ] 1.5 Load-unpacked guide with live detection; Firefox zip; `docs/free-extension-stores.md`
+- [x] 1.5 Load-unpacked guide with live detection; Firefox zip; `docs/free-extension-stores.md`
 
 ## Phase 2: student power features
 - [ ] 2.1 Planner: external assignments, agenda/week/month, workload heatmap, backward scheduler

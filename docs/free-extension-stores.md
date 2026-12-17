@@ -1,7 +1,10 @@
 # פרסום התוסף בחינם: Edge ו-Firefox
 
-החבילה זהה לשתי החנויות: https://havruta-app.github.io/havruta-extension.zip (גרסה 0.5.0, נבנית ב-`npm run build`).
-אין בה הרשאות localhost, והיא עוברת את בדיקת Mozilla (`web-ext lint`) עם 0 שגיאות ואזהרה צפויה אחת.
+שתי חבילות, שתיהן נבנות ב-`npm run build` (סקריפט `tools/pack-extension.mjs`, מאותו קוד בדיוק), גרסה 0.6.0:
+- **Chrome / Edge / Brave:** https://havruta-app.github.io/havruta-extension.zip (`background.service_worker`, בלי הגדרות Firefox).
+- **Firefox:** https://havruta-app.github.io/havruta-extension-firefox.zip (`background.scripts` ו-`browser_specific_settings.gecko`).
+
+אין בהן הרשאות localhost. את גרסת Firefox כדאי לבדוק עם `npx web-ext lint -s <תיקייה מחולצת>` לפני ההגשה.
 
 התוסף לא חובה: אפשר להתחבר גם בלי תוסף (העתקת קישור) ולחבר טלפון ב-QR. התוסף רק חוסך את ההעתקה.
 
@@ -25,7 +28,7 @@
 
 1. נכנסים ל-https://partner.microsoft.com/dashboard/microsoftedge/public/login?ref=dd עם **חשבון Microsoft פרטי** (Outlook/Hotmail, לא חשבון האוניברסיטה).
 2. נרשמים כמפתח: **Account type: Individual**, ממלאים שם ומייל. אין תשלום.
-3. **Create new extension** ← מעלים את `havruta-extension.zip`.
+3. **Create new extension** ← מעלים את `havruta-extension.zip` (החבילה של Chrome/Edge).
 4. **Availability:** Public, כל השווקים.
 5. **Properties:** Category: Education, Privacy policy: הקישור למעלה, Website: הקישור למעלה.
 6. **Store listings** ← שפה English (ואם רוצים גם Hebrew): התיאורים מלמעלה, האייקון וצילומי המסך.
@@ -34,7 +37,7 @@
 ## Firefox Add-ons (חינם, כולל Firefox לאנדרואיד)
 
 1. נכנסים ל-https://addons.mozilla.org/developers/ עם חשבון Mozilla (נפתח בחינם עם מייל).
-2. **Submit a New Add-on** ← **On this site** ← מעלים את אותו zip.
+2. **Submit a New Add-on** ← **On this site** ← מעלים את `havruta-extension-firefox.zip`.
 3. סימון **Firefox for Android** בנוסף ל-Firefox: התוסף מוגדר גם לאנדרואיד (`gecko_android`), כך שסטודנטים עם Firefox בטלפון יוכלו להתקין אותו.
 4. "Do you need to submit source code?": **No** (הקוד לא מכווץ ולא עבר build).
 5. ממלאים את התיאורים, הקטגוריה (Education / Other) ומדיניות הפרטיות.
@@ -45,7 +48,13 @@
 שולחים לי את שני הקישורים לדפי התוסף בחנויות, ואחליף באתר את "הורדת התוסף" בכפתורי "הוספה ל-Edge" ו"הוספה ל-Firefox".
 חשוב: Chrome לא מתקין תוספים מחנות Edge. משתמשי Chrome ימשיכו עם ההתחברות בלי תוסף (או התקנה ידנית), עד שיהיה טעם לשלם 5$ לחנות של Chrome.
 
-## מה התוסף יודע לטפל בו (0.5.0)
+## התקנה ידנית בלי חנות (Load unpacked)
+
+באתר, במסך החיבור ← "הדבקת טוקן", יש מדריך של שלושה צעדים עם ציורים, כפתור הורדה, כפתור העתקה של כתובת עמוד התוספים (`chrome://extensions`, `edge://extensions`, `brave://extensions`), ובדיקה חיה שהופכת ל-✅ ברגע שהתוסף מותקן.
+מ-0.6.0 התוסף נכנס מיד גם ללשוניות חברותא שכבר פתוחות (בלי לרענן את הדף).
+ב-Firefox: `about:debugging#/runtime/this-firefox` ← "Load Temporary Add-on" ← בוחרים את ה-zip. ההתקנה זמנית עד סגירת הדפדפן, עד שהחנות של Firefox תאשר.
+
+## מה התוסף יודע לטפל בו (0.6.0)
 - הפניה של Moodle ל-`<scheme>://token=…` (גם scheme שהמוסד כופה).
 - דף עם קישור במקום הפניה (אחרי SSO שדורש אישור, או ב-iOS).
 - התחברות שמסתיימת בלשונית אחרת: הטוקן מזוהה לפי ה-passport החד-פעמי.

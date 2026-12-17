@@ -53,7 +53,7 @@ When a friend tries, ask them to press **Settings → Moodle check → Copy repo
 
 The extension is optional (connecting without it works on desktop, and phones pair by QR).
 
-1. **Firefox Add-ons** (free): create a Mozilla account, upload `public/havruta-extension.zip`. Texts in `docs/extension-stores.md`. ⬜
+1. **Firefox Add-ons** (free): create a Mozilla account, upload `public/havruta-extension-firefox.zip`. Texts in `docs/free-extension-stores.md`. ⬜
 2. **Edge Add-ons** (free): Partner Center with a **personal** Microsoft account. Last time no verification email arrived; try again later or in an InPrivate window. ⬜
 3. **Chrome Web Store** ($5 one-time): postponed by choice. Texts in `docs/chrome-web-store.md`. ⬜
 

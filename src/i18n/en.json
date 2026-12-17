@@ -1582,5 +1582,28 @@
     "firstExam": "Add an exam or reconstruction",
     "inviteClass": "Invite the class on WhatsApp",
     "firstGroup": "Start your first group"
+  },
+  "extGuide": {
+    "title": "Install the free extension in three steps",
+    "browser": "Browser",
+    "b": {
+      "chrome": "Chrome",
+      "edge": "Edge",
+      "brave": "Brave",
+      "firefox": "Firefox"
+    },
+    "s1": "Download and unzip",
+    "s1b": "Open the ZIP (right-click → Extract all) to get a folder.",
+    "s1ff": "In Firefox there is no need to unzip. Just save the file.",
+    "download": "Download the extension",
+    "s2": "Open the extensions page",
+    "s2b": "Copy the address, paste it into the address bar and turn on \"Developer mode\" in the corner.",
+    "s2ff": "Copy the address and paste it into the address bar.",
+    "s3": "Click \"Load unpacked\" and pick the folder",
+    "s3b": "Pick the folder from step 1. That's it, the extension is installed.",
+    "s3ff": "Click \"Load Temporary Add-on\" and pick the ZIP",
+    "s3ffb": "In Firefox it stays until you close the browser. The permanent version comes once Firefox's store approves it.",
+    "waiting": "Waiting for the extension… this page notices it by itself when you're done.",
+    "found": "The extension is installed and connected. You can log in with your institution's SSO."
   }
 }

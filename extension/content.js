@@ -1,5 +1,8 @@
 // Bridge between the Havruta web app and the extension. Runs only on Havruta pages.
 (() => {
+  // Injected again into already-open tabs right after install: run once per page.
+  if (globalThis.__havrutaBridge) return;
+  globalThis.__havrutaBridge = true;
   const version = chrome.runtime.getManifest().version;
   const announce = () => window.postMessage({ type: "havruta:extension-ready", version }, location.origin);
   document.documentElement.dataset.havrutaExtension = version;

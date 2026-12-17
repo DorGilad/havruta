@@ -175,3 +175,13 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
   const req = await findByLaunchTab(tabId);
   if (req) await finish(req, { ok: false, error: "CANCELLED" }, { closeLaunchTab: false });
 });
+
+// Right after install or update, reach Havruta tabs that are already open, so the page sees the
+// extension without a reload (content scripts otherwise start only on the next page load).
+chrome.runtime.onInstalled.addListener(async () => {
+  const matches = chrome.runtime.getManifest().content_scripts?.[0]?.matches ?? [];
+  const tabs = await chrome.tabs.query({ url: matches }).catch(() => []);
+  for (const tab of tabs) {
+    if (tab.id != null) await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] }).catch(() => {});
+  }
+});

@@ -1,7 +1,8 @@
 import { createPortal } from "react-dom";
+import { ExtensionGuide } from "../components/ExtensionGuide";
 import { storePairLink } from "../moodle/pairing";
 import { AddressCheck } from "../components/AddressCheck";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { INSTITUTIONS, resolveBaseUrl } from "../moodle/institutions";
 import { connectAccount, syncAccount } from "../moodle/sync";
@@ -28,6 +29,7 @@ export function Connect() {
   const [stage, setStage] = useState<Stage | null>(null);
   const [msg, setMsg] = useState<{ tone: "error" | "success" | "info"; text: string } | null>(null);
   const [hasExt, setHasExt] = useState(false);
+  const onExtFound = useCallback(() => setHasExt(true), []);
   // Sites whose Moodle app logs in with username + password block the browser path (launch.php):
   // there neither the extension nor the copied link can work, so don't offer them.
   const browserLogin = !inst || inst.auth.includes("sso");
@@ -213,10 +215,9 @@ export function Connect() {
         ) : (
           <>
             {hasExt ? null : (
-              <div className="space-y-1 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
+              <div className="space-y-2 text-sm">
                 <p>{t("connect.installExt")}</p>
-                <p className="text-xs text-slate-500">{t("connect.installSteps")}</p>
-                <a href="./havruta-extension.zip" download className="text-sm font-medium text-brand-700 hover:underline">⬇ {t("connect.download")}</a>
+                <ExtensionGuide onDetected={onExtFound} />
               </div>
             )}
             <Field label={t("connect.tokenField")}><Input dir="ltr" required value={token} onChange={(e) => setToken(e.target.value)} /></Field>
