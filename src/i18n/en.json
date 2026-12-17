@@ -1971,5 +1971,74 @@
       "cloud-backup": "Cloud backup",
       "other": "Nostr event"
     }
+  },
+  "staffTools": {
+    "tab": "Staff tools",
+    "intro": "Tools for lecturers and TAs in this course. Everything is computed on this device, and no grade is sent anywhere.",
+    "health": {
+      "title": "Course snapshot",
+      "privacy": "Grades are loaded from Moodle into memory only and are not saved. You can also paste a grade column from a spreadsheet.",
+      "load": "Load class grades from Moodle",
+      "item": "Grade item",
+      "pasteOption": "Paste by hand",
+      "pasteLabel": "One grade per line (a blank line or \"-\" = not submitted)",
+      "courseTotal": "Course total",
+      "none": "Moodle returned no grade items for this course.",
+      "noPermission": "Moodle doesn't let you see the whole class's grades in this course. You can paste a column from a spreadsheet.",
+      "histogram": "Distribution (percent of range)",
+      "stat": {
+        "n": "Graded",
+        "missing": "Missing",
+        "mean": "Mean",
+        "median": "Median",
+        "std": "Std dev",
+        "q1": "Q1",
+        "q3": "Q3",
+        "iqr": "IQR",
+        "min": "Min",
+        "max": "Max"
+      },
+      "demo": "The demo has no Moodle connection. Paste a grade column to see how it works."
+    },
+    "faq": {
+      "title": "FAQ",
+      "intro": "Paste student questions. Personal details are removed on this device before anything goes to the AI with your key. The preview shows exactly what will be sent.",
+      "placeholder": "One numbered question per line, or questions separated by a blank line",
+      "questions": "Student questions",
+      "loadNames": "Hide participants' names",
+      "namesLoaded_one": "1 name will be hidden",
+      "namesLoaded_other": "{{count}} names will be hidden",
+      "namesFailed": "Couldn't load the participant list: {{msg}}",
+      "extraNames": "More names:",
+      "extraNamesPh": "comma separated",
+      "preview_one": "What will be sent: 1 question, {{removed}} details removed",
+      "preview_other": "What will be sent: {{count}} questions, {{removed}} details removed",
+      "estimate": "Estimate the cost",
+      "run": "Group and write answers (about ${{cost}})",
+      "copyMd": "Copy as Markdown",
+      "copyHtml": "Copy as HTML for Moodle",
+      "downloadMd": "Download Markdown"
+    },
+    "hours": {
+      "title": "Office hours",
+      "days": "Days",
+      "from": "From",
+      "to": "To",
+      "slot": "Split",
+      "oneBlock": "One block",
+      "minutes": "{{m}}-minute slots",
+      "startDate": "Starting",
+      "weeks": "Weeks",
+      "place": "Place",
+      "placePh": "Building and room, or a Zoom link",
+      "summary_one": "1 session, on {{days}}",
+      "summary_other": "{{count}} sessions, on {{days}}",
+      "noSlots": "Pick at least one day and an end time after the start.",
+      "ics": "Download calendar file (.ics)",
+      "copy": "Copy the announcement",
+      "eventTitle": "Office hours",
+      "announcement": "Office hours for {{course}}: {{days}}, {{start}}–{{end}}, {{place}}.{{slot}}",
+      "slotNote": " {{min}}-minute slots."
+    }
   }
 }

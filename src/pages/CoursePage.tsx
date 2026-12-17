@@ -17,9 +17,10 @@ import { syncErrorText } from "../components/syncErrors";
 import { kindOf } from "../study/extract";
 
 const NotesTab = lazy(() => import("./NotesTab").then((m) => ({ default: m.NotesTab })));
+const StaffTools = lazy(() => import("../components/StaffTools").then((m) => ({ default: m.StaffTools })));
 const StudyTab = lazy(() => import("../components/Study").then((m) => ({ default: m.StudyTab })));
 
-type Tab = "materials" | "assignments" | "grades" | "feed" | "exams" | "study" | "notes" | "ai";
+type Tab = "materials" | "assignments" | "grades" | "feed" | "exams" | "study" | "notes" | "ai" | "staff";
 
 export function stripHtml(html: string) {
   return new DOMParser().parseFromString(html || "", "text/html").body.textContent?.replace(/\s+\n/g, "\n").trim() ?? "";
@@ -102,7 +103,9 @@ export function CoursePage({ courseId }: { courseId: string }) {
         { id: "study", label: t("course.study"), icon: "📚" },
         { id: "notes", label: t("course.notes"), icon: "📓" },
         { id: "ai", label: t("course.ai"), icon: "✨" },
+        ...(isStaff ? [{ id: "staff" as const, label: t("staffTools.tab"), icon: "🎓" }] : []),
       ]} />
+      {tab === "staff" && isStaff && <Suspense fallback={null}><StaffTools course={course} account={account} /></Suspense>}
       {tab === "materials" && (
         !sections?.length ? (busy ? <MaterialsSkeleton /> : <EmptyState icon="📂" text={t("course.noMaterials")} />) : (
           <div className="space-y-3">

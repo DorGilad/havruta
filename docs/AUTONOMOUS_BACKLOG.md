@@ -2,10 +2,10 @@
 
 <!-- RESUME_HERE -->
 **RESUME_HERE**
-- Phase: 3 (collaboration and staff tools)
-- Phase 3 next: 3.5 staff tools
-- Tests: 255 passed
-- Initial bundle: JS 455.0 KB raw / 143.7 KB gzip · CSS 80.0 KB raw / 14.9 KB gzip (`npm run check:bundle`)
+- Phase: 4 (hardening)
+- Phase 4 next: 4.1 multi-tab sync (BroadcastChannel + Web Locks)
+- Tests: 265 passed
+- Initial bundle: JS 455.2 KB raw / 143.8 KB gzip · CSS 80.1 KB raw / 14.9 KB gzip (`npm run check:bundle`)
 - Last commit: see git log
 - Push policy for this run: commit only, no push (the run's instructions say not to push unless asked)
 <!-- /RESUME_HERE -->
@@ -62,7 +62,7 @@ Gaps found:
 - [x] 3.2 Group exam kanban: `src/social/kanban.ts` (per-field LWW, delete as a timestamped field, card sanitizing), `GroupBoard.tsx` tab in each group, cards sent encrypted with the group key as Nostr events through the outbox. Two browsers through a local relay: card arrives, concurrent "take it" + move both kept, delete reaches the other side. Changes travel over Nostr only, not over the room DataChannel (relay round trip is about a second).
 - [x] 3.3 Polls: `src/social/polls.ts` (2–6 options, single/multi, closing time, latest vote per pubkey wins, late votes ignored, withdraw), `Poll.tsx` in the composer and posts. Votes are signed Nostr events tagged to the poll; in groups they are encrypted with the group key. Votes that arrive before the poll are parked. Two browsers in a group: poll arrives, both votes counted, a changed vote reaches the other side.
 - [x] 3.4 Outbox inspector: `src/sync/backoff.ts` (doubling wait 5 s → 30 min with jitter, states, item names), outbox keeps items that failed 10 times as "failed" instead of deleting them, retry now, delete (an unsent post is removed with it), copy (the readable post text when it is on the device). Card in Settings and a 📤 count in the header. Browser check with the relay blocked: count shows, retry waits longer, delete clears it.
-- [ ] 3.5 Staff: FAQ clustering with local PII scrub, office hours generator, course health snapshot
+- [x] 3.5 Staff tools tab (staff courses only, lazy): course snapshot from `gradereport_user_get_grade_items` for the whole class (memory only, never saved) or a pasted column; mean, median, sample std, quartiles, IQR, missing, histogram (`src/staff/stats.ts`). FAQ: local PII scrub (`src/staff/pii.ts`: emails, phones, ID numbers, long numbers, URLs with query strings, participant names with Hebrew prefixes), preview of exactly what is sent, cost estimate first, streamed bilingual FAQ, copy as Markdown/HTML. Office hours: slots, `.ics`, bilingual announcement (`src/staff/officeHours.ts`). Demo browser check passed. Not tested live: the whole-class grade report on a real Moodle (needs a staff account).
 
 ## Phase 4: hardening
 - [ ] 4.1 Multi-tab: BroadcastChannel lock/settings sync, Web Locks for cloud sync

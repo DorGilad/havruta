@@ -1,0 +1,257 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { loadAllLanguages } from "../i18n";
+import { useTranslation } from "react-i18next";
+import { db, type Account, type Course } from "../db/db";
+import { clientFor } from "../moodle/sync";
+import { estimateChatCost, LlmError, streamChat } from "../llm/client";
+import { histogram } from "../grades/calc";
+import { scrubPII, splitQuestions } from "../staff/pii";
+import { parseGradeColumn, summarize, toPercent } from "../staff/stats";
+import { makeSlots, officeHoursIcs, type OfficeHoursPlan } from "../staff/officeHours";
+import { downloadIcs } from "../reminders";
+import { downloadText } from "../lib/csv";
+import { Markdown } from "./Markdown";
+import { Alert, Button, Card, Input, Tabs, Textarea } from "./ui";
+
+type Tool = "health" | "faq" | "hours";
+
+/** Tools for teaching staff in one course. Shown only when Moodle says you teach it. */
+export function StaffTools({ course, account }: { course: Course; account?: Account }) {
+  const { t } = useTranslation();
+  const [tool, setTool] = useState<Tool>("health");
+  return (
+    <div className="space-y-4">
+      <Alert tone="info">🎓 {t("staffTools.intro")}</Alert>
+      <Tabs value={tool} onChange={setTool} items={[
+        { id: "health", icon: "📈", label: t("staffTools.health.title") },
+        { id: "faq", icon: "❓", label: t("staffTools.faq.title") },
+        { id: "hours", icon: "🕑", label: t("staffTools.hours.title") },
+      ]} />
+      {tool === "health" && <CourseHealth course={course} account={account} />}
+      {tool === "faq" && <FaqTool course={course} account={account} />}
+      {tool === "hours" && <OfficeHours course={course} />}
+    </div>
+  );
+}
+
+// ---------- course health ----------
+
+interface ItemStats { id: number; name: string; values: (number | null)[] }
+
+function CourseHealth({ course, account }: { course: Course; account?: Account }) {
+  const { t } = useTranslation();
+  const [items, setItems] = useState<ItemStats[]>([]);
+  const [sel, setSel] = useState<number | "paste">("paste");
+  const [paste, setPaste] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+
+  async function load() {
+    if (!account) return;
+    setBusy(true); setErr("");
+    try {
+      const c = await clientFor(account);
+      // userid 0 = every student; Moodle allows it only to people who can see all grades in the course.
+      const r = await c.gradeItems(course.moodleId, 0);
+      const byItem = new Map<number, ItemStats>();
+      for (const u of r.usergrades ?? []) {
+        for (const gi of u.gradeitems ?? []) {
+          if (gi.itemtype === "category") continue;
+          const s = byItem.get(gi.id) ?? { id: gi.id, name: gi.itemtype === "course" ? t("staffTools.health.courseTotal") : gi.itemname || `#${gi.id}`, values: [] };
+          s.values.push(typeof gi.graderaw === "number" ? toPercent(gi.graderaw, gi.grademin ?? 0, gi.grademax ?? 100) : null);
+          byItem.set(gi.id, s);
+        }
+      }
+      const list = [...byItem.values()];
+      setItems(list);
+      if (list.length) setSel(list[0].id);
+      else setErr(t("staffTools.health.none"));
+    } catch (e) {
+      setErr(String(e).includes("DEMO_MODE") ? t("staffTools.health.demo") : /nopermission|accessexception|required_capability/i.test(String(e)) ? t("staffTools.health.noPermission") : String(e instanceof Error ? e.message : e));
+    } finally { setBusy(false); }
+  }
+
+  const values = sel === "paste" ? parseGradeColumn(paste) : items.find((i) => i.id === sel)?.values ?? [];
+  const s = summarize(values);
+  const bins = histogram(values.filter((v): v is number => v !== null).map((v) => Math.min(100, Math.max(0, v))));
+  const peak = Math.max(1, ...bins.map((b) => b.count));
+  const f = (n: number) => (Number.isFinite(n) ? n.toFixed(1) : "—");
+
+  return (
+    <Card className="space-y-3">
+      <p className="text-xs text-slate-500">{t("staffTools.health.privacy")}</p>
+      <div className="flex flex-wrap gap-2">
+        <Button onClick={load} disabled={busy || !account}>{busy ? t("common.loading") : `⬇️ ${t("staffTools.health.load")}`}</Button>
+        {items.length > 0 && (
+          <select className="rounded-lg border border-slate-300 bg-white px-2 text-sm dark:border-slate-600 dark:bg-slate-900" value={sel} onChange={(e) => setSel(e.target.value === "paste" ? "paste" : Number(e.target.value))} aria-label={t("staffTools.health.item")}>
+            {items.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
+            <option value="paste">{t("staffTools.health.pasteOption")}</option>
+          </select>
+        )}
+      </div>
+      {err && <Alert tone="warn">{err}</Alert>}
+      {sel === "paste" && (
+        <label className="grid gap-1 text-sm">{t("staffTools.health.pasteLabel")}
+          <Textarea rows={4} dir="ltr" value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={"95\n82\n\n70"} />
+        </label>
+      )}
+      {s.n > 0 && (
+        <>
+          <dl className="grid grid-cols-3 gap-2 text-center sm:grid-cols-5">
+            {([["n", String(s.n)], ["missing", String(s.missing)], ["mean", f(s.mean)], ["median", f(s.median)], ["std", f(s.std)], ["q1", f(s.q1)], ["q3", f(s.q3)], ["iqr", f(s.iqr)], ["min", f(s.min)], ["max", f(s.max)]] as const).map(([k, v]) => (
+              <div key={k} className="rounded-xl bg-slate-50 p-2 dark:bg-slate-800/50">
+                <dt className="text-xs text-slate-500">{t(`staffTools.health.stat.${k}`)}</dt>
+                <dd className="text-lg font-bold tabular-nums" dir="ltr">{v}</dd>
+              </div>
+            ))}
+          </dl>
+          <figure>
+            <svg viewBox="0 0 400 140" className="w-full" role="img" aria-label={t("staffTools.health.histogram")} direction="ltr">
+              {bins.map((b, i) => {
+                const h = (b.count / peak) * 110;
+                return (
+                  <g key={i}>
+                    <rect x={i * 40 + 4} y={115 - h} width={32} height={h} rx={3} className="fill-brand-500" />
+                    {b.count > 0 && <text x={i * 40 + 20} y={110 - h} textAnchor="middle" className="fill-slate-600 text-[10px]">{b.count}</text>}
+                    <text x={i * 40 + 20} y={132} textAnchor="middle" className="fill-slate-500 text-[9px]">{b.from}</text>
+                  </g>
+                );
+              })}
+            </svg>
+            <figcaption className="text-center text-xs text-slate-500">{t("staffTools.health.histogram")}</figcaption>
+          </figure>
+        </>
+      )}
+    </Card>
+  );
+}
+
+// ---------- FAQ ----------
+
+function FaqTool({ course, account }: { course: Course; account?: Account }) {
+  const { t, i18n } = useTranslation();
+  const [raw, setRaw] = useState("");
+  const [extraNames, setExtraNames] = useState("");
+  const [participants, setParticipants] = useState<string[] | null>(null);
+  const [out, setOut] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [cost, setCost] = useState<number | null>(null);
+  const abort = useRef<AbortController | null>(null);
+
+  async function loadNames() {
+    setErr("");
+    try {
+      const names = new Set<string>();
+      (await db.posts.where("courseHash").equals(course.courseHash).toArray()).forEach((p) => p.authorName && names.add(p.authorName));
+      if (account) (await (await clientFor(account)).enrolledUsers(course.moodleId)).forEach((u) => names.add(u.fullname));
+      setParticipants([...names]);
+    } catch (e) { setParticipants([]); setErr(t("staffTools.faq.namesFailed", { msg: e instanceof Error ? e.message : String(e) })); }
+  }
+
+  const names = useMemo(() => [...(participants ?? []), ...extraNames.split(/[\n,]/).map((s) => s.trim()).filter(Boolean)], [participants, extraNames]);
+  const questions = useMemo(() => splitQuestions(raw), [raw]);
+  const scrubbed = useMemo(() => questions.map((q) => scrubPII(q, names)), [questions, names]);
+  const removed = scrubbed.reduce((n, r) => n + Object.values(r.counts).reduce((a, b) => a + b, 0), 0);
+  const text = scrubbed.map((r, i) => `${i + 1}. ${r.text}`).join("\n");
+
+  const system = `You help university teaching staff write an FAQ for the course "${course.fullname}". You receive anonymized student questions (personal details replaced with [name], [email], [id], [phone], [number], [link]). Group them into recurring topics, most frequent first. For each topic give: a short title, how many questions it covers, and a clear answer a lecturer could post on Moodle. Write every title and answer twice: Hebrew first, then English. Do not guess course-specific facts (dates, grading rules) you were not given: write [to fill in] instead. Output Markdown.`;
+
+  async function run() {
+    setBusy(true); setErr(""); setOut("");
+    abort.current = new AbortController();
+    try {
+      await streamChat({ system, turns: [{ role: "user", text: `Questions:\n${text}` }], onText: (d) => setOut((o) => o + d), signal: abort.current.signal });
+    } catch (e) {
+      if (e instanceof LlmError) setErr(e.code === "NO_KEY" ? t("ai.noKey") : e.code === "BUDGET" ? t("ai.budget") : e.message);
+      else if ((e as Error).name !== "AbortError") setErr(String(e));
+    } finally { setBusy(false); }
+  }
+
+  const html = () => `<!doctype html><html lang="${i18n.language}"><meta charset="utf-8"><body>${document.getElementById("faq-out")?.innerHTML ?? ""}</body></html>`;
+
+  return (
+    <Card className="space-y-3">
+      <p className="text-xs text-slate-500">{t("staffTools.faq.intro")}</p>
+      <Textarea rows={6} value={raw} onChange={(e) => { setRaw(e.target.value); setCost(null); }} placeholder={t("staffTools.faq.placeholder")} aria-label={t("staffTools.faq.questions")} />
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <Button variant="subtle" className="!py-1 text-xs" onClick={loadNames}>👥 {participants ? t("staffTools.faq.namesLoaded", { count: participants.length }) : t("staffTools.faq.loadNames")}</Button>
+        <label className="flex flex-1 items-center gap-1">{t("staffTools.faq.extraNames")}
+          <Input value={extraNames} onChange={(e) => setExtraNames(e.target.value)} placeholder={t("staffTools.faq.extraNamesPh")} />
+        </label>
+      </div>
+      {questions.length > 0 && (
+        <details className="rounded-xl bg-slate-50 p-2 text-sm dark:bg-slate-800/50" open>
+          <summary className="cursor-pointer text-xs font-semibold">🛡️ {t("staffTools.faq.preview", { count: questions.length, removed })}</summary>
+          <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap text-xs" dir="auto">{text}</pre>
+        </details>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button disabled={!questions.length || busy} onClick={async () => {
+          if (cost === null) { setCost((await estimateChatCost({ system, turns: [{ role: "user", text }] }, 2500)).usd); return; }
+          void run();
+        }}>{busy ? t("common.loading") : cost === null ? `💲 ${t("staffTools.faq.estimate")}` : `✨ ${t("staffTools.faq.run", { cost: cost.toFixed(3) })}`}</Button>
+        {busy && <Button variant="ghost" onClick={() => abort.current?.abort()}>{t("common.cancel")}</Button>}
+      </div>
+      {err && <Alert tone="error">{err}</Alert>}
+      {out && (
+        <>
+          <div id="faq-out" className="rounded-xl border border-slate-200 p-3 dark:border-slate-700" aria-live="polite"><Markdown text={out} /></div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="subtle" onClick={() => navigator.clipboard.writeText(out)}>📋 {t("staffTools.faq.copyMd")}</Button>
+            <Button variant="subtle" onClick={() => navigator.clipboard.writeText(html())}>📋 {t("staffTools.faq.copyHtml")}</Button>
+            <Button variant="subtle" onClick={() => downloadText("faq.md", out, "text/markdown;charset=utf-8")}>⬇️ {t("staffTools.faq.downloadMd")}</Button>
+          </div>
+        </>
+      )}
+    </Card>
+  );
+}
+
+// ---------- office hours ----------
+
+function OfficeHours({ course }: { course: Course }) {
+  const { t, i18n } = useTranslation();
+  const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+  const [p, setP] = useState<OfficeHoursPlan>({ days: [0], start: "14:00", end: "15:00", slotMin: 0, weeks: 13, from: today, place: "", course: course.shortname || course.fullname });
+  const slots = useMemo(() => makeSlots(p), [p]);
+  const [both, setBoth] = useState(false);
+  useEffect(() => { loadAllLanguages().then(() => setBoth(true)).catch(() => {}); }, []);
+  const dayNames = Array.from({ length: 6 }, (_, d) => new Date(2026, 0, 4 + d).toLocaleDateString(i18n.language, { weekday: "short" }));
+  const dayName = (d: number, l: string) => new Date(2026, 0, 4 + d).toLocaleDateString(l, { weekday: "long" }).replace(/^יום\s+/, "");
+  const when = (d: number) => dayName(d, i18n.language);
+  const daysText = p.days.slice().sort().map(when).join(i18n.language === "he" ? " ו" : " & ");
+  const lang = (l: "he" | "en") => t("staffTools.hours.announcement", { lng: l, course: course.fullname, days: p.days.slice().sort().map((d) => dayName(d, l)).join(l === "he" ? " ו" : " & "), start: p.start, end: p.end, place: p.place || "—", slot: p.slotMin ? t("staffTools.hours.slotNote", { lng: l, min: p.slotMin }) : "" });
+  const announcement = both ? `${lang("he")}\n\n${lang("en")}` : lang(i18n.language === "en" ? "en" : "he");
+
+  return (
+    <Card className="space-y-3">
+      <fieldset className="flex flex-wrap gap-1.5" aria-label={t("staffTools.hours.days")}>
+        {dayNames.map((n, d) => (
+          <label key={d} className={`cursor-pointer rounded-full border px-3 py-1 text-sm ${p.days.includes(d) ? "border-brand-600 bg-brand-50 font-semibold text-brand-800" : "border-slate-300"}`}>
+            <input type="checkbox" className="sr-only" checked={p.days.includes(d)} onChange={(e) => setP({ ...p, days: e.target.checked ? [...p.days, d] : p.days.filter((x) => x !== d) })} />{n}
+          </label>
+        ))}
+      </fieldset>
+      <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
+        <label className="grid gap-1">{t("staffTools.hours.from")}<Input type="time" value={p.start} onChange={(e) => setP({ ...p, start: e.target.value })} /></label>
+        <label className="grid gap-1">{t("staffTools.hours.to")}<Input type="time" value={p.end} onChange={(e) => setP({ ...p, end: e.target.value })} /></label>
+        <label className="grid gap-1">{t("staffTools.hours.slot")}
+          <select className="rounded-lg border border-slate-300 bg-white px-2 py-2 dark:border-slate-600 dark:bg-slate-900" value={p.slotMin} onChange={(e) => setP({ ...p, slotMin: Number(e.target.value) })}>
+            <option value={0}>{t("staffTools.hours.oneBlock")}</option>
+            {[10, 15, 20, 30].map((m) => <option key={m} value={m}>{t("staffTools.hours.minutes", { m })}</option>)}
+          </select>
+        </label>
+        <label className="grid gap-1">{t("staffTools.hours.startDate")}<Input type="date" value={p.from} onChange={(e) => setP({ ...p, from: e.target.value })} /></label>
+        <label className="grid gap-1">{t("staffTools.hours.weeks")}<Input type="number" min={1} max={20} value={p.weeks} onChange={(e) => setP({ ...p, weeks: Math.min(20, Math.max(1, Number(e.target.value) || 1)) })} /></label>
+        <label className="grid gap-1">{t("staffTools.hours.place")}<Input value={p.place} maxLength={120} onChange={(e) => setP({ ...p, place: e.target.value })} placeholder={t("staffTools.hours.placePh")} /></label>
+      </div>
+      <p className="text-sm">{slots.length ? t("staffTools.hours.summary", { count: slots.length, days: daysText }) : t("staffTools.hours.noSlots")}</p>
+      <div className="flex flex-wrap gap-2">
+        <Button disabled={!slots.length} onClick={() => downloadIcs(officeHoursIcs(p, slots, t("staffTools.hours.eventTitle")), "office-hours.ics")}>📅 {t("staffTools.hours.ics")}</Button>
+        <Button variant="subtle" disabled={!slots.length} onClick={() => navigator.clipboard.writeText(announcement)}>📋 {t("staffTools.hours.copy")}</Button>
+      </div>
+      {slots.length > 0 && <pre className="whitespace-pre-wrap rounded-xl bg-slate-50 p-3 text-sm dark:bg-slate-800/50" dir="auto">{announcement}</pre>}
+    </Card>
+  );
+}

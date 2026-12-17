@@ -214,8 +214,8 @@ export function startReminders(t: (k: string, o?: Record<string, unknown>) => st
 
 // ---------- calendar export ----------
 
-const icsText = (s: string) => s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
-const icsDate = (sec: number) => new Date(sec * 1000).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+export const icsText = (s: string) => s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+export const icsDate = (sec: number) => new Date(sec * 1000).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
 
 /** RFC 5545 folds lines at 75 octets; Hebrew is 2 bytes a letter, so fold by bytes without splitting a character. */
 export function foldLine(line: string): string {
