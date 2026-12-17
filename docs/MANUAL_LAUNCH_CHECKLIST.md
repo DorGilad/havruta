@@ -1,0 +1,68 @@
+# Manual launch checklist · רשימת פעולות ידניות להשקה
+
+Things only the project owner can do, outside the code. Everything here is a one-time step in a website or on your own computer. Nothing here needs a server.
+
+> "Verified" below means someone actually ran it. Items marked ⬜ have **not** been tested live.
+
+## 1. Owner moderation (admin key)
+
+1. **Create a dedicated key pair for moderation**, separate from your own Havruta student identity. On your computer, inside the project folder:
+   ```bash
+   node --input-type=module -e "import { generateSecretKey, getPublicKey, nip19 } from 'nostr-tools'; const sk = generateSecretKey(); console.log(nip19.npubEncode(getPublicKey(sk))); console.log(nip19.nsecEncode(sk));"
+   ```
+   The first line (`npub1…`) is public. The second (`nsec1…`) is the private key.
+2. **Save the `nsec1…` in a password manager only.** Never put it in the repository, in `.env`, in GitHub Actions, or in a chat.
+3. **GitHub → the repository → Settings → Secrets and variables → Actions → Variables → New repository variable:**
+   - Name: `VITE_ADMIN_PUBKEY`
+   - Value: the `npub1…` line.
+
+   It is a *variable*, not a secret: a public key is public by nature.
+4. Push any commit, or run the "Deploy" workflow, so the site is rebuilt with the key.
+5. Open `https://havruta-app.github.io/#/admin`, paste the `nsec1…` and check the panel opens. ⬜
+6. **Optional, recommended:** in the panel, Publish → "Download signed moderation.json", put the file in `public/moderation.json` and commit it. That gives a static copy of the list that works even if relays forget it.
+
+## 2. Visit counting (optional)
+
+1. Cloudflare dashboard (free account) → **Web Analytics** → Add a site → `havruta-app.github.io` → choose the **JS snippet** option.
+2. Copy only the `token` value from the snippet (32 letters and digits).
+3. Add the repository variable `VITE_CF_ANALYTICS_TOKEN` with that value and redeploy. ⬜
+
+If you skip this, no analytics script is loaded at all.
+
+## 3. Cloud connections
+
+| Service | Status | What is left |
+|---|---|---|
+| Google Drive (`GOOGLE_CLIENT_ID`) | ✅ verified by the owner | Origin `https://havruta-app.github.io` already added |
+| Dropbox (`DROPBOX_APP_KEY`) | ✅ verified by the owner | Make sure **`sharing.write`** is ticked under Permissions (needed for file attachments). Users who connected before it was added reconnect once. ⬜ |
+| OneDrive (`MSAL_CLIENT_ID`) | ⬜ not registered | Needs a Microsoft Entra app registration. The Technion account blocked it. A personal Microsoft account may work: Entra → App registrations → New → "Accounts in any organizational directory and personal Microsoft accounts" → Single-page application, redirect `https://havruta-app.github.io/` → API permissions `Files.ReadWrite.AppFolder`, `User.Read`. Until then, Windows users can pick a folder inside their OneDrive folder. |
+
+## 4. Institutions
+
+| Institution | Status |
+|---|---|
+| Technion 2024–2026 | ✅ verified by the owner (connect without extension, roles, deadlines) |
+| Haifa 2026 (mw26) | ✅ verified by the owner (sign out and in again, then copy the link) |
+| Haifa 2025 (mw25) | ❌ older Moodle, does not return the app link after login |
+| Tel Aviv, Hebrew U, Ben-Gurion | ⬜ address checked from public pages; ask a student there to try connecting once |
+| Bar-Ilan, Open U, Ariel, Reichman, abroad | ⬜ address not verified (marked "not verified" in the app) |
+
+When a friend tries, ask them to press **Settings → Moodle check → Copy report** and send you the text. It contains no names, tokens or grades.
+
+## 5. Browser extension stores
+
+The extension is optional (connecting without it works on desktop, and phones pair by QR).
+
+1. **Firefox Add-ons** (free): create a Mozilla account, upload `public/havruta-extension.zip`. Texts in `docs/extension-stores.md`. ⬜
+2. **Edge Add-ons** (free): Partner Center with a **personal** Microsoft account. Last time no verification email arrived; try again later or in an InPrivate window. ⬜
+3. **Chrome Web Store** ($5 one-time): postponed by choice. Texts in `docs/chrome-web-store.md`. ⬜
+
+After a store approves it, send the store link so the Connect page can show an "Add to Firefox/Edge" button.
+
+## 6. Live checks not done yet
+
+- ⬜ A study room between two real devices on university Wi-Fi. If they cannot connect, set up a TURN server (Settings → Study rooms → TURN; free options are listed there) and press "Test TURN server".
+- ⬜ The live calendar subscription on a real phone calendar (Google / Apple).
+- ⬜ Publishing a moderation list and a report through real relays. The development sandbox cannot reach public relays.
+- ⬜ File attachments from Google Drive and Dropbox at the new address.
+- ⬜ Installing the app to the Home Screen on an iPhone and getting a notification.

@@ -1,0 +1,99 @@
+# Havruta security model
+
+Havruta has no server. Everything runs in the student's browser, and the only parties it talks to are the ones the student chose: their institution's Moodle, their cloud storage, their AI provider, public Nostr relays, and GitHub Pages, which serves the static files. This page lists what each part protects, how it does it, and what it does **not** protect against.
+
+## 1. The vault (tokens and keys on the device)
+
+- **What it holds:** Moodle tokens (`moodle:<account>`), AI keys (`llm:*`), the Nostr identity (`nostr:sk`), the TURN password (`turn`) and, on the owner's device only, the admin key (`admin-nostr-sk`).
+- **How:** a random AES-GCM-256 data key encrypts every secret. That key is wrapped with a key derived from the PIN by PBKDF2-SHA256 (310,000 iterations, random salt). The PIN is never stored. The data key is held in memory only while the vault is open.
+- **Recovery key (optional):** wraps the same data key a second time under a random recovery code. The code is shown once and never stored.
+- **Not protected against:** malware or a malicious extension on the unlocked device, and a weak PIN against someone who copies the IndexedDB files and tries PINs offline.
+
+## 2. Cloud backups
+
+- The backup file holds courses, posts, groups and preferences.
+- **Sealed sections:** grades (`grades.*`) and private notes such as personal deadline overrides and their reasons (`private.*`) are encrypted with the vault before upload. The cloud provider sees ciphertext only.
+- **Vault backup (optional):** the encrypted vault blob, which still needs the PIN to open.
+- **Never in a backup:** the admin key (`admin-*`), device-local settings (cloud sign-in, reminder state, pairing nonces).
+- **Merge safety:** tombstones stop deleted items from coming back. A backup from a newer schema version is refused rather than merged.
+
+## 3. Pairing a phone (QR)
+
+- The QR link carries the chosen data in the URL fragment (`#pair=…`). Browsers never send fragments to a server, not even to GitHub Pages.
+- The data is encrypted with AES-GCM-256 under a key derived from a 6-digit code shown **next to** the QR, never inside it.
+- The phone removes the fragment from the address bar before anything else runs. The link expires after 2 minutes, and its one-time nonce is remembered so it cannot be imported twice.
+- AI and TURN keys are off by default. The admin key can never be paired.
+- **Limit:** 6 digits are few. Someone holding a photo of the QR could try every code offline. PBKDF2 slows each guess, and Moodle tokens can be revoked in Moodle (Preferences → Security keys).
+
+## 4. Moodle
+
+- Havruta calls Moodle's web services directly from the browser with the student's own token. Nothing passes through a Havruta server, because there is none.
+- **Assignment submission is guided only.** `mod_assign_submit_for_grading` is never called without an explicit confirmation from the student.
+- **Browser extension:** it opens Moodle's own mobile-login page, checks Moodle's signature (`md5(wwwroot + passport)`) and hands the token only to the Havruta tab that asked, tagged with that request's random ID. The bridge script accepts messages only from its own page and origin. It asks for permission on one Moodle site at a time, stores nothing and sends nothing anywhere else.
+
+## 5. Feed, groups and study rooms (Nostr and WebRTC)
+
+- **Course feed posts are public.** Anyone who knows a course's room identifier can read them, and relays may keep them after they are hidden. The app asks for confirmation before the first public post.
+- **Study groups are end-to-end encrypted.** The group key is a random 256-bit AES key that travels only in the invite link's fragment (`#join=…`).
+- **Study rooms:** audio, video, chat and notes go peer to peer over WebRTC (DTLS-SRTP). Connection messages go through Nostr, encrypted with the group key. STUN servers see the participants' IP addresses; a TURN server, if configured, relays encrypted traffic.
+- **File attachments are view links.** Anyone with the link can open the file, including in an encrypted group. The app warns before the first one.
+- **Staff badge 🎓:** shown only if the author's name appears as teaching staff in the **reader's own** Moodle participant list for that course. This stops people who are not staff from claiming the badge, but someone could copy a real staff member's display name. Key-bound staff verification is not built yet.
+
+## 6. Rendering user content (XSS)
+
+- Markdown is parsed by Havruta's own renderer into React elements. Raw HTML is never rendered.
+- Links are allowed only for `http(s)` and open with `rel="noopener noreferrer ugc"`.
+- Math is rendered by KaTeX with `trust: false` and size limits, so `\href`, `\url` and similar commands do nothing.
+- Formulas and code are isolated (`dir="ltr"`, `unicode-bidi: isolate`) so they read correctly inside Hebrew text.
+
+## 7. AI (bring your own key)
+
+- Requests go straight from the browser to the provider the student chose, with the student's key.
+- Only the text the student asked to process is sent. Classmates' names are never sent.
+- A monthly budget and a cost estimate are shown before use.
+
+## 8. Ads
+
+- Ads come from a static JSON file served with the site. The choice of ad is made on the device from the course's subject.
+- Nothing about the student is sent to anyone to pick an ad, and every ad is labeled "ממומן / Sponsored".
+
+## 9. Anonymous debug log
+
+- The "export debug log" button builds the report from an allowlist of fields: versions, browser, check results and error codes.
+- A scrubber then removes anything that looks like a token, key, email, `sesskey` or user ID. Tests inject those values and check they are gone.
+- Names, course titles and grades are never part of the report.
+
+## 10. Serverless owner moderation and its threat model
+
+Havruta has no server, so the project owner cannot delete anything from public relays or lock anyone out of the protocol. Moderation is **soft control**: it applies inside the official app only, and it never touches a user's own data.
+
+- **Who can moderate:** only the holder of the private key matching `ADMIN_PUBKEY`. The build includes the **public** key only (repository variable `VITE_ADMIN_PUBKEY`). The private key is never in the repository, in `.env` or in CI. When the variable is empty (local development, forks), every owner feature is off.
+- **The list:**
+  - A Nostr event of kind 30078 with `d = havruta-global-moderation`, signed by the owner, with an optional static copy at `public/moderation.json`.
+  - Every copy is verified with a full Schnorr check on a clean copy of the event, and must have `pubkey === ADMIN_PUBKEY`. Anything with a wrong signature, another key or broken JSON is dropped.
+- **Anti-rollback:** the list carries `seq`, a number that only goes up. Between the relay copy, the static file and the local cache, the app keeps the verified list with the highest `seq` (on a tie, the newest `created_at`). An old list replayed by a relay cannot undo a newer one.
+- **Privacy of the public list:**
+  - It holds key IDs, event IDs, a fixed reason code and an optional short public note (160 characters at most).
+  - The admin panel warns before signing if a note looks like an email address or a phone number.
+- **Enforcement:**
+  - `hide_posts` and blocked event IDs hide content in the feed. Readers can still choose "show hidden" in Settings, so nothing disappears silently.
+  - `app_lock` turns off new public posts and new groups.
+  - **A locked user can still open, export and back up all their own data:** grades, deadlines, drafts and backups.
+- **Reports:**
+  - Sealed and gift-wrapped to the owner (NIP-44 + NIP-59). Relays see only a wrapper from a throwaway key.
+  - By default the seal is signed with another throwaway key too, so not even the owner learns who reported.
+  - Text is capped (details 500, quote 280 characters). The same item can be reported at most once a minute.
+  - A report from an encrypted group asks for confirmation, because the quoted excerpt leaves the group (to the owner only).
+- **The admin key on the owner's device:**
+  - It is kept in the vault as `admin-nostr-sk` and is excluded from QR pairing, cloud backups and exports.
+  - The panel (`#/admin`) opens only when the key entered derives exactly `ADMIN_PUBKEY`. Its code is a separate chunk that students never download.
+  - **Use a dedicated key pair for moderation, separate from your own student identity.**
+- **What this cannot do:**
+  - Public relays are run by others and may keep hidden posts.
+  - Anyone can read the relays with another client or run a fork without the list.
+  - A blocked user can create a new key. Moderation makes the official app pleasant to use; it is not access control.
+
+## 11. Visit counting (optional)
+
+- Cloudflare Web Analytics loads only when the build has `VITE_CF_ANALYTICS_TOKEN`. It uses no cookies and no user IDs.
+- Havruta's routes live in the URL fragment, and course routes contain Moodle IDs. So the beacon runs with `spa: false` (one count per visit) and only when the visit starts on the home screen with no fragment. Visits that open on a course, an invite (`#join=`), a pairing link (`#pair=`) or the admin page (`#/admin`) are not counted at all.

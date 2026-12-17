@@ -4,7 +4,7 @@ Course-centric social learning that runs entirely in the browser. It works with 
 
 > [עברית למטה](#עברית)
 
-## What works in this MVP
+## What works
 
 | Area | Status |
 |---|---|
@@ -24,6 +24,12 @@ Course-centric social learning that runs entirely in the browser. It works with 
 | PWA with offline app shell | ✅ |
 | **Browser extension**: one-click Moodle token, SSO included (`extension/`) | ✅ (tested end to end with a fake SSO Moodle) |
 | **Course roles**: detects whether you teach a course (lecturer / TA) or take it; separate dashboard sections; staff badge and "verified answer" in the feed; recitation and FAQ AI tools for staff | ✅ |
+| **Connect without an extension** on desktop (copy one link from Moodle's own page), and **pair a phone by QR** from a connected computer: encrypted with a 6-digit code shown next to the QR, valid for 2 minutes, usable once | ✅ (verified at the Technion and Haifa 2026) |
+| **Israeli grades**: exam sittings (מועד א׳/ב׳/ג׳, last or best counts), pass / fail / exempt outcomes that count toward credits earned but not the average, and a minimum exam grade in the calculator | ✅ |
+| **Personal deadline extensions** (miluim, medical, extension): your own date replaces Moodle's everywhere, including reminders and calendar export; the reason stays private and is encrypted in backups | ✅ |
+| **Markdown, math and code** in posts and replies: KaTeX formulas, code blocks with a copy button, kept left-to-right inside Hebrew text; no raw HTML | ✅ |
+| **Owner moderation without a server**: a signed list (hide posts, suspend posting), encrypted anonymous reports, a hidden admin panel (`#/admin`) opened only with the owner's key | ✅ (tested with a test key; not yet with live relays) |
+| Optional visit counting with Cloudflare Web Analytics: no cookies, home page only | ✅ (off until configured) |
 
 ## Run
 
@@ -41,7 +47,11 @@ All three cloud registrations are free. Each one gives a public ID (not a secret
 1. **Google Drive** → variable `GOOGLE_CLIENT_ID`. In Google Cloud Console: create a project, enable the **Google Drive API**, configure the OAuth consent screen (External; scope `drive.file`), then Credentials → OAuth client ID → *Web application* with the authorized JavaScript origin `https://havruta-app.github.io`. The `drive.file` scope only lets Havruta see files it created, in a "Havruta" folder.
 2. **Dropbox** → variable `DROPBOX_APP_KEY`. In the Dropbox App Console: Create app → Scoped access → **App folder**. Permissions: `files.content.read`, `files.content.write`, `account_info.read`. Redirect URI: `https://havruta-app.github.io/`. Enable "Allow public clients (Implicit Grant & PKCE)". Copy the App key.
 3. **Microsoft (OneDrive)** → variable `MSAL_CLIENT_ID`. In Microsoft Entra: App registrations → New → *Accounts in any organizational directory and personal Microsoft accounts* → platform **Single-page application**, redirect URI `https://havruta-app.github.io/`. API permissions: delegated `Files.ReadWrite.AppFolder` and `User.Read`.
-4. **Hosting**: the workflow in `.github/workflows/pages.yml` deploys to GitHub Pages on every push to `main` and passes the three variables to the build.
+4. **Hosting**: the workflow in `.github/workflows/pages.yml` deploys to GitHub Pages on every push to `main` and passes the variables to the build.
+5. **Owner moderation (optional)** → variable `VITE_ADMIN_PUBKEY`: the owner's **public** Nostr key (`npub…` or hex). The private key stays in the owner's password manager. Leave it empty and all owner features are off.
+6. **Visit counting (optional)** → variable `VITE_CF_ANALYTICS_TOKEN`: the token from a Cloudflare Web Analytics site.
+
+Step-by-step instructions for everything that has to be done by hand: [`docs/MANUAL_LAUNCH_CHECKLIST.md`](docs/MANUAL_LAUNCH_CHECKLIST.md). How each part is protected: [`docs/security-model.md`](docs/security-model.md).
 
 The **folder on this computer** option needs no registration. It uses the File System Access API (Chrome / Edge on desktop). Pointing it at an iCloud Drive, Google Drive or Dropbox desktop folder gives cloud sync through the desktop app.
 
@@ -63,7 +73,7 @@ If you host Havruta somewhere else, add that address to `content_scripts.matches
 
 Havruta asks Moodle for *your* roles in each course (`core_user_get_course_user_profiles`). If that fails, it falls back to the course administration options: someone who can edit the course or open the gradebook counts as staff. Roles are classified in `src/moodle/roles.ts`. That file covers Moodle's defaults and common Hebrew custom role names (מרצה, מתרגל/ת, עוזר/ת הוראה, בודק/ת). Add your institution's role names there if needed.
 
-**Staff badges in the feed:** a staff member's post carries their Moodle name. Each reader's Havruta checks that name against the reader's *own* Moodle participant list for the course, and shows the 🎓 badge only if the name is listed as teaching staff. This blocks people who aren't staff, but someone could still copy a real staff member's name. Stronger, key-based verification is future work.
+**Staff badges in the feed:** a staff member's post carries their Moodle name. Each reader's Havruta checks that name against the reader's *own* Moodle participant list for the course, and shows the 🎓 badge only if the name is listed as teaching staff. This blocks people who aren't staff, but someone could still copy a real staff member's name. Key-bound verification is not built yet.
 
 ## Why connecting can't be fully automatic
 
@@ -71,11 +81,13 @@ Moodle deliberately gives tokens only to its official app: `launch.php` redirect
 
 ## Known limits
 
-- **SSO universities** (most in Israel): the password login does not work there. Use the browser extension, or paste a token from Moodle → Preferences → Security keys. An institution can turn off mobile access entirely; then no method works.
+- **SSO universities** (most in Israel): the password login does not work there. On desktop, "Connect without an extension" copies the link from Moodle's own page; on phones, pair from a computer by QR. Moodle sites older than 4.4 that log the app in "inside the app" (like Haifa 2025) cannot be connected this way. An institution can also turn off mobile access entirely; then no method works.
 - **Moodle CORS**: `webservice/rest/server.php` allows browser calls. `login/token.php` and `webservice/upload.php` may not on older sites. In that case use the proxy.
 - **Nostr relays** are public. Course rooms are only as private as the course hash. Group posts are encrypted, and public course posts are not.
+- **Owner moderation is soft control:** it applies in the official app only. Relays may keep hidden posts, anyone can read them with another client, and a blocked user can make a new key. A suspended user always keeps access to their own data and exports.
+- Not built yet from the production spec: key-bound staff verification, a canonical course ID across semesters, encrypted file attachments, a past-exams archive, PDF reading with citations and flashcards, screen sharing and a whiteboard in study rooms.
 - Institution URLs marked "not verified" in `src/moodle/institutions.ts` are guesses. Confirm each one before launch.
-- First load is ~570 KB of JavaScript. Pages, the Claude SDK and MSAL load on demand.
+- First load is ~457 KB of JavaScript (~144 KB gzipped). Pages, languages, Nostr, cloud, the AI SDKs, MSAL and KaTeX load on demand. React and Dexie alone are about 330 KB, so going much lower would mean replacing them.
 - File attachments are view links: anyone with the link can open the file, including in encrypted group posts.
 - Dropbox attachments need the `sharing.write` permission on the Dropbox app (App Console → Permissions); users who connected before it was added reconnect once.
 - Study rooms are a full mesh: best up to about 6 people. Without a TURN server, some networks (often university Wi-Fi) block direct connections.
@@ -96,3 +108,11 @@ Moodle deliberately gives tokens only to its official app: `launch.php` redirect
 - באוניברסיטאות שמתחברות דרך מערכת ההזדהות של המוסד (SSO): תוסף הדפדפן שבתיקייה `extension/` מביא את הטוקן בלחיצה אחת.
 - כתובות המוסדות שמסומנות "לא אומתו" דורשות בדיקה.
 - הפוסטים הציבוריים בפיד לא מוצפנים. הפוסטים בקבוצות כן מוצפנים.
+- המודרציה של בעל הפרויקט פועלת רק באפליקציה הרשמית. שרתי Nostr ציבוריים עשויים לשמור פוסטים מוסתרים. משתמש מושעה תמיד יכול לגשת לנתונים שלו ולייצא אותם.
+
+**משתנים במאגר (Settings → Secrets and variables → Actions → Variables):**
+- `GOOGLE_CLIENT_ID`, `DROPBOX_APP_KEY`, `MSAL_CLIENT_ID`: חיבורי הענן.
+- `VITE_ADMIN_PUBKEY` (לא חובה): המפתח **הציבורי** של בעל הפרויקט, להפעלת המודרציה. המפתח הפרטי נשמר רק אצלכם, במנהל סיסמאות.
+- `VITE_CF_ANALYTICS_TOKEN` (לא חובה): ספירת ביקורים עם Cloudflare Web Analytics, בלי עוגיות.
+
+כל הפעולות הידניות שנשארו מרוכזות ב-[`docs/MANUAL_LAUNCH_CHECKLIST.md`](docs/MANUAL_LAUNCH_CHECKLIST.md), ומודל האבטחה ב-[`docs/security-model.md`](docs/security-model.md).
