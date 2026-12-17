@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { storePairLink } from "../moodle/pairing";
 import { AddressCheck } from "../components/AddressCheck";
 import { useEffect, useMemo, useState } from "react";
@@ -23,6 +24,8 @@ export function Connect() {
   const [password, setPassword] = useState("");
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
+  // Shown full-screen while connecting, so a first-time user sees it is working, step by step.
+  const [stage, setStage] = useState<Stage | null>(null);
   const [msg, setMsg] = useState<{ tone: "error" | "success" | "info"; text: string } | null>(null);
   const [hasExt, setHasExt] = useState(false);
   // Sites whose Moodle app logs in with username + password block the browser path (launch.php):
@@ -108,25 +111,28 @@ export function Connect() {
   }
 
   async function connect(cred: { token: string } | { username: string; password: string }, site = siteUrl) {
-    setBusy(true); setMsg(null);
+    setBusy(true); setMsg(null); setStage("checking");
     try {
       const url = site.trim().replace(/\/+$/, "");
       const id = inst?.id ?? `custom-${new URL(url).hostname}`;
       const acc = await connectAccount(id, url, cred);
       setPassword("");
       setMsg({ tone: "success", text: t("connect.success", { name: acc.fullname }) });
-      const n = await syncAccount(acc);
+      setStage("courses");
+      const n = await syncAccount(acc, (s) => { if ((STAGES as readonly string[]).includes(s)) setStage(s as Stage); });
       confetti({ y: 0.3 });
       toast(t("connect.found", { count: n }), 3200);
       go("");
     } catch (e) {
       setMsg({ tone: "error", text: e instanceof MoodleError && e.code === "cors" ? t("connect.cors") : errMsg(e) });
     } finally {
-      setBusy(false);
+      setBusy(false); setStage(null);
     }
   }
 
   return (
+    <>
+    {stage && <ConnectProgress stage={stage} site={(() => { try { return new URL(siteUrl).host; } catch { return ""; } })()} />}
     <Card className="mx-auto max-w-xl">
       <form onSubmit={submit} className="space-y-4">
         <h1 className="text-xl font-bold">{t("connect.title")}</h1>
@@ -224,5 +230,40 @@ export function Connect() {
         </div>
       </form>
     </Card>
+    </>
+  );
+}
+
+const STAGES = ["checking", "courses", "roles", "assignments", "deadlines", "grades"] as const;
+type Stage = (typeof STAGES)[number];
+
+/** Full-screen "connecting…" panel with the steps of the first sync, so it never looks stuck. */
+function ConnectProgress({ stage, site }: { stage: Stage; site: string }) {
+  const { t } = useTranslation();
+  const at = STAGES.indexOf(stage);
+  // Portal to <body>: the page wrapper animates with a transform, which would anchor "fixed" to it.
+  return createPortal(
+    <div role="dialog" aria-modal="true" aria-live="polite" aria-label={t("connect.progress.title")}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm">
+      <div className="w-full max-w-sm animate-fade-up rounded-2xl bg-white p-6 shadow-xl">
+        <div className="flex items-center gap-3">
+          <span aria-hidden className="h-8 w-8 shrink-0 animate-spin rounded-full border-4 border-brand-100 border-t-brand-600" />
+          <div className="min-w-0">
+            <h2 className="font-bold">{t("connect.progress.title")}</h2>
+            {site && <p className="truncate text-xs text-slate-500" dir="ltr">{site}</p>}
+          </div>
+        </div>
+        <ol className="mt-4 space-y-2 text-sm">
+          {STAGES.map((s, i) => (
+            <li key={s} className={`flex items-center gap-2 ${i > at ? "text-slate-400" : i === at ? "font-semibold text-slate-900" : "text-slate-600"}`}>
+              <span aria-hidden className="w-5 text-center">{i < at ? "✅" : i === at ? "⏳" : "○"}</span>
+              {t(`connect.progress.${s}`)}
+            </li>
+          ))}
+        </ol>
+        <p className="mt-4 text-xs text-slate-500">{t("connect.progress.note")}</p>
+      </div>
+    </div>,
+    document.body,
   );
 }

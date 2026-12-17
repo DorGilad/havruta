@@ -166,7 +166,17 @@
     },
     "passwordSite": "At this institution you sign in with your Moodle username and password, the same details as in the Moodle app. Works on phones too, no extension.",
     "extOutdated": "A newer version of the extension is available.",
-    "extDownload": "Download"
+    "extDownload": "Download",
+    "progress": {
+      "title": "Connecting to Moodle…",
+      "checking": "Checking the link and signing in",
+      "courses": "Getting your courses",
+      "roles": "Checking whether you study or teach each course",
+      "assignments": "Getting assignments and materials",
+      "deadlines": "Getting due dates",
+      "grades": "Getting grades",
+      "note": "The first time can take up to a minute. Keep this page open."
+    }
   },
   "course": {
     "materials": "Materials",
