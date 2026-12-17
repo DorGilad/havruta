@@ -1,0 +1,429 @@
+/**
+ * "Study from the material" tab of a course: read files into a local index, then ask questions with
+ * page citations, make flashcards (spaced repetition) and practice quizzes with the student's own AI key.
+ * Files are read in the browser; only the passages a question needs are sent to the AI provider.
+ */
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useLiveQuery } from "dexie-react-hooks";
+import { db, getKV, setKV, type StudyDoc } from "../db/db";
+import { LlmError, estimateChatCost, streamChat } from "../llm/client";
+import { addDocument, findInCourse, materialFor, removeDocument, sourcesBlock, studyPrompts, toggleHebrewFix, type Hit } from "../study";
+import { kindOf, MAX_FILE_BYTES } from "../study/extract";
+import { ankiTsv, newCard, parseJsonArray, review, validCards, validQuiz, type Card as FlashCard, type Grade, type QuizQ } from "../study/srs";
+import { Markdown } from "./Markdown";
+import { Alert, Button, Card, Input, Select, Tabs, errMsg } from "./ui";
+import type { FileSource } from "./AiChat";
+
+type Sub = "ask" | "cards" | "quiz";
+
+function useLlmError() {
+  const { t } = useTranslation();
+  return (e: unknown) => (e instanceof LlmError
+    ? e.code === "NO_KEY" ? t("ai.noKey") : e.code === "BUDGET" ? t("ai.budget") : e.code === "REFUSAL" ? t("ai.refusal") : e.message
+    : errMsg(e));
+}
+
+const money = (usd: number) => (usd < 0.01 ? "<$0.01" : `~$${usd.toFixed(2)}`);
+
+export function StudyTab({ courseId, files }: { courseId: string; files: FileSource[] }) {
+  const { t } = useTranslation();
+  const docs = useLiveQuery(() => db.studyDocs.where("courseId").equals(courseId).sortBy("addedAt"), [courseId]) ?? [];
+  const [sub, setSub] = useState<Sub>("ask");
+  return (
+    <div className="space-y-4">
+      <Materials courseId={courseId} files={files} docs={docs} />
+      {docs.length > 0 && (
+        <>
+          <Tabs value={sub} onChange={setSub} items={[
+            { id: "ask", label: t("study.ask.tab"), icon: "❓" },
+            { id: "cards", label: t("study.cards.tab"), icon: "🃏" },
+            { id: "quiz", label: t("study.quiz.tab"), icon: "📝" },
+          ]} />
+          {sub === "ask" && <Ask courseId={courseId} />}
+          {sub === "cards" && <Cards courseId={courseId} docs={docs} />}
+          {sub === "quiz" && <Quiz courseId={courseId} docs={docs} />}
+        </>
+      )}
+    </div>
+  );
+}
+
+function Materials({ courseId, files, docs }: { courseId: string; files: FileSource[]; docs: StudyDoc[] }) {
+  const { t } = useTranslation();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [err, setErr] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  const readable = files.filter((f) => kindOf(f.name));
+  const have = new Set(docs.map((d) => d.title));
+  const bytes = docs.reduce((n, d) => n + d.chars * 2, 0);
+
+  async function add(name: string, load: () => Promise<Blob>, source: StudyDoc["source"]) {
+    setBusy(name); setErr("");
+    try { await addDocument(courseId, await load(), name, source); }
+    catch (e) {
+      const code = errMsg(e);
+      setErr(`${name}: ${code === "TOO_BIG" ? t("study.err.tooBig", { mb: MAX_FILE_BYTES >> 20 }) : code === "UNSUPPORTED" ? t("study.err.unsupported") : /HTTP|fetch/i.test(code) ? t("study.err.download") : t("study.err.read")}`);
+    } finally { setBusy(null); }
+  }
+
+  return (
+    <Card className="space-y-3">
+      <div>
+        <h2 className="font-semibold">📚 {t("study.materials.title")}</h2>
+        <p className="text-sm text-slate-600">{t("study.materials.intro")}</p>
+      </div>
+      {readable.length > 0 && (
+        <details className="rounded-lg border border-slate-200 p-2" open={!docs.length}>
+          <summary className="cursor-pointer text-sm font-medium">{t("study.materials.fromMoodle", { count: readable.length })}</summary>
+          <ul className="mt-2 max-h-64 space-y-1 overflow-auto">
+            {readable.map((f) => (
+              <li key={f.name} className="flex items-center gap-2 text-sm">
+                <bdi className="min-w-0 flex-1 truncate">{f.name}</bdi>
+                {have.has(f.name) ? <span className="text-xs text-emerald-700">✓ {t("study.materials.added")}</span>
+                  : <Button variant="subtle" disabled={!!busy} onClick={() => add(f.name, f.load, "moodle")}>{busy === f.name ? t("study.materials.reading") : t("study.materials.add")}</Button>}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="ghost" disabled={!!busy} onClick={() => input.current?.click()}>📎 {t("study.materials.upload")}</Button>
+        <input ref={input} type="file" hidden accept=".pdf,.pptx,.docx,.txt,.md,.py,.c,.h,.cpp,.java,.js,.ts,.json,.csv,.tex,.m,.r,.sql,.ipynb"
+          onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void add(f.name, async () => f, "upload"); }} />
+        {busy && <span className="flex items-center gap-2 text-sm text-slate-600"><span aria-hidden className="h-4 w-4 animate-spin rounded-full border-2 border-brand-100 border-t-brand-600" />{t("study.materials.readingFile", { name: busy })}</span>}
+      </div>
+      {err && <Alert tone="error">{err}</Alert>}
+      {docs.length > 0 && (
+        <ul className="divide-y divide-slate-100">
+          {docs.map((d) => <DocRow key={d.id} d={d} />)}
+        </ul>
+      )}
+      {docs.length > 0 && <p className="text-xs text-slate-500">{t("study.materials.storage", { kb: Math.max(1, Math.round(bytes / 1024)) })}</p>}
+    </Card>
+  );
+}
+
+function DocRow({ d }: { d: StudyDoc }) {
+  const { t } = useTranslation();
+  const [preview, setPreview] = useState("");
+  const scanned = d.emptyPages > 0 && d.emptyPages >= d.pages * 0.5;
+  useEffect(() => {
+    if (!d.visualHebrew) return;
+    void db.studyChunks.where("docId").equals(d.id).first().then((c) => setPreview(c?.text.slice(0, 160) ?? ""));
+  }, [d.id, d.visualHebrew, d.fixedHebrew]);
+  return (
+    <li className="space-y-1 py-2">
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span aria-hidden>{d.kind === "pdf" ? "📄" : d.kind === "pptx" ? "📊" : d.kind === "docx" ? "📝" : "💻"}</span>
+        <bdi className="min-w-0 flex-1 truncate font-medium">{d.title}</bdi>
+        <span className="text-xs text-slate-500">{t(d.kind === "pptx" ? "study.materials.slides" : "study.materials.pages", { count: d.pages })}</span>
+        <button className="text-xs text-red-700 hover:underline" onClick={() => { if (confirm(t("study.materials.removeConfirm", { name: d.title }))) void removeDocument(d.id); }}>{t("study.materials.remove")}</button>
+      </div>
+      {scanned ? <Alert tone="warn">{t("study.materials.scanned", { empty: d.emptyPages, pages: d.pages })}</Alert>
+        : d.emptyPages > 0 && <p className="text-xs text-amber-700">{t("study.materials.someEmpty", { count: d.emptyPages })}</p>}
+      {d.visualHebrew && (
+        <div className="rounded-lg bg-slate-50 p-2 text-xs">
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={d.fixedHebrew} onChange={() => void toggleHebrewFix(d.id)} />
+            {t("study.materials.fixHebrew")}
+          </label>
+          {preview && <p className="mt-1 text-slate-600" dir="rtl">{preview}…</p>}
+        </div>
+      )}
+    </li>
+  );
+}
+
+function Ask({ courseId }: { courseId: string }) {
+  const { t, i18n } = useTranslation();
+  const errText = useLlmError();
+  const [q, setQ] = useState("");
+  const [hits, setHits] = useState<Hit[] | null>(null);
+  const [cost, setCost] = useState<number | null>(null);
+  const [answer, setAnswer] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [open, setOpen] = useState<number | null>(null);
+  const abort = useRef<AbortController | null>(null);
+  const system = studyPrompts.ask(i18n.language);
+
+  async function find(e: React.FormEvent) {
+    e.preventDefault();
+    if (!q.trim()) return;
+    setAnswer(""); setErr(""); setOpen(null);
+    const h = await findInCourse(courseId, q, 6);
+    setHits(h);
+    setCost(h.length ? (await estimateChatCost({ system, context: sourcesBlock(h), turns: [{ role: "user", text: q }] }, 900)).usd : null);
+  }
+
+  async function ask() {
+    if (!hits?.length) return;
+    setBusy(true); setAnswer(""); setErr("");
+    abort.current = new AbortController();
+    try {
+      await streamChat({ system, context: sourcesBlock(hits), turns: [{ role: "user", text: q }], onText: (d) => setAnswer((a) => a + d), signal: abort.current.signal });
+    } catch (e) { if (!abort.current.signal.aborted) setErr(errText(e)); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <Card className="space-y-3">
+      <form onSubmit={find} className="flex gap-2">
+        <Input className="flex-1" value={q} onChange={(e) => { setQ(e.target.value); setHits(null); }} placeholder={t("study.ask.placeholder")} aria-label={t("study.ask.placeholder")} />
+        <Button type="submit" variant="subtle" disabled={!q.trim()}>🔎 {t("study.ask.find")}</Button>
+      </form>
+      {hits && !hits.length && <Alert tone="info">{t("study.ask.noHits")}</Alert>}
+      {hits && hits.length > 0 && (
+        <div className="space-y-2">
+          <p className="text-sm text-slate-600">{t("study.ask.found", { count: hits.length })}</p>
+          <SourceList hits={hits} open={open} setOpen={setOpen} />
+          {!answer && !busy && (
+            <Button onClick={ask}>✨ {t("study.ask.send")}{cost !== null && ` (${money(cost)})`}</Button>
+          )}
+          <p className="text-xs text-slate-500">{t("study.ask.privacy")}</p>
+        </div>
+      )}
+      {busy && !answer && <p className="text-sm text-slate-500">{t("common.loading")}</p>}
+      {answer && <div className="rounded-xl bg-brand-50/40 p-3"><Markdown text={answer} /></div>}
+      {busy && <Button variant="ghost" onClick={() => abort.current?.abort()}>{t("study.stop")}</Button>}
+      {err && <Alert tone="error">{err}</Alert>}
+    </Card>
+  );
+}
+
+function SourceList({ hits, open, setOpen }: { hits: Hit[]; open: number | null; setOpen: (n: number | null) => void }) {
+  const { t } = useTranslation();
+  return (
+    <ol className="space-y-1">
+      {hits.map((h, i) => (
+        <li key={h.chunk.id} className="rounded-lg border border-slate-200 text-sm">
+          <button className="flex w-full items-center gap-2 p-2 text-start" aria-expanded={open === i} onClick={() => setOpen(open === i ? null : i)}>
+            <span className="rounded bg-slate-100 px-1.5 text-xs font-semibold">[{i + 1}]</span>
+            <bdi className="min-w-0 flex-1 truncate">{h.chunk.docTitle}</bdi>
+            <span className="text-xs text-slate-500">{t("study.page", { n: h.chunk.page })}</span>
+          </button>
+          {open === i && <p className="whitespace-pre-wrap border-t border-slate-100 p-2 text-xs text-slate-700">{h.chunk.text}</p>}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function DocPicker({ docs, value, onChange }: { docs: StudyDoc[]; value: string; onChange: (v: string) => void }) {
+  const { t } = useTranslation();
+  return (
+    <Select value={value} onChange={(e) => onChange(e.target.value)} aria-label={t("study.from")}>
+      <option value="">{t("study.allDocs")}</option>
+      {docs.map((d) => <option key={d.id} value={d.id}>{d.title}</option>)}
+    </Select>
+  );
+}
+
+/** Material for generation, the estimate, and the call itself; shared by flashcards and quizzes. */
+function useGenerate(courseId: string) {
+  const errText = useLlmError();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  async function run(docId: string, system: string, expectedOut: number): Promise<string | null> {
+    setBusy(true); setErr("");
+    try {
+      const { text } = await materialFor(courseId, docId ? [docId] : []);
+      let out = "";
+      await streamChat({ system, context: text, turns: [{ role: "user", text: "Go." }], onText: (d) => { out += d; } });
+      return out;
+    } catch (e) { setErr(errText(e)); return null; }
+    finally { setBusy(false); void expectedOut; }
+  }
+  async function estimate(docId: string, system: string, expectedOut: number) {
+    const { text, truncated } = await materialFor(courseId, docId ? [docId] : []);
+    return { usd: (await estimateChatCost({ system, context: text, turns: [{ role: "user", text: "Go." }] }, expectedOut)).usd, truncated };
+  }
+  return { busy, err, setErr, run, estimate };
+}
+
+function Cards({ courseId, docs }: { courseId: string; docs: StudyDoc[] }) {
+  const { t, i18n } = useTranslation();
+  const cards = useLiveQuery(() => db.flashcards.where("courseId").equals(courseId).toArray(), [courseId]) ?? [];
+  const [docId, setDocId] = useState("");
+  const [n, setN] = useState(12);
+  const [est, setEst] = useState<{ usd: number; truncated: boolean } | null>(null);
+  // The review session works on the cards that were due when it started, so grading does not reshuffle it.
+  const [session, setSession] = useState<FlashCard[] | null>(null);
+  const g = useGenerate(courseId);
+  const system = studyPrompts.cards(i18n.language, n);
+  useEffect(() => { void g.estimate(docId, system, n * 120).then(setEst); }, [docId, n, docs.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const due = cards.filter((c) => c.due <= Date.now());
+
+  async function generate() {
+    const out = await g.run(docId, system, n * 120);
+    if (out === null) return;
+    const valid = validCards(parseJsonArray(out));
+    if (!valid.length) { g.setErr(t("study.badJson")); return; }
+    await db.flashcards.bulkPut(valid.map((c) => newCard({ courseId, ...c })));
+  }
+
+  function exportAnki() {
+    const url = URL.createObjectURL(new Blob([ankiTsv(cards)], { type: "text/tab-separated-values;charset=utf-8" }));
+    const a = Object.assign(document.createElement("a"), { href: url, download: "havruta-flashcards.txt" });
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  if (session?.length) return <StudyCards cards={session} onDone={() => setSession(null)} />;
+  return (
+    <Card className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <DocPicker docs={docs} value={docId} onChange={setDocId} />
+        <label className="flex items-center gap-1 text-sm">{t("study.cards.count")}
+          <Input type="number" min={4} max={40} value={n} onChange={(e) => setN(Math.max(4, Math.min(40, Number(e.target.value) || 12)))} className="w-20" />
+        </label>
+        <Button onClick={generate} disabled={g.busy}>{g.busy ? t("study.making") : `✨ ${t("study.cards.make")}`}{!g.busy && est && ` (${money(est.usd)})`}</Button>
+      </div>
+      {est?.truncated && <p className="text-xs text-amber-700">{t("study.truncated")}</p>}
+      {g.err && <Alert tone="error">{g.err}</Alert>}
+      {cards.length > 0 && (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant={due.length ? "primary" : "subtle"} disabled={!due.length} onClick={() => setSession(due)}>🃏 {t("study.cards.study", { count: due.length })}</Button>
+            <Button variant="ghost" onClick={exportAnki}>⬇️ {t("study.cards.anki")}</Button>
+            <span className="text-xs text-slate-500">{t("study.cards.total", { count: cards.length })}</span>
+          </div>
+          <details>
+            <summary className="cursor-pointer text-sm">{t("study.cards.all")}</summary>
+            <ul className="mt-2 divide-y divide-slate-100">
+              {cards.map((c) => (
+                <li key={c.id} className="flex items-start gap-2 py-2 text-sm">
+                  <div className="min-w-0 flex-1"><Markdown text={c.front} /><div className="text-slate-500"><Markdown text={c.back} className="text-xs" /></div></div>
+                  <button className="text-xs text-red-700 hover:underline" onClick={() => void db.flashcards.delete(c.id)} aria-label={t("study.materials.remove")}>✕</button>
+                </li>
+              ))}
+            </ul>
+          </details>
+        </>
+      )}
+    </Card>
+  );
+}
+
+function StudyCards({ cards, onDone }: { cards: FlashCard[]; onDone: () => void }) {
+  const { t } = useTranslation();
+  const queue = useMemo(() => [...cards].sort((a, b) => a.due - b.due), [cards]);
+  const [i, setI] = useState(0);
+  const [flipped, setFlipped] = useState(false);
+  const c = queue[i];
+  async function grade(g: Grade) {
+    await db.flashcards.put(review(c, g));
+    setFlipped(false);
+    if (i + 1 >= queue.length) onDone(); else setI(i + 1);
+  }
+  return (
+    <Card className="space-y-3">
+      <div className="flex items-center justify-between text-sm text-slate-500">
+        <span>{t("study.cards.progress", { i: i + 1, n: queue.length })}</span>
+        <button className="hover:underline" onClick={onDone}>{t("study.cards.stop")}</button>
+      </div>
+      <button className="min-h-40 w-full rounded-2xl border border-slate-200 bg-white p-5 text-center shadow-sm transition hover:shadow" onClick={() => setFlipped(!flipped)} aria-label={t("study.cards.flip")}>
+        <Markdown text={flipped ? c.back : c.front} className="text-base" />
+        {flipped && c.source && <p className="mt-2 text-xs text-slate-500"><bdi>{c.source}</bdi></p>}
+        {!flipped && <p className="mt-3 text-xs text-slate-400">{t("study.cards.tapToFlip")}</p>}
+      </button>
+      {flipped && (
+        <div className="grid grid-cols-4 gap-2">
+          {(["again", "hard", "good", "easy"] as Grade[]).map((g) => (
+            <Button key={g} variant={g === "good" ? "primary" : "subtle"} onClick={() => void grade(g)}>{t(`study.cards.grade.${g}`)}</Button>
+          ))}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+interface QuizRun { questions: QuizQ[]; picks: (number | boolean | null)[]; checked: boolean }
+
+function Quiz({ courseId, docs }: { courseId: string; docs: StudyDoc[] }) {
+  const { t, i18n } = useTranslation();
+  const [docId, setDocId] = useState("");
+  const [n, setN] = useState(8);
+  const [est, setEst] = useState<{ usd: number; truncated: boolean } | null>(null);
+  const [run, setRun] = useState<QuizRun | null>(null);
+  const [history, setHistory] = useState<{ at: number; score: number; total: number }[]>([]);
+  const g = useGenerate(courseId);
+  const system = studyPrompts.quiz(i18n.language, n);
+  const key = `study.quiz.${courseId}`;
+  useEffect(() => { void getKV(key, [] as typeof history).then(setHistory); }, [key]);
+  useEffect(() => { void g.estimate(docId, system, n * 200).then(setEst); }, [docId, n, docs.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function generate() {
+    const out = await g.run(docId, system, n * 200);
+    if (out === null) return;
+    const qs = validQuiz(parseJsonArray(out));
+    if (!qs.length) { g.setErr(t("study.badJson")); return; }
+    setRun({ questions: qs, picks: qs.map(() => null), checked: false });
+  }
+
+  const score = run ? run.questions.reduce((s, q, i) => s + (q.options ? (run.picks[i] === q.answer ? 1 : 0) : run.picks[i] === true ? 1 : 0), 0) : 0;
+  async function check() {
+    if (!run) return;
+    setRun({ ...run, checked: true });
+    const next = [...history, { at: Date.now(), score, total: run.questions.length }].slice(-20);
+    setHistory(next); await setKV(key, next);
+  }
+  function retryWrong() {
+    if (!run) return;
+    const wrong = run.questions.filter((q, i) => (q.options ? run.picks[i] !== q.answer : run.picks[i] !== true));
+    setRun({ questions: wrong, picks: wrong.map(() => null), checked: false });
+  }
+
+  return (
+    <Card className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <DocPicker docs={docs} value={docId} onChange={setDocId} />
+        <label className="flex items-center gap-1 text-sm">{t("study.quiz.count")}
+          <Input type="number" min={3} max={20} value={n} onChange={(e) => setN(Math.max(3, Math.min(20, Number(e.target.value) || 8)))} className="w-20" />
+        </label>
+        <Button onClick={generate} disabled={g.busy}>{g.busy ? t("study.making") : `✨ ${t("study.quiz.make")}`}{!g.busy && est && ` (${money(est.usd)})`}</Button>
+      </div>
+      {est?.truncated && <p className="text-xs text-amber-700">{t("study.truncated")}</p>}
+      {g.err && <Alert tone="error">{g.err}</Alert>}
+      {history.length > 0 && !run && <p className="text-xs text-slate-500">{t("study.quiz.last", { score: history[history.length - 1].score, total: history[history.length - 1].total })}</p>}
+      {run && (
+        <div className="space-y-4">
+          {run.questions.map((q, i) => (
+            <fieldset key={i} className="space-y-2 rounded-xl border border-slate-200 p-3">
+              <legend className="px-1 text-xs text-slate-500">{t("study.quiz.q", { n: i + 1 })}</legend>
+              <Markdown text={q.q} />
+              {q.options ? q.options.map((o, k) => {
+                const picked = run.picks[i] === k, right = run.checked && k === q.answer, wrong = run.checked && picked && k !== q.answer;
+                return (
+                  <label key={k} className={`flex cursor-pointer items-start gap-2 rounded-lg border p-2 text-sm ${right ? "border-emerald-400 bg-emerald-50" : wrong ? "border-red-300 bg-red-50" : picked ? "border-brand-400" : "border-slate-200"}`}>
+                    <input type="radio" name={`q${i}`} disabled={run.checked} checked={picked} onChange={() => setRun({ ...run, picks: run.picks.map((p, j) => (j === i ? k : p)) })} />
+                    <Markdown text={o} />
+                  </label>
+                );
+              }) : run.checked && (
+                <div className="space-y-2 text-sm">
+                  <div className="rounded-lg bg-slate-50 p-2"><Markdown text={String(q.answer)} /></div>
+                  <div className="flex gap-2">
+                    <Button variant={run.picks[i] === true ? "primary" : "subtle"} onClick={() => setRun({ ...run, picks: run.picks.map((p, j) => (j === i ? true : p)) })}>✓ {t("study.quiz.gotIt")}</Button>
+                    <Button variant={run.picks[i] === false ? "primary" : "subtle"} onClick={() => setRun({ ...run, picks: run.picks.map((p, j) => (j === i ? false : p)) })}>✗ {t("study.quiz.missedIt")}</Button>
+                  </div>
+                </div>
+              )}
+              {!q.options && !run.checked && <p className="text-xs text-slate-500">{t("study.quiz.openHint")}</p>}
+              {run.checked && (q.explain || q.source) && (
+                <div className="text-xs text-slate-600">{q.explain && <Markdown text={q.explain} className="text-xs" />}{q.source && <p className="mt-1 text-slate-500"><bdi>{q.source}</bdi></p>}</div>
+              )}
+            </fieldset>
+          ))}
+          {!run.checked ? <Button onClick={check}>{t("study.quiz.check")}</Button> : (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-semibold">{t("study.quiz.score", { score, total: run.questions.length })}</span>
+              {score < run.questions.length && <Button variant="subtle" onClick={retryWrong}>🔁 {t("study.quiz.retryWrong")}</Button>}
+              <Button variant="ghost" onClick={() => setRun(null)}>{t("study.quiz.close")}</Button>
+            </div>
+          )}
+        </div>
+      )}
+    </Card>
+  );
+}

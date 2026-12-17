@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { db, exportSnapshot, setKV, getKV } from "../src/db/db";
+import { DB_VERSION, db, exportSnapshot, setKV, getKV } from "../src/db/db";
 import { vault } from "../src/crypto/vault";
 import { syncNow, BACKUP, VAULT } from "../src/cloud";
 import { CloudConflict, safeFileName, type CloudFile, type CloudProvider } from "../src/cloud/types";
@@ -163,7 +163,7 @@ describe("backup merge safety", () => {
     const { db, exportSnapshot, importSnapshot, setKV, getKV } = await import("../src/db/db");
     await setKV("settings.displayName", "local");
     const snap = await exportSnapshot();
-    expect(snap.schema).toBe(4);
+    expect(snap.schema).toBe(DB_VERSION);
     expect(snap.sha256).toMatch(/^[0-9a-f]{64}$/);
     const tampered = { ...snap, kv: snap.kv.map((r) => (r.key === "settings.displayName" ? { ...r, value: "evil", updatedAt: Date.now() + 1000 } : r)) };
     await expect(importSnapshot(tampered)).rejects.toThrow("BACKUP_CORRUPT");

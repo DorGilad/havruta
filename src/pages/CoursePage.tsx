@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOverrides } from "../components/Reminders";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -12,8 +12,11 @@ import { CourseAvatar, MODULE_ICON, courseLook, fileIcon } from "../components/l
 import { timeLeftText } from "../reminders";
 import { CourseGrades } from "../components/CourseGrades";
 import { syncErrorText } from "../components/syncErrors";
+import { kindOf } from "../study/extract";
 
-type Tab = "materials" | "assignments" | "grades" | "feed" | "ai";
+const StudyTab = lazy(() => import("../components/Study").then((m) => ({ default: m.StudyTab })));
+
+type Tab = "materials" | "assignments" | "grades" | "feed" | "study" | "ai";
 
 export function stripHtml(html: string) {
   return new DOMParser().parseFromString(html || "", "text/html").body.textContent?.replace(/\s+\n/g, "\n").trim() ?? "";
@@ -59,6 +62,7 @@ export function CoursePage({ courseId }: { courseId: string }) {
   const newGrades = grades?.filter((g) => g.isNew && g.itemtype !== "course" && g.itemtype !== "category").length ?? 0;
   const staffName = isStaff ? account?.fullname : undefined;
   const aiFiles = courseFiles(sections ?? [], account);
+  const studyFiles = courseFiles(sections ?? [], account, (n) => !!kindOf(n));
   const material = (sections ?? []).map((s) => `## ${s.name}\n${stripHtml(s.summary)}\n${s.modules.map((m) => `- ${m.name} (${m.modname})${m.description ? `: ${stripHtml(m.description)}` : ""}`).join("\n")}`).join("\n\n");
 
   return (
@@ -88,6 +92,7 @@ export function CoursePage({ courseId }: { courseId: string }) {
         { id: "assignments", label: t("course.assignments"), icon: "📝", badge: openAssignments },
         ...(course.role !== "staff" ? [{ id: "grades" as const, label: t("course.grades"), icon: "📊", badge: newGrades || undefined }] : []),
         { id: "feed", label: t("course.feed"), icon: "💬" },
+        { id: "study", label: t("course.study"), icon: "📚" },
         { id: "ai", label: t("course.ai"), icon: "✨" },
       ]} />
       {tab === "materials" && (
@@ -127,6 +132,7 @@ export function CoursePage({ courseId }: { courseId: string }) {
       )}
       {tab === "grades" && course.role !== "staff" && <CourseGrades courseId={courseId} />}
       {tab === "feed" && <Feed courseHash={course.courseHash} context={`${course.fullname} ${course.shortname}`} staffName={staffName} />}
+      {tab === "study" && <Suspense fallback={<MaterialsSkeleton />}><StudyTab courseId={courseId} files={studyFiles} /></Suspense>}
       {tab === "ai" && (
         <AiChat key={`${courseId}:${isStaff}`} scope={`course:${courseId}`} about={`${course.fullname} (${course.shortname})`} who={isStaff ? "staff" : "student"}
           contextLabel={isStaff ? t("chat.courseCtxStaff") : t("chat.courseCtx", { n: sections?.length ?? 0 })}
@@ -275,9 +281,9 @@ function MaterialsSkeleton() {
 const AI_FILE = /\.(pdf|png|jpe?g|gif|webp|txt|md|py|c|h|cpp|java|js|ts|json|csv|tex|m|r|sql)$/i;
 
 /** Course files the AI chat can read, downloaded from Moodle only when picked. */
-function courseFiles(sections: CourseSection[], account?: Account): FileSource[] {
+function courseFiles(sections: CourseSection[], account?: Account, accept: (name: string) => boolean = (n) => AI_FILE.test(n)): FileSource[] {
   if (!account) return [];
-  return sections.flatMap((s) => s.modules.flatMap((m) => (m.files ?? []).filter((f) => AI_FILE.test(f.filename)).map((f) => ({
+  return sections.flatMap((s) => s.modules.flatMap((m) => (m.files ?? []).filter((f) => accept(f.filename)).map((f) => ({
     name: f.filename,
     load: async () => {
       const r = await fetch((await clientFor(account)).fileUrl(f.fileurl));

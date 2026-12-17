@@ -190,7 +190,8 @@
     "verified": "Membership verified via Moodle",
     "members": "Course room",
     "nextDue": "Next deadline {{when}}",
-    "grades": "Grades"
+    "grades": "Grades",
+    "study": "Study"
   },
   "assign": {
     "plan": "Help me plan (AI)",
@@ -1335,5 +1336,88 @@
       "doneHint": "After saving, the site must be redeployed (any push, or run the workflow by hand). A few minutes later, open this address again and paste the private key.",
       "nothingSaved": "If you close the page before saving, the key is gone. Just make a new one."
     }
+  },
+  "study": {
+    "materials": {
+      "title": "My course materials",
+      "intro": "Pick files from Moodle or your computer. They are read on your device; then you can ask questions about them, make flashcards and practice quizzes. No file is sent anywhere.",
+      "fromMoodle_one": "1 file from Moodle",
+      "fromMoodle_other": "{{count}} files from Moodle",
+      "add": "Add",
+      "added": "Added",
+      "reading": "Reading…",
+      "readingFile": "Reading {{name}}…",
+      "upload": "File from computer",
+      "pages_one": "1 page",
+      "pages_other": "{{count}} pages",
+      "slides_one": "1 slide",
+      "slides_other": "{{count}} slides",
+      "remove": "Remove",
+      "removeConfirm": "Remove {{name}} from your materials?",
+      "scanned": "⚠️ {{empty}} of {{pages}} pages have no text: this is probably a scanned document (pictures of pages). The AI cannot read such pages. If there is a typed version, add that instead.",
+      "someEmpty_one": "1 page has no text (maybe a picture or diagram).",
+      "someEmpty_other": "{{count}} pages have no text (maybe pictures or diagrams).",
+      "fixHebrew": "Fix Hebrew letter order (the text looks stored reversed)",
+      "storage": "Materials take about {{kb}} KB on this device. They are not in cloud backups; you can add them again any time."
+    },
+    "err": {
+      "tooBig": "The file is larger than {{mb}} MB.",
+      "unsupported": "This file type is not supported.",
+      "download": "Could not download the file from Moodle.",
+      "read": "Could not read the file."
+    },
+    "ask": {
+      "tab": "Ask the material",
+      "placeholder": "What do you want to know? e.g. What is the difference between BFS and DFS?",
+      "find": "Search the material",
+      "noHits": "We did not find this in your materials. Try other words or add more files.",
+      "found_one": "Found 1 relevant passage:",
+      "found_other": "Found {{count}} relevant passages:",
+      "send": "Answer with AI",
+      "privacy": "Only these passages and your question go to your AI provider, with your key. The answer says where each point comes from ([1], [2]…)."
+    },
+    "cards": {
+      "tab": "Flashcards",
+      "count": "How many:",
+      "make": "Make flashcards",
+      "study_one": "Review 1 card",
+      "study_other": "Review {{count}} cards",
+      "study_zero": "No cards due today",
+      "anki": "Export to Anki",
+      "total_one": "1 card in total",
+      "total_other": "{{count}} cards in total",
+      "all": "All cards",
+      "progress": "{{i}} of {{n}}",
+      "stop": "Stop",
+      "flip": "Flip the card",
+      "tapToFlip": "Tap to show the answer",
+      "grade": {
+        "again": "Again",
+        "hard": "Hard",
+        "good": "Good",
+        "easy": "Easy"
+      }
+    },
+    "quiz": {
+      "tab": "Practice quiz",
+      "count": "Questions:",
+      "make": "Make a quiz",
+      "q": "Question {{n}}",
+      "check": "Check",
+      "score": "{{score}} of {{total}}",
+      "retryWrong": "Retry only the mistakes",
+      "close": "Close",
+      "last": "Last time: {{score}} of {{total}}",
+      "openHint": "Open question: think of an answer; after checking you will see a model answer.",
+      "gotIt": "I got it",
+      "missedIt": "I missed it"
+    },
+    "page": "p. {{n}}",
+    "from": "From which material",
+    "allDocs": "All materials",
+    "making": "Making…",
+    "stop": "Stop",
+    "truncated": "The material is long, so only its first part is sent. You can pick one file.",
+    "badJson": "The AI answered in an unexpected format. Try again."
   }
 }
