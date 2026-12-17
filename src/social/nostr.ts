@@ -145,7 +145,9 @@ export async function castVote(post: Post, choices: number[]) {
     content = await encryptForGroup(g.key, content);
     tags.push(["g", post.groupId]);
   }
-  const ev = finalizeEvent({ kind: KIND, created_at: Math.floor(Date.now() / 1000), tags, content }, sk);
+  // A vote must be newer than my previous one, even when I change it within the same second.
+  const prevAt = (await db.posts.get(post.id))?.pollVotes?.[pk]?.at ?? 0;
+  const ev = finalizeEvent({ kind: KIND, created_at: Math.max(Math.floor(Date.now() / 1000), prevAt + 1), tags, content }, sk);
   await recordPollVote(post.id, pk, { c, at: ev.created_at, id: ev.id });
   await enqueue("nostr-publish", ev);
 }

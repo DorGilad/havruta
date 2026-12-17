@@ -3,6 +3,7 @@
  * straight from the browser to the provider. Nothing passes through a Havruta server.
  */
 import type AnthropicTypes from "@anthropic-ai/sdk";
+import { parseJson } from "../lib/safe";
 import { vault } from "../crypto/vault";
 import { getKV, setKV } from "../db/db";
 
@@ -195,7 +196,8 @@ async function streamOpenAI(apiKey: string, model: string, o: ChatOptions): Prom
   let input = 0, output = 0;
   for await (const data of sseLines(res)) {
     if (data === "[DONE]") break;
-    const j = JSON.parse(data);
+    const j = parseJson<Record<string, any> | null>(data, null);
+    if (!j) continue; // a malformed line: skip it rather than drop the whole answer
     const t = j.choices?.[0]?.delta?.content;
     if (t) o.onText(t);
     if (j.usage) { input = j.usage.prompt_tokens; output = j.usage.completion_tokens; }
@@ -221,7 +223,8 @@ async function streamGemini(apiKey: string, model: string, o: ChatOptions): Prom
   if (!res.ok) throw new LlmError(`Gemini HTTP ${res.status}`, "API");
   let input = 0, output = 0;
   for await (const data of sseLines(res)) {
-    const j = JSON.parse(data);
+    const j = parseJson<Record<string, any> | null>(data, null);
+    if (!j) continue;
     for (const p of j.candidates?.[0]?.content?.parts ?? []) if (p.text) o.onText(p.text);
     if (j.usageMetadata) { input = j.usageMetadata.promptTokenCount ?? 0; output = j.usageMetadata.candidatesTokenCount ?? 0; }
   }

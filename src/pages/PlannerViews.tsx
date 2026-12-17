@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { safeHref } from "../lib/safe";
 import { useTranslation } from "react-i18next";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, getKV, setKV, type ClassSlot, type Course, type PlannerItem, type StudyBlock } from "../db/db";
@@ -312,7 +313,7 @@ function ExternalRow({ p, courses }: { p: PlannerItem; courses: Course[] }) {
       </form>
       <div className="flex flex-wrap items-center gap-3 text-xs">
         {p.checklist.length > 0 && <span className="text-slate-500">{t("planner.steps", { done: doneCount, total: p.checklist.length })}</span>}
-        {p.url && <a href={p.url} target="_blank" rel="noopener noreferrer" className="font-medium text-brand-700 hover:underline">↗ {t("planner.openSubmit")}</a>}
+        {safeHref(p.url) && <a href={safeHref(p.url)} target="_blank" rel="noopener noreferrer" className="font-medium text-brand-700 hover:underline">↗ {t("planner.openSubmit")}</a>}
         <button type="button" className="ms-auto text-red-700 hover:underline" onClick={() => { if (confirm(t("planner.deleteConfirm"))) void save({ deleted: true }); }}>{t("common.delete")}</button>
       </div>
     </li>

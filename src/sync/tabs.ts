@@ -1,3 +1,4 @@
+import { parseJson } from "../lib/safe";
 /**
  * Keeping several open tabs of Havruta in step.
  * - Locking the vault in one tab locks every tab (and clears the key from their memory).
@@ -82,7 +83,7 @@ async function leaseLock<T>(name: string, fn: () => Promise<T>, wait: boolean): 
     if (!held.has(name) && (!cur || cur.until < Date.now())) {
       localStorage.setItem(key, JSON.stringify({ id: me, until: Date.now() + LEASE_MS }));
       await new Promise((r) => setTimeout(r, 30)); // let a racing tab's write land, then check who won
-      if (JSON.parse(localStorage.getItem(key) ?? "null")?.id === me) break;
+      if (parseJson<{ id?: string } | null>(localStorage.getItem(key), null)?.id === me) break;
     }
     if (!wait || tries > 600) return null;
     await new Promise((r) => setTimeout(r, 200));
@@ -90,7 +91,7 @@ async function leaseLock<T>(name: string, fn: () => Promise<T>, wait: boolean): 
   held.add(name);
   try { return await fn(); } finally {
     held.delete(name);
-    if (JSON.parse(localStorage.getItem(key) ?? "null")?.id === me) localStorage.removeItem(key);
+    if (parseJson<{ id?: string } | null>(localStorage.getItem(key), null)?.id === me) localStorage.removeItem(key);
   }
 }
 

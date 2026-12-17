@@ -51,3 +51,11 @@ describe("polls", () => {
     expect(tally(multi, v)).toEqual({ counts: [2, 1, 0], voters: 2, pct: [100, 50, 0] });
   });
 });
+
+describe("changing a vote quickly", () => {
+  it("a vote one second newer always replaces the earlier one, whatever the ids", () => {
+    let v = applyVote({}, "me", { c: [0], at: 100, id: "zzzz" }, poll);
+    v = applyVote(v, "me", { c: [2], at: 101, id: "aaaa" }, poll);
+    expect(v.me.c).toEqual([2]);
+  });
+});

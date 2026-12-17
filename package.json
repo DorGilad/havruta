@@ -24,7 +24,7 @@
     "dexie-react-hooks": "^4.4.0",
     "fflate": "^0.8.4",
     "i18next": "^27.2.13",
-    "katex": "^0.16.47",
+    "katex": "^0.19.1",
     "nostr-tools": "^2.26.1",
     "pdfjs-dist": "^6.5.438",
     "qrcode": "^1.5.4",

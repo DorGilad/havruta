@@ -4,6 +4,7 @@
  * sync client does the cloud part: no sign-in, no app registration.
  */
 import { getKV, setKV } from "../db/db";
+import { parseJson } from "../lib/safe";
 import { CloudConflict, safeFileName, type CloudFile, type CloudProvider } from "./types";
 
 type Perm = "granted" | "denied" | "prompt";
@@ -62,7 +63,9 @@ export const folder: CloudProvider = {
     const f = await fileIn(await handle(true), name);
     if (!f) return null;
     const file = await f.getFile();
-    return { data: JSON.parse(await file.text()) as T, etag: String(file.lastModified) };
+    const data = parseJson<T | null>(await file.text(), null);
+    if (data === null) throw new Error("CORRUPT_BACKUP_FILE");
+    return { data, etag: String(file.lastModified) };
   },
   async write(name, data, etag) {
     const dir = await handle(true);

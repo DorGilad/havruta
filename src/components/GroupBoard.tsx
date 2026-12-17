@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { safeHref } from "../lib/safe";
 import { useTranslation } from "react-i18next";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, getKV, type Group } from "../db/db";
@@ -86,7 +87,7 @@ export function GroupBoard({ g }: { g: Group }) {
                     <div className="mt-1 flex flex-wrap gap-1 text-xs text-slate-500">
                       {c.assignee.v && <span>👤 {c.assignee.v}</span>}
                       {c.due.v && <span className={late ? "font-semibold text-red-600" : ""}>📅 {new Date(c.due.v * 1000).toLocaleDateString(i18n.language, { day: "numeric", month: "short" })}</span>}
-                      {c.link.v && <a href={c.link.v} target={c.link.v.startsWith("#") ? undefined : "_blank"} rel="noopener noreferrer" className="text-brand-700 underline">🔗 {t("kanban.link")}</a>}
+                      {safeHref(c.link.v) && <a href={safeHref(c.link.v)} target={c.link.v.startsWith("#") ? undefined : "_blank"} rel="noopener noreferrer" className="text-brand-700 underline">🔗 {t("kanban.link")}</a>}
                     </div>
                     {open === c.id && (
                       <div className="mt-2 grid gap-2 border-t border-slate-100 pt-2 dark:border-slate-800">

@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect, useState } from "react";
+import { safeHref } from "../lib/safe";
 import { SITE_URL, whatsappUrl } from "../social/share";
 import { useTranslation } from "react-i18next";
 import { useOverrides } from "../components/Reminders";
@@ -125,7 +126,7 @@ export function CoursePage({ courseId }: { courseId: string }) {
                     <li key={m.id} className="flex flex-wrap items-center gap-2 rounded-xl px-2 py-1.5 text-sm hover:bg-slate-50">
                       <span aria-hidden className="text-lg">{MODULE_ICON[m.modname] ?? "📌"}</span>
                       <span className="min-w-0 flex-1">
-                        {m.url ? <a href={m.url} target="_blank" rel="noopener noreferrer" className="font-medium text-slate-800 hover:text-brand-700 hover:underline">{m.name}</a> : <span className="font-medium text-slate-800">{m.name}</span>}
+                        {safeHref(m.url, { allowHttp: true }) ? <a href={safeHref(m.url, { allowHttp: true })} target="_blank" rel="noopener noreferrer" className="font-medium text-slate-800 hover:text-brand-700 hover:underline">{m.name}</a> : <span className="font-medium text-slate-800">{m.name}</span>}
                         <span className="ms-2 text-xs text-slate-400">{t(`mod.${m.modname}`, { defaultValue: m.modname })}</span>
                       </span>
                       {m.files?.map((f) => <FileLink key={f.fileurl} courseId={courseId} file={f} />)}

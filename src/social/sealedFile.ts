@@ -1,3 +1,4 @@
+import { parseJson } from "../lib/safe";
 /**
  * End-to-end encrypted attachments for study groups.
  * Each file gets its own random AES-GCM-256 key and IV. The ciphertext covers the original name,
@@ -44,7 +45,7 @@ export async function openSealed(blob: Uint8Array<ArrayBuffer>, ref: SealedRef):
     plain = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64u(ref.iv) }, key, blob));
   } catch { throw new Error("BAD_KEY"); }
   const len = new DataView(plain.buffer, plain.byteOffset).getUint32(0);
-  const meta = JSON.parse(new TextDecoder().decode(plain.subarray(4, 4 + len))) as { n?: string; t?: string };
+  const meta = parseJson<{ n?: string; t?: string }>(new TextDecoder().decode(plain.subarray(4, 4 + len)), {});
   return { name: String(meta.n ?? "file").slice(0, 200), type: String(meta.t ?? ""), bytes: plain.slice(4 + len) };
 }
 

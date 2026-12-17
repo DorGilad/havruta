@@ -7,12 +7,47 @@ const APP_VERSION = `${sha} · ${new Date().toISOString().slice(0, 10)}`;
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { VitePWA } from "vite-plugin-pwa";
+import { createHash } from "node:crypto";
+import type { Plugin } from "vite";
+
+/**
+ * Content-Security-Policy for the built site (GitHub Pages cannot send headers, so it is a <meta> tag).
+ * Scripts: only this site, the inline theme snippet (by hash), Google sign-in and the optional
+ * Cloudflare analytics beacon. Network: https and wss anywhere, because each school has its own
+ * Moodle and people choose their own relays and AI provider; plain http/ws only to this machine.
+ * Not added in dev, where Vite injects scripts of its own.
+ */
+function csp(): Plugin {
+  return {
+    name: "havruta-csp",
+    apply: "build",
+    transformIndexHtml(html) {
+      const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => `'sha256-${createHash("sha256").update(m[1]).digest("base64")}'`);
+      const policy = [
+        "default-src 'self'",
+        `script-src 'self' ${hashes.join(" ")} https://accounts.google.com/gsi/client https://static.cloudflareinsights.com`,
+        "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style",
+        "img-src 'self' data: blob: https:",
+        "font-src 'self' data:",
+        "media-src 'self' blob: mediastream:",
+        "connect-src 'self' https: wss: http://localhost:* ws://localhost:* http://127.0.0.1:* ws://127.0.0.1:*",
+        "frame-src https:",
+        "worker-src 'self' blob:",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'self' https:",
+      ].join("; ");
+      return html.replace("<head>", `<head>\n    <meta http-equiv="Content-Security-Policy" content="${policy}" />`);
+    },
+  };
+}
 
 export default defineConfig({
   base: "./",
   define: { __APP_VERSION__: JSON.stringify(APP_VERSION) },
   plugins: [
     react(),
+    csp(),
     tailwindcss(),
     VitePWA({
       registerType: "prompt", // the app asks before switching to a new version (see src/pwa/update.ts)

@@ -3,6 +3,7 @@
  * the app sees only Apps/<app name>/ in the user's Dropbox.
  */
 import { getKV, setKV } from "../db/db";
+import { parseJson } from "../lib/safe";
 import { authorizeInPopup, pkcePair, redirectUri } from "./pkce";
 import { secrets } from "./secrets";
 import { CloudConflict, CloudNotConfigured, safeFileName, type CloudFile, type CloudProvider } from "./types";
@@ -83,7 +84,7 @@ export const dropbox: CloudProvider = {
     const res = await api("https://content.dropboxapi.com/2/files/download", { method: "POST", headers: { "Dropbox-API-Arg": apiArg({ path: `/${name}` }) } });
     if (res.status === 409) return null; // path/not_found
     if (!res.ok) throw new Error(`Dropbox ${res.status}`);
-    let rev = JSON.parse(res.headers.get("Dropbox-API-Result") ?? "{}").rev as string | undefined;
+    let rev = parseJson<{ rev?: string }>(res.headers.get("Dropbox-API-Result"), {}).rev;
     const data = (await res.json()) as T;
     if (!rev) {
       const meta = await (await api("https://api.dropboxapi.com/2/files/get_metadata", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: `/${name}` }) })).json();

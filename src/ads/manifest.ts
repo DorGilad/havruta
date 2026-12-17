@@ -3,6 +3,7 @@
  * manifest (no user data in the request) and pick a campaign by course topic.
  */
 import { getKV } from "../db/db";
+import { parseJson } from "../lib/safe";
 
 export interface Campaign {
   id: string;
@@ -33,7 +34,8 @@ export function loadCampaigns(): Promise<Campaign[]> {
       return j.campaigns as Campaign[];
     } catch {
       const cached = localStorage.getItem(CACHE_KEY);
-      return cached ? (JSON.parse(cached) as Campaign[]) : [];
+      const list = parseJson<unknown>(cached, []);
+      return Array.isArray(list) ? (list as Campaign[]) : [];
     }
   })();
   return memo;

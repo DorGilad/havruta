@@ -3,8 +3,8 @@
 <!-- RESUME_HERE -->
 **RESUME_HERE**
 - Phase: 4 (hardening)
-- Phase 4 next: 4.4 security sweep
-- Tests: 268 passed
+- Phase 4 next: 4.5 accessibility
+- Tests: 271 passed
 - Initial bundle: JS 461.5 KB raw / 145.6 KB gzip · CSS 80.2 KB raw / 14.9 KB gzip (`npm run check:bundle`)
 - Last commit: see git log
 - Push policy for this run: commit only, no push (the run's instructions say not to push unless asked)
@@ -68,7 +68,7 @@ Gaps found:
 - [x] 4.1 Multi-tab (`src/sync/tabs.ts`): BroadcastChannel (storage-event fallback) locks every tab when one locks and passes language changes on (theme and density already followed through localStorage); cloud sync and outbox sending run under Web Locks (localStorage lease fallback, in-page queue when there is no storage), auto-sync skips when another tab is syncing. Two real tabs: language and lock follow.
 - [x] 4.2 `ErrorBoundary` around every page (resets on navigation): reload, encrypted emergency backup, anonymous details (scrubbed), clear cache only. Storage card in Settings (`navigator.storage.estimate()` + per-part sizes; clear cache; delete file text with a typed confirmation; never grades, notes or the vault). PWA switched to `registerType: "prompt"`: a banner offers the new version instead of reloading mid-work; checks for updates hourly. Browser check: a corrupted note shows the recovery screen inside the app frame and navigation recovers.
 - [x] 4.3 Logical CSS: a sweep found no left/right-only classes left in components (the only physical `left` is a centered toast). Added `npm run check:rtl` (`tools/check-rtl.mjs`) so new ones fail the check.
-- [ ] 4.4 Security sweep (href validation, postMessage, JSON.parse), npm audit
+- [x] 4.4 Security sweep: `src/lib/safe.ts` (`safeHref`: https / mailto / in-app routes only; `parseJson`), applied to Moodle module links, planner and board links, stored ad cache, Dropbox headers, folder backups, sealed-file metadata, AI stream lines (a bad line is skipped instead of ending the answer), tab leases. postMessage handlers already check source/origin and request ids; the only innerHTML is KaTeX output (`trust: false`). CSP `<meta>` added to the built site only (`vite.config.ts`): scripts from self + hashed theme snippet + Google sign-in + Cloudflare beacon; network https/wss anywhere (each school's Moodle, own relays and AI), plain http only to localhost. Browser checks with the CSP: dark theme, local Moodle, PDF import, notes, rooms, feed: no violations; http to another host is blocked as intended. Not tested live under the CSP: Google/Microsoft/Dropbox sign-in popups. `npm audit --omit=dev`: KaTeX 0.16 low advisory → upgraded to 0.19.1 (math still renders), now 0 vulnerabilities. Also fixed: a poll vote changed within the same second could lose to the earlier one.
 - [ ] 4.5 Accessibility: skip link, landmarks, focus traps, live regions
 - [ ] 4.6 Long-list paging
 
