@@ -215,11 +215,16 @@ export async function syncCourseContents(courseId: string) {
     if (isAuthError(e)) { await db.accounts.update(account.id, { status: "expired" }); throw new AuthExpiredError(account.id); }
     throw e;
   }
-  await db.sections.where("courseId").equals(courseId).delete();
-  await db.sections.bulkPut(sections.map((s) => ({
+  // One transaction: open pages never see the course without materials (that emptied the list, made the
+  // page jump and started another sync).
+  const rows = sections.map((s) => ({
     id: `${courseId}:${s.id}`, courseId, name: decodeEntities(s.name), summary: s.summary,
     modules: s.modules.map((m) => ({ id: m.id, name: decodeEntities(m.name), modname: m.modname, url: m.url, description: m.description, files: m.contents?.map((f) => ({ filename: f.filename, fileurl: f.fileurl, mimetype: f.mimetype })) })),
-  })));
+  }));
+  await db.transaction("rw", db.sections, async () => {
+    await db.sections.where("courseId").equals(courseId).delete();
+    await db.sections.bulkPut(rows);
+  });
   // The Panopto block, if the course has one. Optional: older sites or a hidden block just give nothing.
   try {
     const { blocks } = await client.courseBlocks(course.moodleId);

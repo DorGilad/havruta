@@ -2114,6 +2114,8 @@
     "lookingFor": "Looking for recordings? No link in the course materials. You can check:",
     "coursePage": "the course page in Moodle",
     "tools": "the course's external tools",
-    "videoFile": "video file"
+    "videoFile": "video file",
+    "tab": "Recordings",
+    "openTab": "Own tab"
   }
 }

@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { safeHref } from "../lib/safe";
 import { SITE_URL, whatsappUrl } from "../social/share";
 import { useTranslation } from "react-i18next";
@@ -17,12 +17,12 @@ import { CourseGrades } from "../components/CourseGrades";
 import { syncErrorText } from "../components/syncErrors";
 import { kindOf } from "../study/extract";
 
-import { Recordings } from "../components/Recordings";
+import { Recordings, useRecordingCount } from "../components/Recordings";
 const NotesTab = lazy(() => import("./NotesTab").then((m) => ({ default: m.NotesTab })));
 const StaffTools = lazy(() => import("../components/StaffTools").then((m) => ({ default: m.StaffTools })));
 const StudyTab = lazy(() => import("../components/Study").then((m) => ({ default: m.StudyTab })));
 
-type Tab = "materials" | "assignments" | "grades" | "feed" | "exams" | "study" | "notes" | "ai" | "staff";
+type Tab = "materials" | "recordings" | "assignments" | "grades" | "feed" | "exams" | "study" | "notes" | "ai" | "staff";
 
 export function stripHtml(html: string) {
   return new DOMParser().parseFromString(html || "", "text/html").body.textContent?.replace(/\s+\n/g, "\n").trim() ?? "";
@@ -35,6 +35,7 @@ export function CoursePage({ courseId }: { courseId: string }) {
   const [tab, setTab] = useState<Tab>(initialTab);
   const course = useLiveQuery(() => db.courses.get(courseId), [courseId]);
   const sections = useLiveQuery(() => db.sections.where("courseId").equals(courseId).toArray(), [courseId]);
+  const recCount = useRecordingCount(courseId, sections);
   const assignments = useLiveQuery(() => db.assignments.where("courseId").equals(courseId).sortBy("duedate"), [courseId]);
   const grades = useLiveQuery(() => db.grades.where("courseId").equals(courseId).toArray(), [courseId]);
   const [busy, setBusy] = useState(false);
@@ -48,10 +49,13 @@ export function CoursePage({ courseId }: { courseId: string }) {
   }, [courseId]);
 
   useEffect(() => { verifyMembership(courseId).then(setVerified); void refreshStaffRoster(courseId); }, [courseId]);
+  // Fetch the materials once when a course has none yet; never again on the same visit (a course with no
+  // sections would otherwise sync over and over).
+  const autoSynced = useRef("");
   useEffect(() => {
-    if (sections && sections.length === 0 && navigator.onLine) void refresh();
+    if (sections && sections.length === 0 && navigator.onLine && autoSynced.current !== courseId) { autoSynced.current = courseId; void refresh(); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sections?.length]);
+  }, [sections?.length, courseId]);
 
   async function refresh() {
     setBusy(true); setErr("");
@@ -98,6 +102,7 @@ export function CoursePage({ courseId }: { courseId: string }) {
       {err && <Alert tone="error">{err}</Alert>}
       <Tabs value={tab} onChange={setTab} items={[
         { id: "materials", label: t("course.materials"), icon: "📂" },
+        ...(recCount ? [{ id: "recordings" as const, label: t("rec.tab"), icon: "🎥", badge: recCount }] : []),
         { id: "assignments", label: t("course.assignments"), icon: "📝", badge: openAssignments },
         ...(course.role !== "staff" ? [{ id: "grades" as const, label: t("course.grades"), icon: "📊", badge: newGrades || undefined }] : []),
         { id: "feed", label: t("course.feed"), icon: "💬" },
@@ -107,11 +112,12 @@ export function CoursePage({ courseId }: { courseId: string }) {
         { id: "ai", label: t("course.ai"), icon: "✨" },
         ...(isStaff ? [{ id: "staff" as const, label: t("staffTools.tab"), icon: "🎓" }] : []),
       ]} />
+      {tab === "recordings" && sections && <Recordings full courseId={courseId} moodleId={course.moodleId} sections={sections} account={account} />}
       {tab === "staff" && isStaff && <Suspense fallback={null}><StaffTools course={course} account={account} /></Suspense>}
       {tab === "materials" && (
         !sections?.length ? (busy ? <MaterialsSkeleton /> : <EmptyState icon="📂" text={t("course.noMaterials")} />) : (
           <div className="space-y-3">
-            <Recordings courseId={courseId} moodleId={course.moodleId} sections={sections} account={account} />
+            <Recordings courseId={courseId} moodleId={course.moodleId} sections={sections} account={account} onOpenTab={() => setTab("recordings")} />
             {sections.map((s, i) => (
               <details key={s.id} open={i < 4} className="group animate-fade-up rounded-2xl border border-slate-200/80 bg-white shadow-sm open:shadow" style={{ animationDelay: `${Math.min(i, 8) * 50}ms` }}>
                 <summary className="flex cursor-pointer list-none items-center gap-3 p-4 [&::-webkit-details-marker]:hidden">
