@@ -1,5 +1,5 @@
-import { Suspense, lazy, useEffect, useRef, useState } from "react";
-import { safeHref } from "../lib/safe";
+import { isDone } from "../moodle/submission";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { SITE_URL, whatsappUrl } from "../social/share";
 import { useTranslation } from "react-i18next";
 import { useOverrides } from "../components/Reminders";
@@ -11,7 +11,8 @@ import { RoleBadge } from "../components/RoleBadge";
 import { Feed } from "../components/Feed";
 import { AiChat, type AiPreset, type FileSource } from "../components/AiChat";
 import { Alert, Button, Card, Field, Input, Tabs, Textarea, errMsg, formatDate } from "../components/ui";
-import { CourseAvatar, MODULE_ICON, courseLook, fileIcon } from "../components/look";
+import { Materials, ViewToggle, savedView, type MaterialsView } from "../components/Materials";
+import { CourseAvatar, courseLook } from "../components/look";
 import { timeLeftText } from "../reminders";
 import { CourseGrades } from "../components/CourseGrades";
 import { syncErrorText } from "../components/syncErrors";
@@ -40,6 +41,8 @@ export function CoursePage({ courseId }: { courseId: string }) {
   const sections = useLiveQuery(() => db.sections.where("courseId").equals(courseId).toArray(), [courseId]);
   const recCount = useRecordingCount(courseId, sections);
   const assignments = useLiveQuery(() => db.assignments.where("courseId").equals(courseId).sortBy("duedate"), [courseId]);
+  const doneCmids = useMemo(() => new Set((assignments ?? []).filter((a) => isDone(a.submissionStatus)).map((a) => a.cmid)), [assignments]);
+  const [matView, setMatView] = useState<MaterialsView>(savedView);
   const grades = useLiveQuery(() => db.grades.where("courseId").equals(courseId).toArray(), [courseId]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -72,8 +75,8 @@ export function CoursePage({ courseId }: { courseId: string }) {
   const look = courseLook(course);
   const nowSec = Date.now() / 1000;
   const effective = (assignments ?? []).map((a) => ({ ...a, duedate: overrides[a.id]?.customDue ?? a.duedate })).sort((x, y) => x.duedate - y.duedate);
-  const nextDue = course.role !== "staff" ? effective.find((a) => a.duedate > nowSec && a.submissionStatus !== "submitted") : undefined;
-  const openAssignments = course.role !== "staff" ? effective.filter((a) => a.duedate > nowSec && a.submissionStatus !== "submitted").length : 0;
+  const nextDue = course.role !== "staff" ? effective.find((a) => a.duedate > nowSec && !isDone(a.submissionStatus)) : undefined;
+  const openAssignments = course.role !== "staff" ? effective.filter((a) => a.duedate > nowSec && !isDone(a.submissionStatus)).length : 0;
   const isStaff = course.role === "staff";
   const newGrades = grades?.filter((g) => g.isNew && g.itemtype !== "course" && g.itemtype !== "category").length ?? 0;
   const staffName = isStaff ? account?.fullname : undefined;
@@ -132,31 +135,8 @@ export function CoursePage({ courseId }: { courseId: string }) {
         !sections?.length ? (busy ? <MaterialsSkeleton /> : <EmptyState icon="📂" text={t("course.noMaterials")} />) : (
           <div className="space-y-3">
             <Recordings courseId={courseId} moodleId={course.moodleId} sections={sections} account={account} onOpenTab={() => setTab("recordings")} />
-            {sections.map((s, i) => (
-              <details key={s.id} open={i < 4} className="group animate-fade-up rounded-2xl border border-slate-200/80 bg-white shadow-sm open:shadow" style={{ animationDelay: `${Math.min(i, 8) * 50}ms` }}>
-                <summary className="flex cursor-pointer list-none items-center gap-3 p-4 [&::-webkit-details-marker]:hidden">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-bold" style={{ background: look.soft, color: look.strong }}>{i + 1}</span>
-                  <div className="min-w-0 flex-1">
-                    <h2 className="font-semibold">{s.name}</h2>
-                    {s.summary && <p className="line-clamp-1 text-xs text-slate-500 group-open:line-clamp-none">{stripHtml(s.summary)}</p>}
-                  </div>
-                  <span className="rounded-full bg-slate-100 px-2 text-xs text-slate-500">{s.modules.length}</span>
-                  <span aria-hidden className="text-slate-400 transition group-open:rotate-180">⌄</span>
-                </summary>
-                <ul className="space-y-1 border-t border-slate-100 p-3">
-                  {s.modules.map((m) => (
-                    <li key={m.id} className="flex flex-wrap items-center gap-2 rounded-xl px-2 py-1.5 text-sm hover:bg-slate-50">
-                      <span aria-hidden className="text-lg">{MODULE_ICON[m.modname] ?? "📌"}</span>
-                      <span className="min-w-0 flex-1">
-                        {safeHref(m.url, { allowHttp: true }) ? <a href={safeHref(m.url, { allowHttp: true })} target="_blank" rel="noopener noreferrer" className="font-medium text-slate-800 hover:text-brand-700 hover:underline">{m.name}</a> : <span className="font-medium text-slate-800">{m.name}</span>}
-                        <span className="ms-2 text-xs text-slate-400">{t(`mod.${m.modname}`, { defaultValue: m.modname })}</span>
-                      </span>
-                      {m.files?.map((f) => <FileLink key={f.fileurl} courseId={courseId} file={f} />)}
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            ))}
+            <div className="flex justify-end"><ViewToggle view={matView} onChange={setMatView} /></div>
+            <Materials courseId={courseId} sections={sections} view={matView} accent={look} doneCmids={doneCmids} />
           </div>
         )
       )}
@@ -183,16 +163,6 @@ export function CoursePage({ courseId }: { courseId: string }) {
   );
 }
 
-function FileLink({ courseId, file }: { courseId: string; file: { filename: string; fileurl: string } }) {
-  return (
-    <button className="inline-flex max-w-full items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-700 transition hover:border-brand-600 hover:text-brand-700 active:scale-95" onClick={async () => {
-      const course = await db.courses.get(courseId);
-      const acc = course && (await db.accounts.get(course.accountId));
-      if (acc) window.open((await clientFor(acc)).fileUrl(file.fileurl), "_blank", "noopener");
-    }}><span aria-hidden>{fileIcon(file.filename)}</span><bdi className="truncate">{file.filename}</bdi></button>
-  );
-}
-
 function AssignmentCard({ a, lang, isStaff, courseName, files }: { a: Assignment; lang: string; isStaff: boolean; courseName: string; files: FileSource[] }) {
   const { t } = useTranslation();
   const [mode, setMode] = useState<"none" | "plan" | "submit">("none");
@@ -204,11 +174,11 @@ function AssignmentCard({ a, lang, isStaff, courseName, files }: { a: Assignment
   return (
     <Card className="animate-fade-up">
       <div className="flex flex-wrap items-start gap-3">
-        <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-xl">📝</span>
+        <span aria-hidden className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xl ${isDone(a.submissionStatus) ? "bg-emerald-50" : "bg-amber-50"}`}>{isDone(a.submissionStatus) ? "✅" : "📝"}</span>
         <div className="min-w-0 flex-1">
           <h3 className="font-semibold">{a.name}</h3>
           <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
-            <DueChip due={a.duedate} lang={lang} submitted={a.submissionStatus === "submitted"} />
+            <DueChip due={a.duedate} lang={lang} submitted={isDone(a.submissionStatus)} />
             {a.submissionStatus && <StatusChip status={a.submissionStatus} />}
           </div>
         </div>
@@ -293,14 +263,15 @@ function DueChip({ due, lang, submitted }: { due: number; lang: string; submitte
   const { t } = useTranslation();
   if (!due) return <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-600">{t("assign.noDue")}</span>;
   const left = due - Date.now() / 1000;
-  const cls = submitted ? "bg-slate-100 text-slate-600" : left < 0 ? "bg-slate-200 text-slate-600" : left < 86400 ? "bg-red-50 text-red-700" : left < 3 * 86400 ? "bg-amber-50 text-amber-800" : "bg-sky-50 text-sky-800";
-  return <span className={`rounded-full px-2 py-0.5 ${cls}`} title={formatDate(due * 1000, lang)}>⏰ {formatDate(due * 1000, lang)}{left > 0 && !submitted ? ` · ${timeLeftText(left, lang)}` : ""}</span>;
+  // Submitted work is never shown as urgent or late, whether its date has passed or not.
+  const cls = submitted ? "bg-slate-100 text-slate-600" : left < 0 ? "bg-rose-50 text-rose-800" : left < 86400 ? "bg-rose-50 text-rose-800" : left < 3 * 86400 ? "bg-amber-50 text-amber-800" : "bg-sky-50 text-sky-800";
+  return <span className={`rounded-full px-2 py-0.5 ${cls}`} title={formatDate(due * 1000, lang)}>⏰ {formatDate(due * 1000, lang)}{left > 0 && !submitted ? ` · ${timeLeftText(left, lang)}` : left < 0 && !submitted ? ` · ${t("assign.late")}` : ""}</span>;
 }
 
 function StatusChip({ status }: { status: string }) {
   const { t } = useTranslation();
-  const cls = status === "submitted" ? "bg-emerald-50 text-emerald-800" : status === "draft" ? "bg-violet-50 text-violet-800" : "bg-slate-100 text-slate-600";
-  const icon = status === "submitted" ? "✓" : status === "draft" ? "✎" : "•";
+  const cls = isDone(status) ? "bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200" : status === "draft" ? "bg-violet-50 text-violet-800" : "bg-slate-100 text-slate-600";
+  const icon = isDone(status) ? "✓" : status === "draft" ? "✎" : "•";
   return <span className={`rounded-full px-2 py-0.5 font-medium ${cls}`}>{icon} {t(`assign.statusName.${status}`, { defaultValue: status })}</span>;
 }
 

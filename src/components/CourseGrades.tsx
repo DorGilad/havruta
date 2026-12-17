@@ -60,8 +60,10 @@ export function CourseGrades({ courseId }: { courseId: string }) {
       ) : (
         <>
           <div className="grid gap-3 sm:grid-cols-3">
-            <Stat label={t("grades.moodleTotal")} value={fmt(st.moodleTotal, 1)} blur={blur} />
-            <Stat label={t("grades.soFar")} value={fmt(st.soFar, 1)} blur={blur} hint={t("grades.soFarHint")} />
+            <Stat label={t("grades.moodleTotal")} value={fmt(st.moodleTotal, 1)} blur={blur}
+              note={st.graded < st.items && st.moodleTotal !== null ? t("grades.moodleTotalNote") : undefined} />
+            <Stat label={t("grades.soFar")} value={st.graded ? fmt(st.soFar, 1) : "—"} blur={blur} hint={t("grades.soFarHint")}
+              note={!st.graded ? t("grades.noneYet") : st.graded < st.items ? t("grades.basedOn", { x: st.graded, y: st.items, z: st.items - st.graded }) : undefined} />
             <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
               <div className="text-xs text-slate-500">{t("grades.gradedShare")}</div>
               <div className="mt-1 text-2xl font-extrabold text-brand-800">{fmt(st.gradedShare * 100)}%</div>
@@ -91,11 +93,12 @@ export function CourseGrades({ courseId }: { courseId: string }) {
   );
 }
 
-function Stat({ label, value, blur, hint }: { label: string; value: string; blur: string; hint?: string }) {
+function Stat({ label, value, blur, hint, note }: { label: string; value: string; blur: string; hint?: string; note?: string }) {
   return (
     <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200" title={hint}>
       <div className="text-xs text-slate-500">{label}</div>
       <div className={`mt-1 text-2xl font-extrabold tabular-nums text-brand-800 ${blur}`}>{value}</div>
+      {note && <p className="mt-1 text-xs leading-snug text-slate-500">{note}</p>}
     </div>
   );
 }

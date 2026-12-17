@@ -185,8 +185,8 @@ export default function App() {
               {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
             </select>
             {unlocked && !isDemo() && (
-              <button onClick={() => vault.lock()} className="flex items-center gap-1 rounded-lg px-2 py-1 text-sm text-slate-600 transition hover:bg-slate-100" title={t("nav.lock")}>
-                <span aria-hidden>🔒</span><span className="hidden sm:inline">{t("nav.lock")}</span><span className="sr-only sm:hidden">{t("nav.lock")}</span>
+              <button onClick={() => vault.lock()} className="flex items-center gap-1 rounded-lg px-2 py-1 text-sm text-slate-600 transition hover:bg-slate-100" title={t("nav.lockHint")}>
+                <span aria-hidden>🚪</span><span className="hidden sm:inline">{t("nav.lock")}</span><span className="sr-only sm:hidden">{t("nav.lock")}</span>
               </button>
             )}
           </div>

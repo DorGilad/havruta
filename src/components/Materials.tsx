@@ -1,0 +1,121 @@
+/**
+ * Course materials, section by section, in two views:
+ * - normal (the default): like Moodle. Names wrap in full, folders start closed, files sit indented under them.
+ * - compact: one line per item, for scanning many at once.
+ * Long names never overlap: every text box can shrink (min-w-0) and breaks long words.
+ */
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { CourseSection } from "../db/db";
+import { db } from "../db/db";
+import { clientFor } from "../moodle/sync";
+import { safeHref } from "../lib/safe";
+import { MODULE_ICON, fileIcon } from "./look";
+
+export type MaterialsView = "normal" | "compact";
+const VIEW_KEY = "havruta.materialsView";
+export const savedView = (): MaterialsView => { try { return localStorage.getItem(VIEW_KEY) === "compact" ? "compact" : "normal"; } catch { return "normal"; } };
+
+const stripHtml = (html: string) => new DOMParser().parseFromString(html || "", "text/html").body.textContent?.replace(/\s+/g, " ").trim() ?? "";
+type Mod = CourseSection["modules"][number];
+type File = NonNullable<Mod["files"]>[number];
+
+async function openFile(courseId: string, f: File) {
+  const course = await db.courses.get(courseId);
+  const acc = course && (await db.accounts.get(course.accountId));
+  if (acc) window.open((await clientFor(acc)).fileUrl(f.fileurl), "_blank", "noopener");
+}
+
+export function ViewToggle({ view, onChange }: { view: MaterialsView; onChange: (v: MaterialsView) => void }) {
+  const { t } = useTranslation();
+  return (
+    <div role="radiogroup" aria-label={t("materials.view")} className="inline-flex rounded-xl bg-slate-100 p-1 text-xs">
+      {(["normal", "compact"] as const).map((v) => (
+        <button key={v} type="button" role="radio" aria-checked={view === v} onClick={() => { onChange(v); try { localStorage.setItem(VIEW_KEY, v); } catch { /* storage blocked */ } }}
+          className={`min-h-8 rounded-lg px-3 font-medium transition ${view === v ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700"}`}>
+          {v === "normal" ? `☰ ${t("materials.normal")}` : `≡ ${t("materials.compact")}`}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function Materials({ courseId, sections, view, accent, doneCmids }: {
+  courseId: string; sections: CourseSection[]; view: MaterialsView; accent: { soft: string; strong: string }; doneCmids: Set<number>;
+}) {
+  const { t } = useTranslation();
+  const compact = view === "compact";
+  return (
+    <div className={compact ? "space-y-2" : "space-y-3"}>
+      {sections.map((s, i) => (
+        <details key={s.id} open={i < 4} className="group animate-fade-up rounded-2xl border border-slate-200/80 bg-white shadow-sm" style={{ animationDelay: `${Math.min(i, 8) * 50}ms` }}>
+          <summary className={`flex cursor-pointer list-none items-center gap-3 [&::-webkit-details-marker]:hidden ${compact ? "px-3 py-2" : "p-4"}`}>
+            <span className={`flex shrink-0 items-center justify-center rounded-lg text-sm font-bold ${compact ? "h-6 w-6 text-xs" : "h-8 w-8"}`} style={{ background: accent.soft, color: accent.strong }}>{i + 1}</span>
+            <div className="min-w-0 flex-1">
+              <h2 className={`break-words font-semibold ${compact ? "truncate text-sm" : ""}`}>{s.name}</h2>
+              {!compact && s.summary && <p className="line-clamp-2 break-words text-xs leading-relaxed text-slate-500 group-open:line-clamp-none">{stripHtml(s.summary)}</p>}
+            </div>
+            <span className="shrink-0 rounded-full bg-slate-100 px-2 text-xs text-slate-500">{s.modules.length}</span>
+            <span aria-hidden className="shrink-0 text-slate-400 transition group-open:rotate-180">⌄</span>
+          </summary>
+          <ul className={`border-t border-slate-100 ${compact ? "p-1.5" : "space-y-1 p-3"}`}>
+            {s.modules.map((m) => <ModuleRow key={m.id} m={m} courseId={courseId} compact={compact} done={m.modname === "assign" && doneCmids.has(m.id)} />)}
+          </ul>
+        </details>
+      ))}
+      {!sections.length && <p className="text-sm text-slate-500">{t("course.noMaterials")}</p>}
+    </div>
+  );
+}
+
+function ModuleRow({ m, courseId, compact, done }: { m: Mod; courseId: string; compact: boolean; done: boolean }) {
+  const { t } = useTranslation();
+  const files = m.files ?? [];
+  const isFolder = m.modname === "folder" || files.length > 1;
+  const href = safeHref(m.url, { allowHttp: true });
+  const single = !isFolder && files.length === 1 ? files[0] : null;
+  const [open, setOpen] = useState(false);
+  const name = <bdi className={`font-medium text-slate-800 ${compact ? "block truncate" : "break-words"}`}>{m.name}</bdi>;
+  const title = single ? (
+    <button type="button" onClick={() => void openFile(courseId, single)} className={`min-w-0 text-start hover:text-brand-700 hover:underline ${compact ? "flex-1" : ""}`}>{name}</button>
+  ) : isFolder ? (
+    <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={`min-w-0 text-start hover:text-brand-700 ${compact ? "flex-1" : ""}`}>{name}</button>
+  ) : href ? <a href={href} target="_blank" rel="noopener noreferrer" className={`min-w-0 hover:text-brand-700 hover:underline ${compact ? "flex-1" : ""}`}>{name}</a> : <span className={`min-w-0 ${compact ? "flex-1" : ""}`}>{name}</span>;
+  return (
+    <li className={compact ? "rounded-lg hover:bg-slate-50" : "rounded-xl hover:bg-slate-50/70"}>
+      <div className={`flex items-start gap-2.5 ${compact ? "px-2 py-1 text-sm" : "px-2 py-2 text-sm"}`}>
+        <span aria-hidden className={`shrink-0 ${compact ? "text-base" : "text-lg leading-6"}`}>{isFolder ? (open ? "📂" : "📁") : MODULE_ICON[m.modname] ?? "📌"}</span>
+        <div className={`min-w-0 flex-1 ${compact ? "flex items-center gap-2" : ""}`}>
+          {title}
+          {compact ? (
+            <span className="shrink-0 text-xs text-slate-400">{isFolder ? t("materials.files", { n: files.length }) : t(`mod.${m.modname}`, { defaultValue: m.modname })}</span>
+          ) : (
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
+              <span>{t(`mod.${m.modname}`, { defaultValue: m.modname })}</span>
+              {isFolder && <span>· {t("materials.files", { n: files.length })}</span>}
+              {done && <span className="rounded-full bg-emerald-50 px-2 font-medium text-emerald-800 ring-1 ring-emerald-200">✓ {t("assign.statusName.submitted")}</span>}
+            </div>
+          )}
+          {!compact && m.description && <p className="mt-1 line-clamp-3 break-words text-xs leading-relaxed text-slate-500">{stripHtml(m.description)}</p>}
+        </div>
+        {compact && done && <span className="shrink-0 text-xs font-medium text-emerald-700" title={t("assign.statusName.submitted")}>✓</span>}
+        {isFolder && (
+          <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={open ? t("materials.closeFolder") : t("materials.openFolder")}
+            className="shrink-0 rounded-md px-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"><span aria-hidden className={`inline-block transition ${open ? "rotate-180" : ""}`}>⌄</span></button>
+        )}
+      </div>
+      {isFolder && open && (
+        <ul className={`mb-1 space-y-0.5 border-s-2 border-slate-100 ${compact ? "ms-5 ps-2" : "ms-6 ps-3"}`}>
+          {files.map((f) => (
+            <li key={f.fileurl}>
+              <button type="button" onClick={() => void openFile(courseId, f)} className="flex w-full min-w-0 items-start gap-2 rounded-lg px-2 py-1 text-start text-xs text-slate-700 hover:bg-slate-100 hover:text-brand-700">
+                <span aria-hidden className="shrink-0">{fileIcon(f.filename)}</span>
+                <bdi className={`min-w-0 ${compact ? "truncate" : "break-all"}`}>{f.filename}</bdi>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
+  );
+}

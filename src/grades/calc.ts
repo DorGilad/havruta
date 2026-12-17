@@ -35,24 +35,41 @@ export function effectiveWeights(items: Grade[]): Map<number, number> {
 }
 
 export interface Standing {
-  /** Weighted average of what is graded so far, 0–100 (null if nothing graded). */
+  /** Weighted average of what is graded so far, 0–100 (null if nothing graded). Ungraded items never count as 0. */
   soFar: number | null;
   /** Share of the course already graded, 0–1. */
   gradedShare: number;
-  /** Moodle's own course total, 0–100, when it shows one. */
+  /** Moodle's own course total, 0–100, when it shows one. Some sites count empty grades as 0 in it. */
   moodleTotal: number | null;
+  /** Gradable items, and how many of them have a grade. */
+  items: number;
+  graded: number;
+  /** The number to show for the course: Moodle's total once everything is graded, else the fair average so far. */
+  shown: number | null;
 }
 
 export function standing(items: Grade[]): Standing {
   const w = effectiveWeights(items);
+  const leaves = items.filter(isLeaf);
+  const gradedLeaves = leaves.filter((g) => pct(g) !== null);
   let sum = 0, share = 0;
-  for (const g of items) {
-    const p = pct(g), wt = w.get(g.itemId);
-    if (p === null || !wt) continue;
-    sum += wt * p; share += wt;
+  for (const g of gradedLeaves) {
+    const wt = w.get(g.itemId);
+    if (!wt) continue;
+    sum += wt * pct(g)!; share += wt;
+  }
+  let soFar = share > 0 ? sum / share : null;
+  // No weights from Moodle: fall back to points (what was earned out of what was graded).
+  if (soFar === null && gradedLeaves.length && !leaves.some((g) => w.has(g.itemId))) {
+    let got = 0, max = 0;
+    for (const g of gradedLeaves) { got += g.raw! - g.min; max += g.max - g.min; }
+    soFar = max > 0 ? (got / max) * 100 : null;
   }
   const total = items.find((g) => g.itemtype === "course");
-  return { soFar: share > 0 ? sum / share : null, gradedShare: share, moodleTotal: total ? pct(total) : null };
+  const moodleTotal = total ? pct(total) : null;
+  const ungraded = leaves.length - gradedLeaves.length;
+  const shown = ungraded > 0 && soFar !== null ? soFar : moodleTotal ?? soFar;
+  return { soFar, gradedShare: share, moodleTotal, items: leaves.length, graded: gradedLeaves.length, shown };
 }
 
 export interface NeedInput {

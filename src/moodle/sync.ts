@@ -1,3 +1,4 @@
+import { pool, submissionState, toCheck } from "./submission";
 import { isDemo } from "../demo/mode";
 import { addTombstone, db, type Grade, type Account } from "../db/db";
 import { vault } from "../crypto/vault";
@@ -120,11 +121,24 @@ export async function syncAccount(account: Account, onProgress?: (msg: string) =
     try {
       const a = await client.assignments(courses.map((c) => c.id));
       for (const course of a.courses) for (const as of course.assignments) {
+        const id = `${account.id}:${course.id}:${as.id}`;
+        // Keep what is already known about the submission: the list call does not include it.
+        const prev = await db.assignments.get(id);
         await db.assignments.put({
-          id: `${account.id}:${course.id}:${as.id}`, courseId: `${account.id}:${course.id}`, assignId: as.id, cmid: as.cmid,
-          name: decodeEntities(as.name), intro: as.intro, duedate: as.duedate,
+          id, courseId: `${account.id}:${course.id}`, assignId: as.id, cmid: as.cmid,
+          name: decodeEntities(as.name), intro: as.intro, duedate: as.duedate, submissionStatus: prev?.submissionStatus,
         });
       }
+      // Ask Moodle whether each one was submitted (students only), a few at a time.
+      const studying = new Set(courses.map((c) => `${account.id}:${c.id}`));
+      const staffIds = new Set((await db.courses.where("accountId").equals(account.id).toArray()).filter((c) => c.role === "staff").map((c) => c.id));
+      const mine = (await db.assignments.where("courseId").anyOf([...studying]).toArray()).filter((x) => !staffIds.has(x.courseId));
+      await pool(toCheck(mine, Math.floor(Date.now() / 1000)), 4, async (x) => {
+        try {
+          const st = submissionState(await client.submissionStatus(x.assignId));
+          if (st && st !== x.submissionStatus) await db.assignments.update(x.id, { submissionStatus: st });
+        } catch { /* hidden or restricted for this student: leave it as it was */ }
+      });
     } catch (e) {
       console.warn("assignments unavailable", e);
       partial.push("assignments");

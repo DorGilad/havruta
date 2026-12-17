@@ -7,7 +7,7 @@
     "dashboard": "Dashboard",
     "groups": "Groups",
     "settings": "Settings",
-    "lock": "Lock",
+    "lock": "Log out",
     "offline": "Offline",
     "online": "Online",
     "main": "Main navigation",
@@ -15,7 +15,8 @@
     "calendar": "Calendar",
     "admin": "Admin",
     "badge_one": "1 new item",
-    "badge_other": "{{count}} new items"
+    "badge_other": "{{count}} new items",
+    "lockHint": "Log out: your data stays saved and encrypted on this device; sign back in with your code."
   },
   "common": {
     "save": "Save",
@@ -228,8 +229,10 @@
       "submitted": "Submitted",
       "draft": "Draft",
       "new": "Not submitted",
-      "reopened": "Reopened"
-    }
+      "reopened": "Reopened",
+      "graded": "Graded"
+    },
+    "late": "late"
   },
   "feed": {
     "composer": "Share with the course",
@@ -689,7 +692,39 @@
     "statusOn": "Community moderation active (list #{{seq}}): {{authors}} accounts and {{posts}} posts hidden.",
     "statusNone": "Community moderation: no active list right now.",
     "statusHint": "The project owner's signed list. It only decides what the official site shows; public relays stay open.",
-    "showHidden": "Show removed content too (marked)"
+    "showHidden": "Show removed content too (marked)",
+    "resource": "File",
+    "folder": "Folder",
+    "lti": "External tool",
+    "url": "Link",
+    "page": "Page",
+    "assign": "Assignment",
+    "quiz": "Quiz",
+    "forum": "Forum",
+    "label": "Label",
+    "book": "Book",
+    "choice": "Choice",
+    "feedback": "Feedback",
+    "glossary": "Glossary",
+    "wiki": "Wiki",
+    "workshop": "Workshop",
+    "scorm": "SCORM package",
+    "h5pactivity": "H5P activity",
+    "lesson": "Lesson",
+    "data": "Database",
+    "chat": "Chat",
+    "survey": "Survey",
+    "attendance": "Attendance",
+    "zoom": "Zoom",
+    "bigbluebuttonbn": "BigBlueButton",
+    "hvp": "H5P",
+    "questionnaire": "Questionnaire",
+    "choicegroup": "Group choice",
+    "groupselect": "Group choice",
+    "vpl": "Programming lab",
+    "panopto": "Panopto",
+    "kalvidres": "Video",
+    "subsection": "Subsection"
   },
   "inst": {
     "yearly": "Each academic year has a new site (moodle25, moodle26…). Havruta picks the current year for you.",
@@ -797,7 +832,10 @@
     "minExam": "Minimum exam grade",
     "minExamHint": "Many courses have one (e.g. 55): below it you fail the course whatever your average.",
     "byMinExam": "Raised to {{min}} because of the minimum exam grade.",
-    "belowMin": "Below the minimum exam grade: the course is not passed."
+    "belowMin": "Below the minimum exam grade: the course is not passed.",
+    "basedOn": "Based on {{x}} of {{y}} graded items ({{z}} not yet graded)",
+    "noneYet": "No grades yet",
+    "moodleTotalNote": "Some items have no grade yet. Some Moodle sites count them as 0 in this total, so the average so far is more accurate."
   },
   "sync": {
     "expired": "Your Moodle connection expired. Your data is safe; just reconnect.",
@@ -2269,5 +2307,13 @@
     "github": "Report a bug on GitHub",
     "issueTitle": "Something didn’t work",
     "issueBody": "What I tried to do, and what happened:"
+  },
+  "materials": {
+    "view": "Materials view",
+    "normal": "Normal Moodle view",
+    "compact": "Compact view",
+    "files": "{{n}} files",
+    "openFolder": "Open folder",
+    "closeFolder": "Close folder"
   }
 }

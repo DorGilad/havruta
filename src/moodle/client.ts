@@ -155,7 +155,7 @@ export class MoodleClient {
   }
 
   submissionStatus(assignid: number) {
-    return this.call<{ lastattempt?: { submission?: { status: string } } }>("mod_assign_get_submission_status", { assignid });
+    return this.call<import("./submission").SubmissionResp>("mod_assign_get_submission_status", { assignid });
   }
 
   enrolledUsers(courseid: number) {

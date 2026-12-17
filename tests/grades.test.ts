@@ -111,3 +111,40 @@ describe("exam calculator: minimum exam grade and edge cases", () => {
     expect(needOnExam({ items, examItemId: 6, target: Number.NaN, assumeOthers: 0 })).toBeNull();
   });
 });
+
+describe("ungraded items never count as zero", () => {
+  const two = (a: number | null, b: number | null, total?: number | null) => [
+    g({ itemId: 1, itemtype: "course", iteminstance: 1, raw: total ?? null }),
+    g({ itemId: 2, categoryid: 1, weight: 0.5, raw: a, name: "ת1" }),
+    g({ itemId: 3, categoryid: 1, weight: 0.5, raw: b, name: "ת2" }),
+  ];
+  it("[100, ungraded] is 100, with one ungraded", () => {
+    const s = standing(two(100, null, 50)); // Moodle's own total counted the empty one as 0
+    expect(s.soFar).toBe(100);
+    expect(s.shown).toBe(100);
+    expect([s.graded, s.items]).toEqual([1, 2]);
+  });
+  it("[100, 0] is 50: a real zero counts", () => {
+    const s = standing(two(100, 0, 50));
+    expect(s.soFar).toBe(50);
+    expect(s.shown).toBe(50);
+  });
+  it("[ungraded, ungraded] has no average", () => {
+    const s = standing(two(null, null));
+    expect(s.soFar).toBeNull();
+    expect(s.shown).toBeNull();
+    expect(s.graded).toBe(0);
+  });
+  it("uses Moodle's total once everything is graded", () => {
+    expect(standing(two(90, 70, 81)).shown).toBe(81);
+  });
+  it("partial grades in weighted categories", () => {
+    const s = standing(items); // HW category partly graded, exam not graded
+    expect(s.shown).toBeCloseTo(81.25);
+    expect([s.graded, s.items]).toEqual([3, 4]);
+  });
+  it("falls back to points when Moodle gives no weights", () => {
+    const s = standing([g({ itemId: 2, raw: 8, max: 10 }), g({ itemId: 3, raw: null }), g({ itemId: 4, raw: 30, max: 50 })]);
+    expect(s.soFar).toBeCloseTo((8 + 30) / 60 * 100);
+  });
+});

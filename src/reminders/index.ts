@@ -4,6 +4,7 @@
  *  - for reminders that fire even when Havruta is closed, deadlines export to the user's own calendar
  *    (.ics with alarms, or a Google Calendar link), which does the reminding.
  */
+import { isDone } from "../moodle/submission";
 import { db, getKV, setKV, type Assignment, type Course, type Deadline } from "../db/db";
 import { vault } from "../crypto/vault";
 
@@ -92,7 +93,7 @@ export function mergeDeadlines(assignments: Assignment[], events: Deadline[], co
   const out: DueItem[] = [];
   for (const a of assignments) {
     if (!a.duedate || a.duedate < fromSec || a.duedate > toSec || teaching(a.courseId)) continue;
-    if (a.submissionStatus === "submitted") continue;
+    if (isDone(a.submissionStatus)) continue;
     if (calendarWorks && !hasEvent(a)) continue;
     out.push({ id: a.id, courseId: a.courseId, courseName: course.get(a.courseId)?.fullname ?? "", name: decodeEntities(a.name), due: a.duedate, kind: "assign", url: route(a.courseId, "assignments") });
   }
