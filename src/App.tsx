@@ -65,12 +65,28 @@ export default function App() {
   // Deadline reminders run while the app is open and unlocked.
   useEffect(() => (unlocked ? startReminders((k, o) => i18n.t(k, o ?? {}) as string, () => i18n.language) : undefined), [unlocked, i18n]);
 
+  // The "Admin" menu item shows only on a device whose vault holds the owner's key (saved with
+  // "remember on this device" in the panel), checked against ADMIN_PUBKEY. Nostr loads only then.
+  const [ownerDevice, setOwnerDevice] = useState(false);
+  useEffect(() => {
+    if (!unlocked || !ownerEnabled()) { setOwnerDevice(false); return; }
+    let live = true;
+    void vault.get("admin-nostr-sk").then(async (hex) => {
+      if (!hex) return live && setOwnerDevice(false);
+      const { getPublicKey } = await import("nostr-tools");
+      const bytes = Uint8Array.from(hex.match(/../g) ?? [], (h) => parseInt(h, 16));
+      if (live) setOwnerDevice(bytes.length === 32 && getPublicKey(bytes) === ADMIN_PUBKEY);
+    }).catch(() => live && setOwnerDevice(false));
+    return () => { live = false; };
+  }, [unlocked, route[0]]);
+
   const nav = [
     { id: "", label: t("nav.dashboard"), icon: "🏠" },
     { id: "calendar", label: t("nav.calendar"), icon: "📅" },
     { id: "grades", label: t("nav.grades"), icon: "📊" },
     { id: "groups", label: t("nav.groups"), icon: "👥" },
     { id: "settings", label: t("nav.settings"), icon: "⚙️" },
+    ...(ownerDevice ? [{ id: "admin", label: t("nav.admin"), icon: "🛡️" }] : []),
   ];
   const active = (id: string) => (route[0] ?? "") === id || (id === "" && route[0] === "course");
 

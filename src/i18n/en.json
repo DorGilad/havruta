@@ -12,7 +12,8 @@
     "online": "Online",
     "main": "Main navigation",
     "grades": "Grades",
-    "calendar": "Calendar"
+    "calendar": "Calendar",
+    "admin": "Admin"
   },
   "common": {
     "save": "Save",
@@ -1248,7 +1249,7 @@
     "title": "Havruta admin",
     "gate": "Enter the admin key (nsec). It is checked against the site's public key and sent nowhere.",
     "denied": "This key does not match.",
-    "remember": "Remember on this device (encrypted in the vault; never in backups, exports or phone pairing)",
+    "remember": "Remember on this device and show an \"Admin\" button in the menu (encrypted in the vault; never in backups, exports or phone pairing)",
     "open": "Open",
     "close": "Leave and forget the key",
     "soft": "Soft control: the list decides what the official site shows and allows. Public Nostr relays stay open, and a modified copy of the app need not follow it.",
