@@ -1,3 +1,4 @@
+import { DropZone, dragProps, type DragPayload } from "../planner/dnd";
 import { courseName } from "../courses/prefs";
 import { useEffect, useMemo, useState } from "react";
 import { safeHref } from "../lib/safe";
@@ -29,7 +30,7 @@ export function expandClasses(classes: ClassSlot[], from: number, days: number) 
 function useDue(from: number, to: number) {
   const stamp = useLiveQuery(async () => `${await db.deadlines.count()}:${await db.assignments.count()}:${(await db.plannerItems.toArray()).map((p) => p.updatedAt).join()}:${(await db.kv.get("private.dueOverrides"))?.updatedAt ?? 0}`, []);
   const [due, setDue] = useState<DueItem[]>([]);
-  useEffect(() => { void dueBetween(Math.floor(from / 1000), Math.floor(to / 1000)).then(setDue); }, [from, to, stamp]);
+  useEffect(() => { void dueBetween(Math.floor(from / 1000), Math.floor(to / 1000), true).then(setDue); }, [from, to, stamp]);
   return due;
 }
 
@@ -49,7 +50,7 @@ function Crunch({ due }: { due: DueItem[] }) {
   );
 }
 
-export function MonthView({ anchor, onPickDay }: { anchor: Date; onPickDay: (d: Date) => void }) {
+export function MonthView({ anchor, onPickDay, onOpenWeek, onMoodleDrop }: { anchor: Date; onPickDay: (d: Date) => void; onOpenWeek: (d: Date) => void; onMoodleDrop: (m: Extract<DragPayload, { moodle: unknown }>["moodle"], day: Date) => void }) {
   const { t, i18n } = useTranslation();
   const first = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
   const gridStart = weekStart(first);
@@ -74,13 +75,24 @@ export function MonthView({ anchor, onPickDay }: { anchor: Date; onPickDay: (d: 
             const bb = blocks.filter((b) => !b.deleted && dayKey(b.start) === k);
             const other = d.getMonth() !== anchor.getMonth();
             return (
-              <button key={k} type="button" onClick={() => onPickDay(d)} aria-label={`${d.toLocaleDateString(i18n.language, { dateStyle: "full" })}: ${t("planner.cellSummary", { due: dd.length, blocks: bb.length })}`}
-                className={`min-h-20 rounded-lg border p-1 text-start text-[11px] transition hover:shadow ${crunchDays.has(k) ? "border-red-200 bg-red-50" : "border-slate-100 bg-white"} ${other ? "opacity-50" : ""}`}>
-                <div className={`mb-0.5 text-xs font-semibold ${k === today ? "inline-flex h-5 w-5 items-center justify-center rounded-full bg-brand-700 text-white" : "text-slate-700"}`}>{d.getDate()}</div>
-                {dd.slice(0, 3).map((x) => <div key={x.id} className="truncate text-amber-900"><span aria-hidden>{MODULE_ICON[x.kind] ?? "📝"}</span> {x.name}</div>)}
-                {dd.length > 3 && <div className="text-slate-500">+{dd.length - 3}</div>}
-                {bb.length > 0 && <div className="truncate text-violet-800">📖 {t("planner.blocks", { count: bb.length })}</div>}
-              </button>
+              <DropZone key={k} day={d} onMoodle={onMoodleDrop} className={`group/cell relative min-h-24 rounded-lg border p-1 text-start text-[11px] ${crunchDays.has(k) ? "border-red-200 bg-red-50" : "border-slate-100 bg-white"} ${other ? "opacity-50" : ""}`}>
+                <div className="flex items-center gap-1">
+                  <button type="button" onClick={() => onOpenWeek(d)} title={t("planner.openWeek")}
+                    className={`text-xs font-semibold hover:underline ${k === today ? "inline-flex h-5 w-5 items-center justify-center rounded-full bg-brand-700 text-white" : "text-slate-700"}`}>{d.getDate()}</button>
+                  <button type="button" onClick={() => onPickDay(d)} aria-label={`${t("pitem.add")}: ${d.toLocaleDateString(i18n.language, { dateStyle: "full" })} (${t("planner.cellSummary", { due: dd.length, blocks: bb.length })})`}
+                    className="ms-auto flex h-5 w-5 items-center justify-center rounded text-slate-400 opacity-0 transition hover:bg-slate-100 hover:text-brand-700 focus:opacity-100 group-hover/cell:opacity-100">＋</button>
+                </div>
+                <div className="mt-0.5 space-y-0.5" onClick={(e) => { if (e.target === e.currentTarget) onPickDay(d); }}>
+                  {dd.slice(0, 3).map((x) => (
+                    <div key={x.id} {...dragProps(x)} className={`cursor-grab truncate rounded px-0.5 ${x.personal?.done ? "text-emerald-700 line-through" : x.personal ? "text-slate-700" : "text-amber-900"}`}>
+                      <span aria-hidden>{x.personal?.done ? "✓" : MODULE_ICON[x.kind] ?? "📝"}</span> {x.name}
+                    </div>
+                  ))}
+                  {dd.length > 3 && <button type="button" onClick={() => onOpenWeek(d)} className="text-slate-500 hover:underline">+{dd.length - 3}</button>}
+                  {bb.length > 0 && <div className="truncate text-violet-800">📖 {t("planner.blocks", { count: bb.length })}</div>}
+                  <div className="min-h-4" aria-hidden />
+                </div>
+              </DropZone>
             );
           })}
         </div>
@@ -128,13 +140,14 @@ const DEFAULT_SETTINGS: PlanSettings = { start: "16:00", end: "21:00", freeDays:
 
 export function PlannerPanel({ courses }: { courses: Course[] }) {
   const { t, i18n } = useTranslation();
-  const items = (useLiveQuery(() => db.plannerItems.orderBy("due").toArray(), []) ?? []).filter((x) => !x.deleted);
+  // The planner board is for hand-ins: meetings, tasks and exams you added live in the calendar.
+  const items = (useLiveQuery(() => db.plannerItems.orderBy("due").toArray(), []) ?? []).filter((x) => !x.deleted && (!x.kind || x.kind === "homework"));
   const settings = useLiveQuery(() => getKV<PlanSettings>("planner.settings", DEFAULT_SETTINGS), []) ?? DEFAULT_SETTINGS;
   const estimates = useLiveQuery(() => getKV<Record<string, number>>("planner.hours", {}), []) ?? {};
   const [preview, setPreview] = useState<{ blocks: Planned[]; short: { taskId: string; hours: number }[] } | null>(null);
   const [due, setDue] = useState<DueItem[]>([]);
   const now = Date.now();
-  useEffect(() => { void dueBetween(Math.floor(now / 1000), Math.floor(shiftDays(now, 14) / 1000)).then(setDue); }, [items.length, JSON.stringify(estimates)]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void dueBetween(Math.floor(now / 1000), Math.floor(shiftDays(now, 14) / 1000)).then((d) => setDue(d.filter((x) => !x.personal || x.personal.kind === "homework"))); }, [items.length, JSON.stringify(estimates)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const hoursFor = (d: DueItem) => {
     const ext = items.find((p) => plannerDueId(p.id) === d.id);

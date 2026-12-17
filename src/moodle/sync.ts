@@ -75,9 +75,9 @@ export async function removeAccount(accountId: string) {
   const account = await db.accounts.get(accountId);
   if (!account) return;
   const prefix = `${accountId}:`;
-  await db.transaction("rw", [db.accounts, db.courses, db.sections, db.assignments, db.deadlines, db.grades], async () => {
+  await db.transaction("rw", [db.accounts, db.courses, db.sections, db.assignments, db.deadlines, db.grades, db.discussions], async () => {
     await db.courses.where("accountId").equals(accountId).delete();
-    for (const t of [db.sections, db.assignments, db.deadlines, db.grades]) await t.where("courseId").startsWith(prefix).delete();
+    for (const t of [db.sections, db.assignments, db.deadlines, db.grades, db.discussions]) await t.where("courseId").startsWith(prefix).delete();
     await db.accounts.delete(accountId);
   });
   await vault.remove(account.tokenRef).catch(() => {});
@@ -142,6 +142,11 @@ export async function syncAccount(account: Account, onProgress?: (msg: string) =
     } catch (e) {
       console.warn("assignments unavailable", e);
       partial.push("assignments");
+    }
+    onProgress?.("forums");
+    {
+      const { syncForums } = await import("./forums");
+      if (!(await syncForums(client, account, courses.map((c) => c.id)))) partial.push("forums");
     }
     onProgress?.("deadlines");
     try {
@@ -275,6 +280,13 @@ export async function detectRoles(client: Awaited<ReturnType<typeof clientFor>>,
   return out;
 }
 
+/** Lecturers and TAs for the course header: name, role as the site names it, and email when the site shows it. */
+export function staffContacts(users: { fullname: string; email?: string; roles?: { name: string; shortname: string }[] }[]) {
+  const email = (e?: string) => (e && /^[^\s@<>()]+@[^\s@<>()]+\.[^\s@<>()]+$/.test(e.trim()) ? e.trim() : undefined);
+  return users.slice(0, 12).map((u) => ({ name: u.fullname, role: (u.roles?.[0]?.name || u.roles?.[0]?.shortname || "").slice(0, 40), email: email(u.email) }));
+}
+export type StaffContact = ReturnType<typeof staffContacts>[number];
+
 /** Cache the teaching staff of a course (normalised names) so feed badges can be checked locally. */
 export async function refreshStaffRoster(courseId: string): Promise<string[]> {
   const course = await db.courses.get(courseId);
@@ -288,6 +300,7 @@ export async function refreshStaffRoster(courseId: string): Promise<string[]> {
     if (course.role === "staff") staff.push(normaliseName(account.fullname));
     const roster = [...new Set(staff)];
     await setKV(`roster.${course.courseHash}`, roster);
+    await setKV(`staff.contacts.${courseId}`, staffContacts(users.filter((u) => u.id !== account.userId && u.roles?.length && classifyRoles(u.roles) === "staff")));
     // Key-bound verification: only staff profiles are read, so a student's own profile proves nothing.
     const { keysFromProfile } = await import("../social/staffKey");
     const keys: Record<string, string> = {};

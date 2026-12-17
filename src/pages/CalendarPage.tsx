@@ -10,6 +10,11 @@ import { MODULE_ICON, courseLook } from "../components/look";
 import { Alert, Button, Card, Field, Input, Select } from "../components/ui";
 import { addDays, fromMin, hourRange, layoutDay, parseIcs, slotId, toMin, weekStart } from "../calendar/timetable";
 import { toast } from "../components/fx";
+import { KIND_CHIP, draftFromItem, newDraft as newPersonal, setDone, type PersonalDraft } from "../planner/personal";
+import { DropZone, MoodleDropDialog, dragProps, type DragPayload } from "../planner/dnd";
+const PersonalItemDialog = lazy(() => import("../components/PersonalItemDialog"));
+type MoodleDrop = { item: Extract<DragPayload, { moodle: unknown }>["moodle"]; day: Date };
+
 
 const HOUR_PX = 52;
 // Month, agenda and planner load only when opened.
@@ -44,13 +49,24 @@ export function CalendarPage() {
 
   const classes = (useLiveQuery(() => db.classes.toArray(), []) ?? []).filter((c) => !c.deleted);
   const courses = useLiveQuery(() => db.courses.toArray(), []) ?? [];
-  const stamp = useLiveQuery(async () => `${await db.deadlines.count()}:${await db.assignments.count()}`, []);
+  const stamp = useLiveQuery(async () => `${await db.deadlines.count()}:${await db.assignments.count()}:${(await db.plannerItems.toArray()).map((p) => p.updatedAt).join()}`, []);
+  const [pdraft, setPdraft] = useState<PersonalDraft | null>(null);
+  const [mdrop, setMdrop] = useState<MoodleDrop | null>(null);
+  const onMoodle = (item: MoodleDrop["item"], d: Date) => setMdrop({ item, day: d });
+  // #/calendar?item=<id>: open that item for editing (links from deadlines and the dashboard).
+  useEffect(() => {
+    const id = new URLSearchParams(location.hash.split("?")[1]).get("item");
+    if (id) void db.plannerItems.get(id).then((p) => { if (p && !p.deleted) setPdraft(draftFromItem(p)); });
+  }, []);
   const [due, setDue] = useState<DueItem[]>([]);
   const overrides = useOverrides();
   const weekEnd = addDays(anchor, 7);
-  useEffect(() => { void dueBetween(anchor.getTime() / 1000, weekEnd.getTime() / 1000).then(setDue); }, [anchor.getTime(), stamp, JSON.stringify(overrides)]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void dueBetween(anchor.getTime() / 1000, weekEnd.getTime() / 1000, true).then(setDue); }, [anchor.getTime(), stamp, JSON.stringify(overrides)]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const isTimed = (x: DueItem) => !!x.personal && !x.personal.allDay && !!x.personal.end;
   const dueByDay = (d: number) => due.filter((x) => new Date(x.due * 1000).getDay() === d).sort((a, b) => a.due - b.due);
+  const chipsByDay = (d: number) => dueByDay(d).filter((x) => !isTimed(x));
+  const timedByDay = (d: number) => dueByDay(d).filter(isTimed);
   const classesByDay = (d: number) => classes.filter((c) => c.day === d);
   const blocks = (useLiveQuery(() => db.studyBlocks.where("start").between(anchor.getTime(), weekEnd.getTime()).toArray(), [anchor.getTime()]) ?? []).filter((b) => !b.deleted);
   const blocksByDay = (d: number) => blocks.filter((b) => new Date(b.start).getDay() === d);
@@ -61,6 +77,12 @@ export function CalendarPage() {
   const hours = Array.from({ length: range.to - range.from }, (_, i) => range.from + i);
   const isThisWeek = weekStart(now).getTime() === anchor.getTime();
   const nowMin = now.getHours() * 60 + now.getMinutes();
+  /** The half hour under the pointer in a day column. */
+  const slotAt = (e: { clientY: number; currentTarget: EventTarget }) => {
+    const col = (e.currentTarget as HTMLElement).closest("[data-daycol]") ?? (e.currentTarget as HTMLElement);
+    const y = e.clientY - col.getBoundingClientRect().top;
+    return fromMin(Math.min(23 * 60 + 30, Math.max(0, range.from * 60 + Math.floor((y / HOUR_PX) * 2) * 30)));
+  };
 
   const dayName = (d: number, style: "long" | "short" = "short") => addDays(anchor, d).toLocaleDateString(lang, { weekday: style });
   const dayDate = (d: number) => addDays(anchor, d).toLocaleDateString(lang, { day: "numeric", month: "numeric" });
@@ -77,13 +99,37 @@ export function CalendarPage() {
     toast(t("cal.imported", { count: slots.length }));
   }
 
+  const openItem = (id: string) => void db.plannerItems.get(id).then((p) => p && setPdraft(draftFromItem(p)));
   const DueChip = ({ x }: { x: DueItem }) => {
     const late = x.due * 1000 < now.getTime();
+    if (x.personal) {
+      const p = x.personal;
+      return (
+        <div {...dragProps(x)} title={`${x.courseName ? `${x.courseName} · ` : ""}${x.name}`}
+          className={`flex cursor-grab items-center gap-1 rounded-md border px-1 py-0.5 text-[11px] leading-tight transition hover:shadow active:cursor-grabbing ${p.done ? "border-emerald-200 bg-emerald-50 text-emerald-800" : KIND_CHIP[p.kind]}`}>
+          <input type="checkbox" checked={p.done} onChange={(e) => void setDone(p.id, e.target.checked)} onClick={(e) => e.stopPropagation()}
+            aria-label={t("pitem.done")} className="h-3.5 w-3.5 shrink-0 accent-emerald-600" />
+          <button type="button" onClick={() => openItem(p.id)} className={`min-w-0 flex-1 truncate text-start ${p.done ? "line-through opacity-70" : ""}`}>
+            <span aria-hidden>{MODULE_ICON[x.kind] ?? "🧾"}</span> {!p.allDay && `${timeOf(x.due)} · `}{x.name}
+          </button>
+        </div>
+      );
+    }
     return (
-      <a href={x.url} title={`${x.courseName} · ${x.name} · ${timeOf(x.due)}`}
+      <a href={x.url} {...dragProps(x)} title={`${x.courseName} · ${x.name} · ${timeOf(x.due)}`}
         className={`block truncate rounded-md border px-1.5 py-0.5 text-[11px] leading-tight transition hover:shadow ${late ? "border-slate-200 bg-slate-50 text-slate-400 line-through" : "border-amber-300 bg-amber-50 text-amber-900"}`}>
         <span aria-hidden>{MODULE_ICON[x.kind] ?? "📝"}</span> {x.overrideReason && <span aria-label={t(`extend.tag.${x.overrideReason}`)}>⏳</span>} {timeOf(x.due)} · {x.name}
       </a>
+    );
+  };
+  const TimedBlock = ({ x, style }: { x: DueItem; style?: React.CSSProperties }) => {
+    const p = x.personal!;
+    return (
+      <button type="button" {...dragProps(x)} onClick={(e) => { e.stopPropagation(); openItem(p.id); }} style={style} title={x.name}
+        className={`block cursor-grab overflow-hidden rounded-lg border p-1.5 text-start text-[11px] leading-tight shadow-sm hover:z-10 hover:shadow-md ${p.done ? "border-emerald-200 bg-emerald-50 text-emerald-800 line-through" : KIND_CHIP[p.kind]}`}>
+        <div className="truncate font-semibold"><span aria-hidden>{p.done ? "✓" : MODULE_ICON[x.kind] ?? "🧾"}</span> {x.name}</div>
+        <div className="opacity-80"><bdi dir="ltr">{timeOf(x.due)}–{timeOf(p.end!)}</bdi></div>
+      </button>
     );
   };
 
@@ -105,7 +151,8 @@ export function CalendarPage() {
         <h1 className="me-auto text-2xl font-bold">📅 {t("cal.title")}</h1>
         <a href="#/focus" className="inline-flex min-h-10 items-center gap-1 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 hover:bg-slate-50">⏱️ {t("focus.title")}</a>
         <Button variant="subtle" onClick={() => fileRef.current?.click()}>📥 {t("cal.import")}</Button>
-        <Button onClick={() => setDraft(newDraft())}>＋ {t("cal.add")}</Button>
+        <Button variant="subtle" onClick={() => setDraft(newDraft())}>🎓 {t("cal.add")}</Button>
+        <Button onClick={() => setPdraft(newPersonal(isThisWeek ? now : addDays(anchor, day)))}>＋ {t("pitem.add")}</Button>
         <input ref={fileRef} type="file" accept=".ics,text/calendar" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void importFile(f); }} />
       </div>
 
@@ -125,7 +172,7 @@ export function CalendarPage() {
 
       {view !== "week" && (
         <Suspense fallback={<div className="h-40 animate-pulse rounded-2xl bg-slate-100" />}>
-          {view === "month" && <MonthView anchor={anchor} onPickDay={(d) => { setAnchor(weekStart(d)); setDay(d.getDay()); setView("week"); }} />}
+          {view === "month" && <MonthView anchor={anchor} onPickDay={(d) => setPdraft(newPersonal(d))} onOpenWeek={(d) => { setAnchor(weekStart(d)); setDay(d.getDay()); setView("week"); }} onMoodleDrop={onMoodle} />}
           {view === "agenda" && <AgendaView courses={courses} />}
           {view === "planner" && <PlannerPanel courses={courses} />}
         </Suspense>
@@ -162,7 +209,7 @@ export function CalendarPage() {
             {blocksByDay(day).map((b) => <StudyChip key={b.id} b={b} lang={lang} />)}
           </div>
           {!classesByDay(day).length && !dueByDay(day).length && !blocksByDay(day).length && <p className="py-4 text-center text-sm text-slate-500">{t("cal.freeDay")}</p>}
-          <Button variant="ghost" className="mt-2 w-full" onClick={() => setDraft(newDraft(day))}>＋ {t("cal.addOn", { day: dayName(day, "long") })}</Button>
+          <Button variant="ghost" className="mt-2 w-full" onClick={() => setPdraft(newPersonal(addDays(anchor, day)))}>＋ {t("cal.addOn", { day: dayName(day, "long") })}</Button>
         </Card>
       </div>
 
@@ -173,11 +220,13 @@ export function CalendarPage() {
           {days.map((d) => {
             const today = isThisWeek && d === now.getDay();
             return (
-              <div key={d} className={`border-b border-s border-slate-200 p-2 text-center ${today ? "bg-brand-50" : ""}`}>
+              <DropZone key={d} day={addDays(anchor, d)} onMoodle={onMoodle} className={`group/day relative border-b border-s border-slate-200 p-2 text-center ${today ? "bg-brand-50" : ""}`}>
                 <div className={`text-sm font-semibold ${today ? "text-brand-800" : ""}`}>{dayName(d, "long")}</div>
                 <div className="text-xs text-slate-500">{dayDate(d)}</div>
-                <div className="mt-1 space-y-0.5 text-start">{dueByDay(d).map((x) => <DueChip key={x.id} x={x} />)}</div>
-              </div>
+                <button type="button" onClick={() => setPdraft(newPersonal(addDays(anchor, d)))} aria-label={t("cal.addOn", { day: dayName(d, "long") })}
+                  className="absolute end-1 top-1 flex h-6 w-6 items-center justify-center rounded-md text-sm text-slate-400 opacity-0 transition hover:bg-white hover:text-brand-700 focus:opacity-100 group-hover/day:opacity-100">＋</button>
+                <div className="mt-1 space-y-0.5 text-start">{chipsByDay(d).map((x) => <DueChip key={x.id} x={x} />)}</div>
+              </DropZone>
             );
           })}
           <div className="relative" style={{ height: hours.length * HOUR_PX }}>
@@ -186,13 +235,10 @@ export function CalendarPage() {
           {days.map((d) => {
             const today = isThisWeek && d === now.getDay();
             return (
-              <div key={d} className={`group relative border-s border-slate-200 ${today ? "bg-brand-50/40" : ""}`} style={{ height: hours.length * HOUR_PX }}
-                onDoubleClick={(e) => {
-                  const y = e.clientY - e.currentTarget.getBoundingClientRect().top;
-                  const m = range.from * 60 + Math.floor((y / HOUR_PX) * 2) * 30;
-                  setDraft(newDraft(d, fromMin(m)));
-                }}>
-                {hours.map((h, i) => <div key={h} className="absolute inset-x-0 border-t border-slate-100" style={{ top: i * HOUR_PX }} />)}
+              <DropZone key={d} day={addDays(anchor, d)} onMoodle={onMoodle} timeAt={slotAt} overClass="bg-brand-50/70"
+                data-daycol="1" className={`group relative cursor-cell border-s border-slate-200 ${today ? "bg-brand-50/40" : ""}`} style={{ height: hours.length * HOUR_PX }}
+                onClick={(e) => { if (e.target === e.currentTarget || (e.target as HTMLElement).dataset.slot) setPdraft(newPersonal(addDays(anchor, d), slotAt(e))); }}>
+                {hours.map((h, i) => <div key={h} data-slot="1" className="absolute inset-x-0 border-t border-slate-100" style={{ top: i * HOUR_PX, height: HOUR_PX }} />)}
                 {layoutDay(classesByDay(d)).map(({ slot, col, cols }) => {
                   const top = ((toMin(slot.start) - range.from * 60) / 60) * HOUR_PX;
                   const height = Math.max(22, ((toMin(slot.end) - toMin(slot.start)) / 60) * HOUR_PX - 2);
@@ -203,12 +249,17 @@ export function CalendarPage() {
                   const height = Math.max(20, ((b.end - b.start) / 3_600_000) * HOUR_PX - 2);
                   return <StudyChip key={b.id} b={b} lang={lang} style={{ position: "absolute", top, height, insetInlineEnd: 2, width: "45%", zIndex: 5 }} />;
                 })}
+                {timedByDay(d).map((x) => {
+                  const top = Math.max(0, ((minOf(x.due * 1000) - range.from * 60) / 60) * HOUR_PX);
+                  const height = Math.max(22, ((x.personal!.end! - x.due) / 3600) * HOUR_PX - 2);
+                  return <TimedBlock key={x.id} x={x} style={{ position: "absolute", top, height, insetInlineStart: 2, width: "55%", zIndex: 6 }} />;
+                })}
                 {today && nowMin >= range.from * 60 && nowMin <= range.to * 60 && (
                   <div className="pointer-events-none absolute inset-x-0 z-20 border-t-2 border-red-500" style={{ top: ((nowMin - range.from * 60) / 60) * HOUR_PX }}>
                     <span className="absolute -top-1.5 -start-1 h-2.5 w-2.5 rounded-full bg-red-500" />
                   </div>
                 )}
-              </div>
+              </DropZone>
             );
           })}
         </div>
@@ -217,6 +268,9 @@ export function CalendarPage() {
       </>}
 
       {draft && <ClassDialog draft={draft} courses={courses} onClose={() => setDraft(null)} />}
+      {pdraft && <Suspense fallback={null}><PersonalItemDialog draft={pdraft} onClose={() => { setPdraft(null); if (location.hash.includes("item=")) history.replaceState(null, "", "#/calendar"); }}
+        onWeeklyClass={() => { const d = new Date(pdraft.date); setPdraft(null); setDraft(newDraft(d.getDay(), pdraft.allDay ? undefined : pdraft.start)); }} /></Suspense>}
+      {mdrop && <MoodleDropDialog item={mdrop.item} day={mdrop.day} onClose={() => setMdrop(null)} />}
     </div>
   );
 }

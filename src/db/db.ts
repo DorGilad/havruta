@@ -39,6 +39,25 @@ export interface Course {
   lastSync: number;
 }
 
+/** A forum discussion or a staff announcement, as last seen on Moodle. `read` is kept on this device only. */
+export interface Discussion {
+  id: string; // `${courseId}:${discussionId}`
+  courseId: string;
+  forumId: number;
+  forumName: string;
+  kind: "announcement" | "forum";
+  discussionId: number;
+  subject: string;
+  /** Moodle's HTML, shown only through the safe renderer (never as raw HTML). */
+  message: string;
+  author: string;
+  created: number; // unix seconds
+  modified: number;
+  replies: number;
+  pinned?: boolean;
+  read?: boolean;
+}
+
 export interface CourseSection {
   id: string; // `${courseId}:${sectionId}`
   courseId: string;
@@ -193,6 +212,14 @@ export interface PlannerItem {
   status: "todo" | "doing" | "done";
   updatedAt: number;
   deleted?: boolean;     // kept as a marker so a cloud backup does not bring it back
+  /** What it is. Items made before v9 have none and count as homework. */
+  kind?: "homework" | "task" | "meeting" | "exam";
+  /** For timed items: `due` is the start, this the end (unix seconds). */
+  endAt?: number;
+  allDay?: boolean;
+  notes?: string;
+  /** Remind this many minutes before (instead of the general reminder times). */
+  remindMin?: number;
 }
 
 /** A planned study session on the calendar. */
@@ -251,6 +278,7 @@ export class HavrutaDB extends Dexie {
   studyBlocks!: Table<StudyBlock, string>;
   studySessions!: Table<StudySession, string>;
   notes!: Table<import("../notes/notes").Note, string>;
+  discussions!: Table<Discussion, string>;
 
   constructor(name = "havruta") {
     super(name);
@@ -275,6 +303,8 @@ export class HavrutaDB extends Dexie {
     this.version(7).stores({ plannerItems: "id, due, courseId", studyBlocks: "id, start", studySessions: "id, start, courseId" });
     // New table only: the course notebook.
     this.version(8).stores({ notes: "id, courseId, updatedAt" });
+    // v9: course announcements and forum discussions (a cache of Moodle, re-fetched on sync; not in backups).
+    this.version(9).stores({ discussions: "id, courseId, modified" });
   }
 }
 
@@ -294,10 +324,10 @@ export async function setKV(key: string, value: unknown) {
  * Keys that belong to this device only and never go into a backup:
  * the vault (travels separately, and only if the user allows it), cloud handles/tokens, usage counters.
  */
-export const isDeviceLocalKey = (k: string) => /^(vault\.|cloud\.|onedrive\.|votes\.parked\.|vote\.|remind\.sent\.|backup\.|pair\.|report\.|moderation\.(event|showHidden)|admin\.)/.test(k);
+export const isDeviceLocalKey = (k: string) => /^(vault\.|cloud\.|onedrive\.|votes\.parked\.|vote\.|remind\.sent\.|backup\.|pair\.|report\.|moderation\.(event|showHidden)|admin\.|staff\.contacts\.)/.test(k);
 
 /** Current Dexie schema version; a backup from a newer app is refused instead of half-applied. */
-export const DB_VERSION = 8;
+export const DB_VERSION = 9;
 
 /* Deletions travel as tombstones (kv "deleted.<table>" = id → time), merged by union, so a
  * disconnected institution or a left group does not come back from another device's backup. */

@@ -22,7 +22,7 @@ describe("schema 6 upgrade", () => {
 
     const db = new HavrutaDB(name);
     await db.open();
-    expect(db.verno).toBe(8);
+    expect(db.verno).toBe(9);
     expect(await db.posts.count()).toBe(2);
     expect((await db.posts.get("p1"))?.upvotes).toBe(2);
     expect((await db.courses.get("c1"))?.courseHash).toBe("h1");
@@ -48,7 +48,7 @@ describe("schema 7 upgrade", () => {
 
     const db = new HavrutaDB(name);
     await db.open();
-    expect(db.verno).toBe(8);
+    expect(db.verno).toBe(9);
     expect((await db.assignments.get("a1"))?.name).toBe("HW");
     expect((await db.kv.get("grades.meta"))?.value).toEqual({ c1: { credits: 3 } });
     await db.plannerItems.put({ id: "p1", title: "Lab", due: 200, checklist: [], status: "todo", updatedAt: 1 });
@@ -74,10 +74,36 @@ describe("schema 8 upgrade", () => {
     old.close();
     const db = new HavrutaDB(name);
     await db.open();
-    expect(db.verno).toBe(8);
+    expect(db.verno).toBe(9);
     expect((await db.plannerItems.get("p1"))?.title).toBe("Lab");
     await db.notes.put({ id: "n1", courseId: "c1", title: "t", body: "b", tags: [], versions: [], createdAt: 1, updatedAt: 1 });
     expect(await db.notes.where("courseId").equals("c1").count()).toBe(1);
+    db.close();
+  });
+});
+
+describe("schema 9 upgrade", () => {
+  it("adds the discussions table and keeps notes, planner items and courses from schema 8", async () => {
+    const name = "havruta-upgrade-9";
+    const old = new Dexie(name);
+    old.version(8).stores({
+      accounts: "id, institutionId", courses: "id, accountId, courseHash", sections: "id, courseId", assignments: "id, courseId, duedate",
+      posts: "id, courseHash, courseKey, groupId, createdAt, kind", groups: "id, courseHash", outbox: "++id, kind, createdAt", kv: "key",
+      deadlines: "id, courseId, due", grades: "id, courseId", classes: "id, courseId, day",
+      studyDocs: "id, courseId", studyChunks: "id, docId, courseId", flashcards: "id, courseId, due",
+      plannerItems: "id, due, courseId", studyBlocks: "id, start", studySessions: "id, start, courseId", notes: "id, courseId, updatedAt",
+    });
+    await old.table("notes").put({ id: "n1", courseId: "c1", title: "Week 1", body: "x", tags: [], versions: [], createdAt: 1, updatedAt: 2 });
+    await old.table("plannerItems").put({ id: "p1", title: "Old HW", due: 300, checklist: [], status: "todo", updatedAt: 1 });
+    old.close();
+
+    const db = new HavrutaDB(name);
+    await db.open();
+    expect(db.verno).toBe(9);
+    expect((await db.notes.get("n1"))?.title).toBe("Week 1");
+    expect((await db.plannerItems.get("p1"))?.kind).toBeUndefined(); // old items stay homework
+    await db.discussions.put({ id: "c1:1", courseId: "c1", forumId: 1, forumName: "News", kind: "announcement", discussionId: 1, subject: "s", message: "", author: "", created: 1, modified: 1, replies: 0 });
+    expect(await db.discussions.where("courseId").equals("c1").count()).toBe(1);
     db.close();
   });
 });

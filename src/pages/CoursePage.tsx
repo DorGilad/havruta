@@ -1,5 +1,6 @@
 import { courseName } from "../courses/prefs";
 import { CourseNameButton } from "../components/CourseNameEdit";
+import { StaffContacts } from "../components/StaffContacts";
 import { isDone } from "../moodle/submission";
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { SITE_URL, whatsappUrl } from "../social/share";
@@ -26,9 +27,10 @@ import { isLocalCourse } from "../courses/local";
 import { go } from "../components/hooks";
 const NotesTab = lazy(() => import("./NotesTab").then((m) => ({ default: m.NotesTab })));
 const StaffTools = lazy(() => import("../components/StaffTools").then((m) => ({ default: m.StaffTools })));
+const Announcements = lazy(() => import("../components/Announcements"));
 const StudyTab = lazy(() => import("../components/Study").then((m) => ({ default: m.StudyTab })));
 
-type Tab = "materials" | "recordings" | "assignments" | "grades" | "feed" | "exams" | "study" | "notes" | "ai" | "staff";
+type Tab = "materials" | "recordings" | "assignments" | "forums" | "grades" | "feed" | "exams" | "study" | "notes" | "ai" | "staff";
 
 export function stripHtml(html: string) {
   return new DOMParser().parseFromString(html || "", "text/html").body.textContent?.replace(/\s+\n/g, "\n").trim() ?? "";
@@ -41,6 +43,7 @@ export function CoursePage({ courseId }: { courseId: string }) {
   const [tab, setTab] = useState<Tab>(initialTab);
   const course = useLiveQuery(() => db.courses.get(courseId), [courseId]);
   const sections = useLiveQuery(() => db.sections.where("courseId").equals(courseId).toArray(), [courseId]);
+  const unreadForums = useLiveQuery(() => db.discussions.where("courseId").equals(courseId).filter((d) => !d.read).count(), [courseId]) ?? 0;
   const recCount = useRecordingCount(courseId, sections);
   const assignments = useLiveQuery(() => db.assignments.where("courseId").equals(courseId).sortBy("duedate"), [courseId]);
   const doneCmids = useMemo(() => new Set((assignments ?? []).filter((a) => isDone(a.submissionStatus)).map((a) => a.cmid)), [assignments]);
@@ -97,6 +100,7 @@ export function CoursePage({ courseId }: { courseId: string }) {
             <h1 className="flex flex-wrap items-center gap-2 text-xl font-extrabold text-slate-900 sm:text-2xl">{courseName(course)} <CourseNameButton course={course} /> {!local && <RoleBadge role={course.role} names={course.roleNames} />}</h1>
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
               {!local && <span className="rounded-full bg-white/70 px-2 py-0.5 text-slate-700"><bdi>{course.shortname}</bdi></span>}
+              {!local && <StaffContacts courseId={courseId} />}
               {verified && <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-medium text-emerald-800" title={`${t("course.members")}: ${course.courseHash.slice(0, 10)}`}>✓ {t("course.verified")}</span>}
               {nextDue && <span className="rounded-full bg-white/70 px-2 py-0.5 text-slate-700">⏰ {t("course.nextDue", { when: timeLeftText(nextDue.duedate - Date.now() / 1000, i18n.language) })}</span>}
               {!local && <a href={whatsappUrl(t("share.courseText", { course: courseName(course), url: SITE_URL }))} target="_blank" rel="noopener noreferrer"
@@ -123,6 +127,7 @@ export function CoursePage({ courseId }: { courseId: string }) {
         { id: "materials", label: t("course.materials"), icon: "📂" },
         ...(recCount ? [{ id: "recordings" as const, label: t("rec.tab"), icon: "🎥", badge: recCount }] : []),
         { id: "assignments", label: t("course.assignments"), icon: "📝", badge: openAssignments },
+        { id: "forums", label: t("forums.tab"), icon: "📣", badge: unreadForums || undefined },
         ...(course.role !== "staff" ? [{ id: "grades" as const, label: t("course.grades"), icon: "📊", badge: newGrades || undefined }] : []),
         { id: "feed", label: t("course.feed"), icon: "💬" },
         { id: "exams", label: t("course.exams"), icon: "🗂️" },
@@ -131,6 +136,7 @@ export function CoursePage({ courseId }: { courseId: string }) {
         { id: "ai", label: t("course.ai"), icon: "✨" },
         ...(isStaff ? [{ id: "staff" as const, label: t("staffTools.tab"), icon: "🎓" }] : []),
       ]} />}
+      {tab === "forums" && <Suspense fallback={<MaterialsSkeleton />}><Announcements courseId={courseId} /></Suspense>}
       {tab === "recordings" && sections && <Recordings full courseId={courseId} moodleId={course.moodleId} sections={sections} account={account} />}
       {tab === "staff" && isStaff && <Suspense fallback={null}><StaffTools course={course} account={account} /></Suspense>}
       {tab === "materials" && (

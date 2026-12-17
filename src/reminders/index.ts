@@ -4,6 +4,7 @@
  *  - for reminders that fire even when Havruta is closed, deadlines export to the user's own calendar
  *    (.ics with alarms, or a Google Calendar link), which does the reminding.
  */
+import type { PlannerItem } from "../db/db";
 import { courseName, isHidden } from "../courses/prefs";
 import { isDone } from "../moodle/submission";
 import { db, getKV, setKV, type Assignment, type Course, type Deadline } from "../db/db";
@@ -20,6 +21,8 @@ export interface DueItem {
   /** Moodle's own date, when a personal extension moved this item (unix seconds). */
   originalDue?: number;
   overrideReason?: OverrideReason;
+  /** Something you added yourself (homework, task, meeting, exam): its planner item. */
+  personal?: { id: string; kind: NonNullable<PlannerItem["kind"]>; end?: number; allDay?: boolean; done: boolean; remindMin?: number };
 }
 
 export type OverrideReason = "miluim" | "medical" | "extension" | "personal";
@@ -123,7 +126,8 @@ export async function upcoming(days = 14, now = Date.now()): Promise<DueItem[]> 
 }
 
 /** Every deadline between two times (unix seconds), past ones included: the calendar shows whole weeks. */
-export async function dueBetween(from: number, to: number): Promise<DueItem[]> {
+/** Deadlines between two times. Finished personal items only when asked (the calendar shows them with ✓). */
+export async function dueBetween(from: number, to: number, includeDone = false): Promise<DueItem[]> {
   // Read a window wide enough to catch items whose personal date moved them into [from, to].
   const overrides = await getOverrides();
   let qFrom = from, qTo = to;
@@ -140,8 +144,12 @@ export async function dueBetween(from: number, to: number): Promise<DueItem[]> {
   // Assignments Moodle does not know about (typed in the planner) count like any other deadline.
   const name = new Map(courses.map((c) => [c.id, courseName(c)]));
   const external = (await db.plannerItems.where("due").between(qFrom, qTo, true, true).toArray())
-    .filter((p) => !p.deleted && p.status !== "done")
-    .map((p): DueItem => ({ id: plannerDueId(p.id), courseId: p.courseId ?? "", courseName: name.get(p.courseId ?? "") ?? "", name: p.title, due: p.due, kind: "external", url: "#/calendar?view=planner" }));
+    .filter((p) => !p.deleted && (includeDone || p.status !== "done"))
+    .map((p): DueItem => ({
+      id: plannerDueId(p.id), courseId: p.courseId ?? "", courseName: name.get(p.courseId ?? "") ?? "", name: p.title, due: p.due,
+      kind: p.kind && p.kind !== "homework" ? `personal-${p.kind}` : "external", url: `#/calendar?item=${encodeURIComponent(p.id)}`,
+      personal: { id: p.id, kind: p.kind ?? "homework", end: p.endAt, allDay: p.allDay, done: p.status === "done", remindMin: p.remindMin },
+    }));
   return applyOverrides([...fromMoodle, ...external].sort((a, b) => a.due - b.due), overrides, from, to);
 }
 
@@ -190,7 +198,7 @@ export async function checkReminders(t: (k: string, o?: Record<string, unknown>)
   for (const item of items) {
     const key = `remind.sent.${item.id}.${item.due}`; // a moved deadline reminds again
     const sent = new Set(await getKV<number[]>(key, []));
-    const r = dueReminder(item, s.offsets, nowSec, sent);
+    const r = dueReminder(item, item.personal?.remindMin ? [item.personal.remindMin / 60] : s.offsets, nowSec, sent);
     if (!r) continue;
     await setKV(key, [...sent, ...r.markSent]);
     await show(

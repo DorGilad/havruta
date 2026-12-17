@@ -860,7 +860,8 @@
       "assignments": "assignments",
       "calendar": "deadline calendar",
       "grades": "grades",
-      "roles": "course roles"
+      "roles": "course roles",
+      "forums": "announcements and forums"
     }
   },
   "livecal": {
@@ -976,7 +977,7 @@
   "cal": {
     "title": "Calendar",
     "import": "Import .ics",
-    "add": "Add class",
+    "add": "Weekly class",
     "edit": "Edit class",
     "addOn": "Add a class on {{day}}",
     "prev": "Previous week",
@@ -985,7 +986,7 @@
     "emptyTitle": "Build your timetable",
     "emptyBody": "Moodle doesn't know when your courses meet, so add the hours once: with \"Add class\" (you can pick several days at once), or import an .ics file from your university's catalog or schedule planner. Moodle deadlines already show here in yellow.",
     "freeDay": "Free day 🌿",
-    "hint": "Double-click an empty slot to add a class at that time. Click a class to edit it.",
+    "hint": "Click an empty slot to add a task or meeting at that time (or a weekly class from there). Drag items between days.",
     "importNone": "No weekly classes found in the file",
     "imported": "Added {{count}} classes to your timetable 🎉",
     "course": "Course",
@@ -1769,7 +1770,8 @@
     "stepPh": "A step (e.g. write the intro)",
     "steps": "{{done}}/{{total}} steps",
     "openSubmit": "Open the submission page",
-    "deleteConfirm": "Delete this assignment?"
+    "deleteConfirm": "Delete this assignment?",
+    "openWeek": "Open this week"
   },
   "focus": {
     "title": "Focus timer",
@@ -2380,5 +2382,87 @@
     "hide": "Hide this button (the links stay in Settings)",
     "title": "Got feedback, an idea, or hit a snag?",
     "body": "Quickest: a message on Instagram. If something broke, include the technical details: they contain no passwords, codes or grades."
+  },
+  "forums": {
+    "tab": "Announcements & forums",
+    "allTitle": "Course messages",
+    "emptyTitle": "No messages yet",
+    "emptyBody": "Staff announcements and course forums show up here after the next sync. If the course keeps its forums closed to apps, read them on Moodle.",
+    "filter": "Filter messages",
+    "f": {
+      "all": "All",
+      "announcement": "Staff announcements",
+      "forum": "Discussions",
+      "unread": "Unread"
+    },
+    "markAll": "Mark all as read",
+    "noneHere": "Nothing here right now.",
+    "pinned": "Pinned",
+    "staff": "Staff",
+    "replies_one": "1 reply",
+    "replies_other": "{{count}} replies",
+    "unread": "Unread",
+    "openMoodle": "Open in Moodle",
+    "loadReplies_one": "Show the reply",
+    "loadReplies_other": "Show {{count}} replies",
+    "loadFull": "Load the full discussion",
+    "loadError": "Couldn't load it. You can open it in Moodle."
+  },
+  "staffc": {
+    "title": "Course staff",
+    "count_one": "Course staff (1)",
+    "count_other": "Course staff ({{count}})",
+    "noEmail": "Your university doesn't show this email to students"
+  },
+  "pitem": {
+    "add": "Add task / event",
+    "new": "New task or event",
+    "edit": "Edit",
+    "kind": "Type",
+    "k": {
+      "homework": "Hand-in",
+      "task": "Task",
+      "meeting": "Meeting",
+      "exam": "Exam"
+    },
+    "title": "Title",
+    "ph": {
+      "homework": "e.g. Probability HW 4",
+      "task": "e.g. Print the formula sheet",
+      "meeting": "e.g. TA office hours",
+      "exam": "e.g. Physics midterm"
+    },
+    "date": "Date",
+    "allDay": "All day",
+    "start": "Start",
+    "end": "End",
+    "course": "Course",
+    "general": "General / personal",
+    "notes": "Notes",
+    "remind": "Reminder",
+    "r": {
+      "0": "Use my reminder settings",
+      "15": "15 minutes before",
+      "60": "1 hour before",
+      "1440": "1 day before"
+    },
+    "done": "Done",
+    "saved": "Saved",
+    "added": "Added to your calendar",
+    "deleted": "Deleted",
+    "weekly": "Is this a weekly class?"
+  },
+  "dnd": {
+    "moved": "Moved to {{date}}",
+    "undo": "Undo",
+    "title": "Move a Moodle deadline?",
+    "body": "\"{{name}}\" is due on the date Moodle set, and that won't change there. What should happen on {{date}}?",
+    "extend": "Personal deadline (extension)",
+    "extendHint": "You'll see it on the new date, with Moodle's date next to it.",
+    "study": "Study time for it",
+    "studyHint": "Adds 90 minutes of study on that day at 18:00.",
+    "extended": "Personal deadline set: {{date}}",
+    "planned": "Study time added on {{date}}",
+    "studyTitle": "Study: {{name}}"
   }
 }

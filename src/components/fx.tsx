@@ -123,11 +123,19 @@ export function codeStrength(code: string): number {
 }
 
 /** A friendly message that pops in at the top and fades away. Lives outside React, so it survives page changes. */
-export function toast(text: string, ms = 2600) {
+export function toast(text: string, ms = 2600, action?: { label: string; run: () => void }) {
   if (typeof document === "undefined") return;
   const el = document.createElement("div");
   el.setAttribute("role", "status");
   el.textContent = text;
+  if (action) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = action.label;
+    Object.assign(b.style, { marginInlineStart: "12px", color: "#c4d2ee", fontWeight: "700", textDecoration: "underline", background: "none", border: "0", cursor: "pointer", font: "inherit" });
+    b.onclick = () => { action.run(); el.remove(); };
+    el.append(b);
+  }
   Object.assign(el.style, {
     position: "fixed", top: "18px", left: "50%", transform: "translate(-50%, -20px)", opacity: "0", zIndex: "10000",
     background: "#273449", color: "#f6f7f9", padding: "10px 18px", borderRadius: "999px", fontWeight: "600",

@@ -66,6 +66,11 @@ export async function requestToken(siteUrl: string, username: string, password: 
   return json.token as string;
 }
 
+export interface RawDiscussion {
+  id: number; discussion: number; name?: string; subject?: string; message?: string; userfullname?: string;
+  created?: number; modified?: number; timemodified?: number; numreplies?: number | string; pinned?: boolean;
+}
+
 export class MoodleClient {
   constructor(private o: MoodleClientOptions) {}
 
@@ -159,7 +164,30 @@ export class MoodleClient {
   }
 
   enrolledUsers(courseid: number) {
-    return this.call<{ id: number; fullname: string; description?: string; roles?: { roleid: number; name: string; shortname: string }[] }[]>("core_enrol_get_enrolled_users", { courseid, options: [{ name: "userfields", value: "id,fullname,roles,description" }] });
+    return this.call<{ id: number; fullname: string; email?: string; description?: string; roles?: { roleid: number; name: string; shortname: string }[] }[]>("core_enrol_get_enrolled_users", { courseid, options: [{ name: "userfields", value: "id,fullname,email,roles,description" }] });
+  }
+
+  /** Forums of several courses at once (announcements are type "news"). */
+  forumsByCourses(courseids: number[]) {
+    return this.call<{ id: number; course: number; type: string; name: string; cmid?: number }[]>("mod_forum_get_forums_by_courses", { courseids });
+  }
+
+  /** Newest discussions of a forum. Moodle 3.7+; older sites only have the "paginated" variant. */
+  async forumDiscussions(forumid: number, perpage = 15): Promise<RawDiscussion[]> {
+    try {
+      const r = await this.call<{ discussions: RawDiscussion[] }>("mod_forum_get_forum_discussions", { forumid, sortorder: 1, page: 0, perpage });
+      return r.discussions ?? [];
+    } catch (e) {
+      if (!(e instanceof MoodleError) || !/invalidrecord|servicenotavailable|accessexception|webservice|function|not.*exist/i.test(`${e.code} ${e.message}`)) throw e;
+      const r = await this.call<{ discussions: RawDiscussion[] }>("mod_forum_get_forum_discussions_paginated", { forumid, sortby: "timemodified", sortdirection: "DESC", page: 0, perpage });
+      return r.discussions ?? [];
+    }
+  }
+
+  /** All posts of one discussion, oldest first. */
+  discussionPosts(discussionid: number) {
+    return this.call<{ posts: { id: number; parentid?: number; subject: string; message: string; timecreated: number; author?: { fullname?: string }; attachments?: { filename: string; fileurl: string; mimetype?: string }[] }[] }>(
+      "mod_forum_get_discussion_posts", { discussionid, sortby: "created", sortdirection: "ASC" });
   }
 
   /** My own profile in several courses at once, including my roles there. */
