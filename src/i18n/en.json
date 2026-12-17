@@ -344,7 +344,8 @@
       "checks": "Checks",
       "advanced": "Advanced",
       "data": "Data",
-      "outbox": "Waiting to send"
+      "outbox": "Waiting to send",
+      "storage": "Storage on this device"
     },
     "proxyHttps": "The address must start with https://. Any other address is ignored.",
     "proxyWarn": "A proxy sees every request that passes through it, including your Moodle token. Use only a personal proxy of your own, never someone else’s.",
@@ -2040,5 +2041,44 @@
       "announcement": "Office hours for {{course}}: {{days}}, {{start}}–{{end}}, {{place}}.{{slot}}",
       "slotNote": " {{min}}-minute slots."
     }
+  },
+  "crash": {
+    "title": "Something went wrong on this page",
+    "body": "Your data is saved on this device and was not deleted. Reload, and if it happens again, save a backup first.",
+    "reload": "Reload",
+    "backup": "Save an encrypted backup",
+    "copy": "Copy error details (anonymous)",
+    "clearCache": "Clear cache only",
+    "home": "Back to the dashboard",
+    "backupPrompt": "A password for the backup file (at least 8 characters). You'll need it to restore.",
+    "backupWeak": "Too short: at least 8 characters.",
+    "backupDone": "The backup was downloaded.",
+    "backupFailed": "Backup failed:",
+    "copied": "Copied, without names, tokens or grades.",
+    "clearConfirm": "Clear the site cache and reload? Courses, grades, notes and the vault stay."
+  },
+  "update": {
+    "ready": "A new version of Havruta is ready.",
+    "reload": "Reload now",
+    "later": "Later"
+  },
+  "storage": {
+    "title": "Storage on this device",
+    "used": "{{used}} used of {{quota}} the browser allows",
+    "part": {
+      "rag": "Text from files (search and AI)",
+      "versions": "Older note versions",
+      "caches": "Site cache",
+      "rest": "Everything else (courses, grades, posts…)"
+    },
+    "safe": "Cleaning here never touches grades, notes, courses or the vault.",
+    "clearCache": "Clear the site cache",
+    "clearRag": "Delete text from files",
+    "clearCacheConfirm": "Clear the site cache? It downloads again on the next load; until then some pages may not open offline.",
+    "clearRagConfirm": "Delete the text saved from files you added for search and AI? Cards and notes stay, but you'll need to add the files again to ask about them.",
+    "typeToConfirm": "To confirm, type: {{word}}",
+    "confirmWord": "delete",
+    "cacheCleared": "Cache cleared.",
+    "ragCleared": "Text from files deleted."
   }
 }

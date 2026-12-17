@@ -1,12 +1,12 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { registerSW } from "virtual:pwa-register";
 import "./index.css";
 import i18n from "i18next";
 import { i18nReady, setLanguage } from "./i18n";
 import { vault } from "./crypto/vault";
 import { linkTabs } from "./sync/tabs";
 import App from "./App";
+import { startServiceWorker } from "./pwa/update";
 import { startOutbox } from "./sync/outbox";
 import { handleOAuthReturn } from "./cloud/pkce";
 import { isMsalReturn } from "./cloud/msalReturn";
@@ -21,7 +21,7 @@ watchLook();
 if (isMsalReturn()) {
   import("@azure/msal-browser/redirect-bridge").then((m) => m.broadcastResponseToMainFrame()).catch((e) => console.error(e));
 } else if (!handleOAuthReturn()) {
-  registerSW({ immediate: true });
+  startServiceWorker();
   startOutbox();
   // Several open tabs act as one: lock together, switch language together.
   void i18nReady.then(() => linkTabs({

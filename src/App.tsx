@@ -26,6 +26,8 @@ const AdminSetup = lazy(() => import("./pages/AdminPage").then((m) => ({ default
 import { AdSlot } from "./ads/AdSlot";
 import { startReminders } from "./reminders";
 import { AnimatedLogo } from "./components/fx";
+import { ErrorBoundary } from "./components/ErrorBoundary";
+import { UpdateBanner } from "./components/UpdateBanner";
 import { InstallBanner } from "./components/InstallBanner";
 import { DemoBanner } from "./components/DemoBanner";
 import { isDemo } from "./demo/mode";
@@ -183,12 +185,15 @@ export default function App() {
       <DemoBanner />
       {palette && <Suspense fallback={null}><CommandPalette onClose={closePalette} /></Suspense>}
       {unlocked && <div className="pt-4"><InstallBanner /></div>}
+      <UpdateBanner />
       {unlocked && <AnnouncementBanner />}
       {unlocked && <LockNotice />}
       <main className="mx-auto max-w-6xl px-4 py-6">
-        <Suspense fallback={<PageSkeleton />}>
-          <div key={route.join("/")} className="animate-fade-up [animation-duration:.35s]">{page}</div>
-        </Suspense>
+        <ErrorBoundary resetKey={route.join("/")}>
+          <Suspense fallback={<PageSkeleton />}>
+            <div key={route.join("/")} className="animate-fade-up [animation-duration:.35s]">{page}</div>
+          </Suspense>
+        </ErrorBoundary>
       </main>
       {unlocked && (
         <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md sm:hidden" aria-label={t("nav.main")}>

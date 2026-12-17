@@ -3,9 +3,9 @@
 <!-- RESUME_HERE -->
 **RESUME_HERE**
 - Phase: 4 (hardening)
-- Phase 4 next: 4.2 error boundaries, storage meter, update prompt
+- Phase 4 next: 4.3 logical CSS sweep
 - Tests: 268 passed
-- Initial bundle: JS 455.2 KB raw / 143.8 KB gzip · CSS 80.1 KB raw / 14.9 KB gzip (`npm run check:bundle`)
+- Initial bundle: JS 461.5 KB raw / 145.6 KB gzip · CSS 80.2 KB raw / 14.9 KB gzip (`npm run check:bundle`)
 - Last commit: see git log
 - Push policy for this run: commit only, no push (the run's instructions say not to push unless asked)
 <!-- /RESUME_HERE -->
@@ -66,7 +66,7 @@ Gaps found:
 
 ## Phase 4: hardening
 - [x] 4.1 Multi-tab (`src/sync/tabs.ts`): BroadcastChannel (storage-event fallback) locks every tab when one locks and passes language changes on (theme and density already followed through localStorage); cloud sync and outbox sending run under Web Locks (localStorage lease fallback, in-page queue when there is no storage), auto-sync skips when another tab is syncing. Two real tabs: language and lock follow.
-- [ ] 4.2 Error boundaries, storage meter + safe cache clean, PWA update prompt
+- [x] 4.2 `ErrorBoundary` around every page (resets on navigation): reload, encrypted emergency backup, anonymous details (scrubbed), clear cache only. Storage card in Settings (`navigator.storage.estimate()` + per-part sizes; clear cache; delete file text with a typed confirmation; never grades, notes or the vault). PWA switched to `registerType: "prompt"`: a banner offers the new version instead of reloading mid-work; checks for updates hourly. Browser check: a corrupted note shows the recovery screen inside the app frame and navigation recovers.
 - [ ] 4.3 Logical CSS properties sweep
 - [ ] 4.4 Security sweep (href validation, postMessage, JSON.parse), npm audit
 - [ ] 4.5 Accessibility: skip link, landmarks, focus traps, live regions
