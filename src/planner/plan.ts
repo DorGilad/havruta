@@ -54,6 +54,14 @@ export interface PlanResult { blocks: Planned[]; short: { taskId: string; hours:
 
 const minutes = (hhmm: string) => { const [h, m] = hhmm.split(":").map(Number); return (h || 0) * 60 + (m || 0); };
 const dayStart = (t: number) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+/** A local clock time (minutes after midnight) on the date of `day`. Not midnight + minutes, so days when the clock changes stay right. */
+export function atLocal(day: Date | number, min: number): number {
+  const x = new Date(day); x.setHours(Math.floor(min / 60), min % 60, 0, 0); return x.getTime();
+}
+/** The same local clock time `n` calendar days later (a day is not always 24 hours). */
+export function shiftDays(t: number, n: number): number {
+  const x = new Date(t); x.setDate(x.getDate() + n); return x.getTime();
+}
 const overlaps = (a: Busy, b: Busy) => a.start < b.end && b.start < a.end;
 
 /** Every free session slot in the planning range, earliest first. */
@@ -66,7 +74,7 @@ export function freeSlots(o: PlanOptions): Busy[] {
     const base = new Date(dayStart(o.from));
     base.setDate(base.getDate() + d);
     if (o.freeDays.includes(base.getDay())) continue;
-    const open = base.getTime() + ws * 60_000, close = base.getTime() + we * 60_000;
+    const open = atLocal(base, ws), close = atLocal(base, we);
     for (let s = open; s + len <= close; s += step) {
       const slot = { start: s, end: s + len };
       if (slot.start < o.from) continue;

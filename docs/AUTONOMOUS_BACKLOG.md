@@ -4,7 +4,7 @@
 **RESUME_HERE**
 - Phase: 6 (polish)
 - Phase 6 next: more polish if time allows (dates/DST edge cases, empty states); otherwise the final report
-- Tests: 274 passed
+- Tests: 277 passed
 - Initial bundle: JS 465.6 KB raw / 146.9 KB gzip · CSS 81.0 KB raw / 15.0 KB gzip (`npm run check:bundle`) (`npm run check:bundle`)
 - Last commit: see git log
 - Push policy for this run: commit only, no push (the run's instructions say not to push unless asked)
@@ -88,5 +88,6 @@ Gaps found:
 
 ## Phase 6: polish
 - [x] Plural of "tries" in cram mode (Hebrew one/two/many).
+- [x] Clock-change bug (Israel daylight saving): study windows and weekly classes were "midnight + minutes", so on the change day an 18:00 window came out at 19:00; the 14-day view stepped by 24 hours, so after the autumn change its days shifted. Now `atLocal` sets the clock time on the date and `shiftDays` moves by calendar days (`src/planner/plan.ts`). `tests/plannerDst.test.ts` runs in Asia/Jerusalem around 26 March and 31 October 2027 (failed before the fix). Calendar exports were already in UTC and are unaffected.
 - [x] Keyboard shortcuts: `g` + d/c/g/r/f/s and `?` for a help window (focus trap, Esc). Uses the physical key, so it works on a Hebrew layout; off while typing in a field. Tests in `tests/keys.test.ts`; checked in a browser.
 

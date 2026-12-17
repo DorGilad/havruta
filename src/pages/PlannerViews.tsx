@@ -5,12 +5,12 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { db, getKV, setKV, type ClassSlot, type Course, type PlannerItem, type StudyBlock } from "../db/db";
 import { dueBetween, plannerDueId, type DueItem } from "../reminders";
 import { addDays, toMin, weekStart } from "../calendar/timetable";
-import { MS, crunches, examClashes, schedule, type Planned } from "../planner/plan";
+import { MS, atLocal, shiftDays, crunches, examClashes, schedule, type Planned } from "../planner/plan";
 import { Alert, Button, Card, Field, Input, Select } from "../components/ui";
 import { MODULE_ICON } from "../components/look";
 import { toast } from "../components/fx";
 
-const { H, DAY } = MS;
+const { H } = MS;
 const dayKey = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
 const startOfDay = (t: number) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
 const safeUrl = (u: string) => { try { const x = new URL(u); return x.protocol === "https:" ? x.toString() : ""; } catch { return ""; } };
@@ -20,7 +20,7 @@ export function expandClasses(classes: ClassSlot[], from: number, days: number) 
   const out: { start: number; end: number; c: ClassSlot }[] = [];
   for (let i = 0; i <= days; i++) {
     const d = new Date(startOfDay(from)); d.setDate(d.getDate() + i);
-    for (const c of classes) if (!c.deleted && c.day === d.getDay()) out.push({ start: d.getTime() + toMin(c.start) * 60_000, end: d.getTime() + toMin(c.end) * 60_000, c });
+    for (const c of classes) if (!c.deleted && c.day === d.getDay()) out.push({ start: atLocal(d, toMin(c.start)), end: atLocal(d, toMin(c.end)), c });
   }
   return out;
 }
@@ -57,7 +57,7 @@ export function MonthView({ anchor, onPickDay }: { anchor: Date; onPickDay: (d: 
   const blocks = useLiveQuery(() => db.studyBlocks.where("start").between(gridStart.getTime(), addDays(gridStart, 42).getTime()).toArray(), [gridStart.getTime()]) ?? [];
   const today = dayKey(Date.now());
   const crunchDays = new Set(crunches(due.map((d) => ({ id: d.id, due: d.due * 1000 }))).flatMap((c) => {
-    const out: string[] = []; for (let x = startOfDay(c.start); x <= c.end; x += DAY) out.push(dayKey(x)); return out;
+    const out: string[] = []; for (let x = startOfDay(c.start); x <= c.end; x = shiftDays(x, 1)) out.push(dayKey(x)); return out;
   }));
   return (
     <div className="space-y-3">
@@ -91,12 +91,12 @@ export function MonthView({ anchor, onPickDay }: { anchor: Date; onPickDay: (d: 
 export function AgendaView({ courses }: { courses: Course[] }) {
   const { t, i18n } = useTranslation();
   const from = startOfDay(Date.now());
-  const to = from + 14 * DAY;
+  const to = shiftDays(from, 14);
   const due = useDue(from, to);
   const classes = useLiveQuery(() => db.classes.toArray(), []) ?? [];
   const blocks = (useLiveQuery(() => db.studyBlocks.where("start").between(from, to).toArray(), [from]) ?? []).filter((b) => !b.deleted);
   const name = (id?: string) => courses.find((c) => c.id === id)?.fullname ?? "";
-  const days = Array.from({ length: 14 }, (_, i) => from + i * DAY);
+  const days = Array.from({ length: 14 }, (_, i) => shiftDays(from, i));
   const time = (ms: number) => new Date(ms).toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" });
   const cls = expandClasses(classes, from, 14);
   return (
@@ -133,7 +133,7 @@ export function PlannerPanel({ courses }: { courses: Course[] }) {
   const [preview, setPreview] = useState<{ blocks: Planned[]; short: { taskId: string; hours: number }[] } | null>(null);
   const [due, setDue] = useState<DueItem[]>([]);
   const now = Date.now();
-  useEffect(() => { void dueBetween(Math.floor(now / 1000), Math.floor((now + 14 * DAY) / 1000)).then(setDue); }, [items.length, JSON.stringify(estimates)]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void dueBetween(Math.floor(now / 1000), Math.floor(shiftDays(now, 14) / 1000)).then(setDue); }, [items.length, JSON.stringify(estimates)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const hoursFor = (d: DueItem) => {
     const ext = items.find((p) => plannerDueId(p.id) === d.id);
@@ -164,7 +164,7 @@ export function PlannerPanel({ courses }: { courses: Course[] }) {
     const future = await db.studyBlocks.where("start").above(at).toArray();
     await db.studyBlocks.bulkPut(future.map((b) => ({ ...b, deleted: true, updatedAt: at })));
   }
-  const move = (i: number, days: number) => preview && setPreview({ ...preview, blocks: preview.blocks.map((b, j) => (j === i ? { ...b, start: b.start + days * DAY, end: b.end + days * DAY } : b)).sort((a, b) => a.start - b.start) });
+  const move = (i: number, days: number) => preview && setPreview({ ...preview, blocks: preview.blocks.map((b, j) => (j === i ? { ...b, start: shiftDays(b.start, days), end: shiftDays(b.end, days) } : b)).sort((a, b) => a.start - b.start) });
   const drop = (i: number) => preview && setPreview({ ...preview, blocks: preview.blocks.filter((_, j) => j !== i) });
 
   return (
