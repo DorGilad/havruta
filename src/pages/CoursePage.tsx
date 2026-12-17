@@ -19,6 +19,8 @@ import { kindOf } from "../study/extract";
 
 import { Recordings, useRecordingCount } from "../components/Recordings";
 import { CourseGroups } from "../components/CourseGroups";
+import { isLocalCourse } from "../courses/local";
+import { go } from "../components/hooks";
 const NotesTab = lazy(() => import("./NotesTab").then((m) => ({ default: m.NotesTab })));
 const StaffTools = lazy(() => import("../components/StaffTools").then((m) => ({ default: m.StaffTools })));
 const StudyTab = lazy(() => import("../components/Study").then((m) => ({ default: m.StudyTab })));
@@ -32,7 +34,7 @@ export function stripHtml(html: string) {
 export function CoursePage({ courseId }: { courseId: string }) {
   const { t, i18n } = useTranslation();
   const params = new URLSearchParams(location.hash.split("?")[1]);
-  const initialTab = (params.get("tab") as Tab) || "materials";
+  const initialTab = (params.get("tab") as Tab) || (courseId.startsWith("local:") ? "notes" : "materials");
   const [tab, setTab] = useState<Tab>(initialTab);
   const course = useLiveQuery(() => db.courses.get(courseId), [courseId]);
   const sections = useLiveQuery(() => db.sections.where("courseId").equals(courseId).toArray(), [courseId]);
@@ -49,12 +51,14 @@ export function CoursePage({ courseId }: { courseId: string }) {
     return db.posts.where("courseHash").equals(c.courseHash).filter((p) => p.kind === "question" && !p.groupId && !p.hidden).toArray();
   }, [courseId]);
 
-  useEffect(() => { verifyMembership(courseId).then(setVerified); void refreshStaffRoster(courseId); }, [courseId]);
+  // A personal course has no Moodle behind it: nothing to verify or sync.
+  const local = courseId.startsWith("local:");
+  useEffect(() => { if (local) return; verifyMembership(courseId).then(setVerified); void refreshStaffRoster(courseId); }, [courseId, local]);
   // Fetch the materials once when a course has none yet; never again on the same visit (a course with no
   // sections would otherwise sync over and over).
   const autoSynced = useRef("");
   useEffect(() => {
-    if (sections && sections.length === 0 && navigator.onLine && autoSynced.current !== courseId) { autoSynced.current = courseId; void refresh(); }
+    if (!local && sections && sections.length === 0 && navigator.onLine && autoSynced.current !== courseId) { autoSynced.current = courseId; void refresh(); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sections?.length, courseId]);
 
@@ -85,23 +89,32 @@ export function CoursePage({ courseId }: { courseId: string }) {
         <div className="relative flex flex-wrap items-start gap-4">
           <CourseAvatar course={course} size={48} />
           <div className="min-w-0 flex-1 pe-10 sm:pe-0">
-            <h1 className="flex flex-wrap items-center gap-2 text-xl font-extrabold text-slate-900 sm:text-2xl">{course.fullname} <RoleBadge role={course.role} names={course.roleNames} /></h1>
+            <h1 className="flex flex-wrap items-center gap-2 text-xl font-extrabold text-slate-900 sm:text-2xl">{course.fullname} {!local && <RoleBadge role={course.role} names={course.roleNames} />}</h1>
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
-              <span className="rounded-full bg-white/70 px-2 py-0.5 text-slate-700"><bdi>{course.shortname}</bdi></span>
+              {!local && <span className="rounded-full bg-white/70 px-2 py-0.5 text-slate-700"><bdi>{course.shortname}</bdi></span>}
               {verified && <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-medium text-emerald-800" title={`${t("course.members")}: ${course.courseHash.slice(0, 10)}`}>✓ {t("course.verified")}</span>}
               {nextDue && <span className="rounded-full bg-white/70 px-2 py-0.5 text-slate-700">⏰ {t("course.nextDue", { when: timeLeftText(nextDue.duedate - Date.now() / 1000, i18n.language) })}</span>}
-              <a href={whatsappUrl(t("share.courseText", { course: course.fullname, url: SITE_URL }))} target="_blank" rel="noopener noreferrer"
-                className="rounded-full bg-white/70 px-2 py-0.5 font-medium text-emerald-800 hover:bg-white">💬 {t("share.whatsappCourse")}</a>
+              {!local && <a href={whatsappUrl(t("share.courseText", { course: course.fullname, url: SITE_URL }))} target="_blank" rel="noopener noreferrer"
+                className="rounded-full bg-white/70 px-2 py-0.5 font-medium text-emerald-800 hover:bg-white">💬 {t("share.whatsappCourse")}</a>}
+              {isLocalCourse(course) && <span className="rounded-full bg-white/70 px-2 py-0.5 text-slate-700">📒 {t("local.badge")}</span>}
+              {isLocalCourse(course) && <button type="button" className="rounded-full bg-white/70 px-2 py-0.5 text-red-700 hover:bg-white" onClick={async () => {
+                if (!confirm(t("local.deleteConfirm", { name: course.fullname }))) return;
+                const { deleteLocalCourse } = await import("../courses/local"); await deleteLocalCourse(course.id); go("");
+              }}>🗑 {t("local.delete")}</button>}
             </div>
           </div>
-          <Button variant="subtle" className="absolute -top-1 -end-1 !bg-white/80 !px-2.5 backdrop-blur sm:static sm:!px-3.5" onClick={refresh} disabled={busy} title={t("course.refresh")}>
+          {!isLocalCourse(course) && <Button variant="subtle" className="absolute -top-1 -end-1 !bg-white/80 !px-2.5 backdrop-blur sm:static sm:!px-3.5" onClick={refresh} disabled={busy} title={t("course.refresh")}>
             <span aria-hidden className={busy ? "inline-block animate-spin" : ""}>🔄</span>
             <span className="sr-only sm:not-sr-only">{busy ? t("common.syncing") : t("course.refresh")}</span>
-          </Button>
+          </Button>}
         </div>
       </header>
       {err && <Alert tone="error">{err}</Alert>}
-      <Tabs value={tab} onChange={setTab} items={[
+      {isLocalCourse(course) ? <Tabs value={tab} onChange={setTab} items={[
+        { id: "notes", label: t("course.notes"), icon: "📓" },
+        { id: "study", label: t("course.study"), icon: "📚" },
+        { id: "ai", label: t("course.ai"), icon: "✨" },
+      ]} /> : <Tabs value={tab} onChange={setTab} items={[
         { id: "materials", label: t("course.materials"), icon: "📂" },
         ...(recCount ? [{ id: "recordings" as const, label: t("rec.tab"), icon: "🎥", badge: recCount }] : []),
         { id: "assignments", label: t("course.assignments"), icon: "📝", badge: openAssignments },
@@ -112,7 +125,7 @@ export function CoursePage({ courseId }: { courseId: string }) {
         { id: "notes", label: t("course.notes"), icon: "📓" },
         { id: "ai", label: t("course.ai"), icon: "✨" },
         ...(isStaff ? [{ id: "staff" as const, label: t("staffTools.tab"), icon: "🎓" }] : []),
-      ]} />
+      ]} />}
       {tab === "recordings" && sections && <Recordings full courseId={courseId} moodleId={course.moodleId} sections={sections} account={account} />}
       {tab === "staff" && isStaff && <Suspense fallback={null}><StaffTools course={course} account={account} /></Suspense>}
       {tab === "materials" && (

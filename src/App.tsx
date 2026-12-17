@@ -24,6 +24,7 @@ const JoinGroup = lazy(() => import("./pages/JoinGroup").then((m) => ({ default:
 const AdminPage = lazy(() => import("./pages/AdminPage").then((m) => ({ default: m.AdminPage })));
 // A shared study item (#/s/...): its own chunk, opened with no PIN and no Moodle.
 const GuestView = lazy(() => import("./share/GuestView"));
+const ImportDialog = lazy(() => import("./share/ImportDialog"));
 const AdminSetup = lazy(() => import("./pages/AdminPage").then((m) => ({ default: m.AdminSetup })));
 import { AdSlot } from "./ads/AdSlot";
 import { startReminders } from "./reminders";
@@ -42,6 +43,7 @@ const CommandPalette = lazy(() => import("./components/CommandPalette"));
 const PairReceive = lazy(() => import("./components/Pairing").then((m) => ({ default: m.PairReceive })));
 import { Alert } from "./components/ui";
 import { capturePairLink, pendingPair } from "./moodle/pairing";
+import { pendingPayload } from "./share/pending";
 
 // A #pair= link from another device's QR code: keep it for this tab and clean the address bar.
 capturePairLink();
@@ -52,6 +54,9 @@ export default function App() {
   const online = useOnline();
   const queued = useLiveQuery(() => db.outbox.count(), []) ?? 0;
   const route = useRoute();
+  // A shared item waiting to be saved ("Save to my Havruta"): offered once the app is unlocked.
+  const [importing, setImporting] = useState(false);
+  useEffect(() => { if (unlocked && route[0] !== "s" && pendingPayload()) setImporting(true); }, [unlocked, route[0]]); // eslint-disable-line react-hooks/exhaustive-deps
   const [invite, setInvite] = useState<Group | null>(() => parseInvite(location.hash));
   const [pair, setPair] = useState(() => pendingPair());
 
@@ -189,6 +194,7 @@ export default function App() {
       </header>
       <DemoBanner />
       {palette && <Suspense fallback={null}><CommandPalette onClose={closePalette} /></Suspense>}
+      {importing && unlocked && <Suspense fallback={null}><ImportDialog onDone={() => setImporting(false)} /></Suspense>}
       {unlocked && <Shortcuts />}
       {unlocked && <div className="pt-4"><InstallBanner /></div>}
       <UpdateBanner />

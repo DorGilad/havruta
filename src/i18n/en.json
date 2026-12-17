@@ -2222,5 +2222,32 @@
     "saved": "Quiz saved",
     "fix": "The marked questions need text, a correct answer, or at least two options.",
     "needName": "Give the quiz a name to save it."
+  },
+  "local": {
+    "title": "Personal courses",
+    "add": "New personal course",
+    "name": "Course name",
+    "namePh": "e.g. Calculus 1 or English for the exam",
+    "create": "Create",
+    "badge": "personal course (no Moodle)",
+    "delete": "Delete",
+    "deleteConfirm": "Delete \"{{name}}\" with its notes, flashcards and quizzes?",
+    "withoutTitle": "Without Moodle",
+    "withoutBody": "You can use Havruta without connecting Moodle: create a personal course and use notes, cheat sheets, flashcards, quizzes, the planner and the grade calculator. Everything stays on this device, and you can connect Moodle any time.",
+    "importFile": "Import a file someone sent me",
+    "badFile": "This is not a Havruta share file (.havruta.json).",
+    "connectLater": "You can connect Moodle any time; your personal courses stay as they are.",
+    "connectLink": "Connect Moodle"
+  },
+  "importItem": {
+    "title": "Save to my Havruta",
+    "where": "Which course?",
+    "newCourse": "New personal course",
+    "newName": "Name of the new course",
+    "save": "Save",
+    "done": "Saved: {{n}} items ({{kind}})",
+    "failed": "Saving failed. Try again.",
+    "items": "{{n}} items",
+    "demo": "This is demo mode: what you save here is deleted when you leave. To keep it, leave the demo and open the link again."
   }
 }

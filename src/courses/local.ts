@@ -1,0 +1,36 @@
+/**
+ * Personal courses: subjects a student creates without Moodle. They live in the same courses table under the
+ * account id "local", so notes, flashcards, quizzes, the planner and grades all work with them unchanged.
+ * Their social room id is random, so a personal course never meets anyone else's feed.
+ */
+import { addTombstone, db, setKV, type Course } from "../db/db";
+
+export const LOCAL_ACCOUNT = "local";
+export const isLocalCourse = (c: Pick<Course, "accountId"> | undefined | null) => c?.accountId === LOCAL_ACCOUNT;
+
+const randomHex = (n: number) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, "0")).join("");
+
+export function newLocalCourse(name: string, now = Date.now()): Course {
+  const fullname = name.trim().slice(0, 120);
+  if (!fullname) throw new Error("NO_NAME");
+  const moodleId = now * 1000 + (crypto.getRandomValues(new Uint16Array(1))[0] % 1000);
+  return { id: `${LOCAL_ACCOUNT}:${moodleId}`, accountId: LOCAL_ACCOUNT, moodleId, shortname: fullname.slice(0, 40), fullname, courseHash: randomHex(32), role: "student", lastSync: now };
+}
+
+export async function createLocalCourse(name: string): Promise<Course> {
+  const c = newLocalCourse(name);
+  await db.courses.put(c);
+  return c;
+}
+
+/** Delete a personal course and what was made in it. Notes are marked deleted (so backups agree), cards removed. */
+export async function deleteLocalCourse(id: string, now = Date.now()) {
+  if (!id.startsWith(`${LOCAL_ACCOUNT}:`)) throw new Error("NOT_LOCAL");
+  await db.transaction("rw", [db.courses, db.notes, db.flashcards, db.kv], async () => {
+    await db.courses.delete(id);
+    await db.notes.where("courseId").equals(id).modify({ deleted: true, updatedAt: now });
+    await db.flashcards.where("courseId").equals(id).delete();
+    await setKV(`study.savedQuizzes.${id}`, []);
+    await addTombstone("courses", id, now);
+  });
+}

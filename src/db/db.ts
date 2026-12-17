@@ -301,12 +301,12 @@ export const DB_VERSION = 8;
 
 /* Deletions travel as tombstones (kv "deleted.<table>" = id → time), merged by union, so a
  * disconnected institution or a left group does not come back from another device's backup. */
-const TOMB = (table: "accounts" | "groups") => `deleted.${table}`;
-export async function addTombstone(table: "accounts" | "groups", id: string, at = Date.now()) {
+const TOMB = (table: "accounts" | "groups" | "courses") => `deleted.${table}`;
+export async function addTombstone(table: "accounts" | "groups" | "courses", id: string, at = Date.now()) {
   const cur = await getKV<Record<string, number>>(TOMB(table), {});
   await setKV(TOMB(table), { ...cur, [id]: at });
 }
-async function tombstones(table: "accounts" | "groups") { return getKV<Record<string, number>>(TOMB(table), {}); }
+async function tombstones(table: "accounts" | "groups" | "courses") { return getKV<Record<string, number>>(TOMB(table), {}); }
 
 /** Stable JSON (sorted keys) so the integrity hash does not depend on key order. */
 function stable(v: unknown): string {
@@ -362,7 +362,7 @@ export async function importSnapshot(raw: Snapshot) {
   await db.transaction("rw", [db.accounts, db.courses, db.sections, db.assignments, db.posts, db.groups, db.kv, db.classes, db.flashcards, db.plannerItems, db.studyBlocks, db.studySessions, db.notes], async () => {
     // Tombstones first (union of both sides), so deleted rows are skipped below.
     const deleted: Record<string, Record<string, number>> = {};
-    for (const table of ["accounts", "groups"] as const) {
+    for (const table of ["accounts", "groups", "courses"] as const) {
       const remote = (s.kv.find((r) => r.key === TOMB(table))?.value ?? {}) as Record<string, number>;
       const merged = { ...remote, ...(await tombstones(table)) };
       for (const [id, at] of Object.entries(remote)) merged[id] = Math.max(at, merged[id] ?? 0);
@@ -376,6 +376,7 @@ export async function importSnapshot(raw: Snapshot) {
     }
     // Older backups have no flashcards. Newest review wins.
     for (const c of (s.flashcards ?? []).filter(sane)) {
+      if (deleted.courses[c.courseId] >= c.updatedAt) continue; // its personal course was deleted
       const cur = await db.flashcards.get(c.id);
       if (!cur || cur.updatedAt < c.updatedAt) await db.flashcards.put(c);
     }
@@ -397,7 +398,8 @@ export async function importSnapshot(raw: Snapshot) {
     for (const x of (s.studySessions ?? []).filter(sane)) if (!(await db.studySessions.get(x.id))) await db.studySessions.put(x);
     // A deletion wins over rows created before it; connecting again (newer createdAt) wins over the deletion.
     await db.accounts.bulkPut(s.accounts.filter((a) => !(deleted.accounts[a.id] >= a.createdAt)));
-    await db.courses.bulkPut(s.courses);
+    // Deleted personal courses stay deleted (a newer copy, synced after the deletion, wins).
+    await db.courses.bulkPut(s.courses.filter((c) => !(deleted.courses[c.id] >= c.lastSync)));
     await db.sections.bulkPut(s.sections);
     await db.assignments.bulkPut(s.assignments);
     for (const p of s.posts) {

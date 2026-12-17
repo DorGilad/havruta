@@ -15,6 +15,8 @@ import { AuthExpiredError } from "../moodle/client";
 import { startReconnect, syncErrorText } from "../components/syncErrors";
 import { timeLeftText, upcoming, type DueItem } from "../reminders";
 import type { Course } from "../db/db";
+import { isLocalCourse } from "../courses/local";
+import { AddLocalCourse, ImportFileButton } from "../components/PersonalCourses";
 
 export function Dashboard() {
   const { t, i18n } = useTranslation();
@@ -56,8 +58,9 @@ export function Dashboard() {
     if (autoRan.current || !accounts?.length || !courses || !navigator.onLine) return;
     autoRan.current = true;
     void (async () => {
-      const undetected = courses.some((c) => !c.role || c.role === "unknown");
-      const stale = courses.length === 0 || courses.every((c) => Date.now() - c.lastSync > 6 * 3600_000);
+      const moodle = courses.filter((c) => !isLocalCourse(c)); // personal courses never sync
+      const undetected = moodle.some((c) => !c.role || c.role === "unknown");
+      const stale = moodle.length === 0 || moodle.every((c) => Date.now() - c.lastSync > 6 * 3600_000);
       const newVersion = (await getKV<string>("app.syncedVersion", "")) !== __APP_VERSION__;
       if (undetected || stale || newVersion) await syncAll(true);
     })();
@@ -68,7 +71,8 @@ export function Dashboard() {
   const hello = name ? t(`dash.greeting.${greetingKey()}`, { name }) : t(`dash.greetingNoName.${greetingKey()}`);
   const today = new Intl.DateTimeFormat(lang === "he" ? "he-IL" : "en-GB", { weekday: "long", day: "numeric", month: "long" }).format(new Date());
 
-  if (accounts.length === 0) {
+  const local = (courses ?? []).filter(isLocalCourse);
+  if (accounts.length === 0 && !local.length) {
     return (
       <div className="mx-auto max-w-xl space-y-5 text-center">
         <div>
@@ -81,6 +85,12 @@ export function Dashboard() {
           <p className="text-slate-600">{t("dash.noAccounts")}</p>
           <Button onClick={() => go("connect")} className="shine !rounded-full !px-6 !py-3 text-base">{t("dash.connect")}</Button>
           <p className="text-xs text-slate-500">{t("dash.emptyHint")}</p>
+        </Card>
+        <Card className="space-y-3 text-start">
+          <h2 className="font-bold">📒 {t("local.withoutTitle")}</h2>
+          <p className="text-sm text-slate-600">{t("local.withoutBody")}</p>
+          <AddLocalCourse primary />
+          <ImportFileButton />
         </Card>
       </div>
     );
@@ -110,15 +120,15 @@ export function Dashboard() {
               <div className="min-w-0 flex-1">
                 <div className="flex items-start justify-between gap-2">
                   <div className="font-semibold leading-snug group-hover:text-brand-700">{c.fullname}</div>
-                  <RoleBadge role={c.role} names={c.roleNames} />
+                  {!isLocalCourse(c) && <RoleBadge role={c.role} names={c.roleNames} />}
                 </div>
                 {newGradeCourses.has(c.id) && <div className="mt-1 inline-flex animate-pop items-center gap-1 rounded-full bg-amber-400 px-2 py-0.5 text-[11px] font-bold text-brand-800">📊 {t("grades.newOnCard")}</div>}
-                <div className="mt-0.5 text-xs text-slate-500"><bdi>{c.shortname}</bdi></div>
+                {!isLocalCourse(c) && <div className="mt-0.5 text-xs text-slate-500"><bdi>{c.shortname}</bdi></div>}
                 {next ? (
                   <div className={`mt-2 inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-xs ${next.due - nowSec < 86400 ? "bg-red-50 text-red-700" : next.due - nowSec < 3 * 86400 ? "bg-amber-50 text-amber-800" : "bg-slate-100 text-slate-600"}`}>
                     ⏰ <span className="truncate">{next.name}</span> · {timeLeftText(next.due - nowSec, lang)}
                   </div>
-                ) : (
+                ) : isLocalCourse(c) ? <div className="mt-2 text-xs text-slate-400">📒 {t("local.badge")}</div> : (
                   <div className="mt-2 text-xs text-slate-400">{t("dash.lastSync", { date: formatDate(c.lastSync, lang) })}</div>
                 )}
               </div>
@@ -139,9 +149,9 @@ export function Dashboard() {
         </div>
         <div className="grid grid-cols-2 gap-2 sm:flex">
           <Button variant="subtle" onClick={() => go("connect")}>＋ {t("dash.connectShort")}</Button>
-          <Button onClick={() => syncAll()} disabled={busy}>
+          {accounts.length > 0 && <Button onClick={() => syncAll()} disabled={busy}>
             <span aria-hidden className={busy ? "inline-block animate-spin" : ""}>🔄</span>{busy ? t("common.syncing") : t("dash.syncAll")}
-          </Button>
+          </Button>}
         </div>
       </section>
 
@@ -208,6 +218,14 @@ export function Dashboard() {
               </section>
             );
           })}
+          <section className="space-y-3">
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-600"><span aria-hidden>📒</span>{t("local.title")}<span className="rounded-full bg-slate-100 px-2 text-xs font-normal text-slate-500">{t("dash.courseCount", { count: local.length })}</span></h2>
+            {local.length > 0 && grid(local)}
+            <div className="flex flex-wrap items-center gap-2"><AddLocalCourse /><ImportFileButton /></div>
+            {accounts.length === 0 && (
+              <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">🔗 {t("local.connectLater")} <a href="#/connect" className="font-medium text-brand-700 hover:underline">{t("local.connectLink")}</a></p>
+            )}
+          </section>
         </div>
         <aside className="space-y-4">
           <UpcomingCard />
