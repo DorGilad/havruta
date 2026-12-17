@@ -5,7 +5,7 @@ import { storePairLink } from "../moodle/pairing";
 import { AddressCheck } from "../components/AddressCheck";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { INSTITUTIONS, resolveBaseUrl } from "../moodle/institutions";
+import { INSTITUTIONS, resolveBaseUrl, accountLabel } from "../moodle/institutions";
 import { connectAccount, syncAccount } from "../moodle/sync";
 import { MoodleError } from "../moodle/client";
 import { detectExtension, extensionOutdated, extensionVersion, ExtensionTokenError, requestTokenViaExtension } from "../moodle/extension";
@@ -46,7 +46,7 @@ export function Connect() {
     const known = INSTITUTIONS.find((i) => i.id === r.institutionId);
     if (known) choose(known.id); else setInstId("custom");
     setSiteUrl(r.siteUrl);
-    setMsg({ tone: "info", text: t("sync.reconnecting", { site: new URL(r.siteUrl).host }) });
+    setMsg({ tone: "info", text: t("sync.reconnecting", { site: accountLabel(r, i18n.language) }) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

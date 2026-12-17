@@ -6,7 +6,7 @@ import { AuthExpiredError, MoodleClient, isAuthError, requestToken } from "./cli
 import { getKV, setKV } from "../db/db";
 import { decodeEntities } from "../util/text";
 import { classifyRoles, normaliseName, roleFromAdminOptions, type CourseRole, type RoleMap } from "./roles";
-import { institutionById } from "./institutions";
+import { institutionById, siteKey } from "./institutions";
 
 export async function proxyUrl(): Promise<string | undefined> {
   const url = (await getKV<string>("settings.proxyUrl", "")).trim();
@@ -37,15 +37,30 @@ export function canonicalSite(typed: string, reported?: string): string {
   } catch { return typed; }
 }
 
+/**
+ * The account id. Normally `${institution}:${userid}`. A yearly institution has a separate Moodle site per
+ * year (Tel Aviv /2025 and /2026), and the same user number can appear on both: then the second site gets
+ * `${institution}@${site}:${userid}`, so one year never overwrites the other. Existing ids never change.
+ */
+export async function accountIdFor(institutionId: string, userId: number, site: string): Promise<string> {
+  const key = siteKey(site);
+  const same = await db.accounts.filter((a) => a.institutionId === institutionId && a.userId === userId && siteKey(a.siteUrl) === key).first();
+  if (same) return same.id;
+  const base = `${institutionId}:${userId}`;
+  if (!(await db.accounts.get(base))) return base;
+  return `${institutionId}@${key.replace(/[^a-z0-9]+/g, "-")}:${userId}`;
+}
+
 export async function connectAccount(institutionId: string, siteUrl: string, cred: { token: string } | { username: string; password: string }): Promise<Account> {
   const proxy = await proxyUrl();
   const token = "token" in cred ? cred.token.trim() : await requestToken(siteUrl, cred.username, cred.password, { proxyUrl: proxy });
   const client = new MoodleClient({ siteUrl, token, proxyUrl: proxy });
   const info = await client.siteInfo();
-  const id = `${institutionId}:${info.userid}`;
+  const site = canonicalSite(siteUrl, info.siteurl);
+  const id = await accountIdFor(institutionId, info.userid, site);
   const tokenRef = `moodle:${id}`;
   await vault.set(tokenRef, token);
-  const account: Account = { id, institutionId, userId: info.userid, fullname: info.fullname, siteUrl: canonicalSite(siteUrl, info.siteurl), tokenRef, createdAt: Date.now() };
+  const account: Account = { id, institutionId, userId: info.userid, fullname: info.fullname, siteUrl: site, tokenRef, createdAt: Date.now() };
   await db.accounts.put(account);
   return account;
 }

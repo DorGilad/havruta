@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, getKV, setKV, type Account } from "../db/db";
-import { INSTITUTIONS } from "../moodle/institutions";
+import { accountLabel } from "../moodle/institutions";
 import {
   DEFAULT_OFFSETS, OFFSET_CHOICES, buildIcs, checkReminders, downloadIcs, googleCalendarUrl, notificationsSupported,
   reminderSettings, setOverride, siteUrl, timeLeftText, upcoming, OVERRIDES_KEY, type DueItem, type OverrideReason,
@@ -82,11 +82,7 @@ export function UpcomingCard() {
   const filter = useLiveQuery(() => getKV<string>("dash.upcomingFilter", "all"), []) ?? "all";
   const active = filter !== "all" && accounts.some((a) => a.id === filter) ? filter : "all";
   const items = active === "all" ? all : all.filter((i) => i.courseId.startsWith(`${active}:`));
-  const accLabel = (a: Account) => {
-    const inst = INSTITUTIONS.find((x) => x.id === a.institutionId)?.name[lang as "he" | "en"];
-    const sub = new URL(a.siteUrl).host.split(".")[0];
-    return inst ? `${inst} · ${sub}` : new URL(a.siteUrl).host;
-  };
+  const accLabel = (a: Account) => accountLabel(a, lang);
   const nowSec = Date.now() / 1000;
   const prefix = t("remind.calPrefix");
 

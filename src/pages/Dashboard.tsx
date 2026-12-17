@@ -3,7 +3,7 @@ import { isDemo } from "../demo/mode";
 import { useTranslation } from "react-i18next";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, getKV, setKV } from "../db/db";
-import { INSTITUTIONS } from "../moodle/institutions";
+import { accountLabel } from "../moodle/institutions";
 import { removeAccount, syncAccount } from "../moodle/sync";
 import { Alert, Button, Card, formatDate } from "../components/ui";
 import { go } from "../components/hooks";
@@ -86,7 +86,6 @@ export function Dashboard() {
     );
   }
 
-  const instName = (id: string) => INSTITUTIONS.find((i) => i.id === id)?.name[lang] ?? id.replace(/^custom-/, "");
   const nowSec = Date.now() / 1000;
   const thisWeek = due.filter((d) => d.due - nowSec < 7 * 86400).length;
   const nextFor = (courseId: string) => due.find((d) => d.courseId === courseId);
@@ -172,7 +171,7 @@ export function Dashboard() {
         <div key={a.id} role="alert" className="flex animate-fade-up flex-wrap items-center gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4">
           <span className="text-2xl" aria-hidden>🔑</span>
           <div className="min-w-0 flex-1">
-            <div className="font-semibold text-amber-900">{t("sync.expiredTitle", { site: instName(a.institutionId) })}</div>
+            <div className="font-semibold text-amber-900">{t("sync.expiredTitle", { site: accountLabel(a, lang) })}</div>
             <div className="text-sm text-amber-900/80">{t("sync.expiredBody")}</div>
           </div>
           <Button onClick={() => { startReconnect(a.institutionId, a.siteUrl); go("connect"); }}>{t("sync.reconnect")}</Button>
@@ -192,11 +191,11 @@ export function Dashboard() {
                   <button onClick={() => toggleCollapsed(a.id)} aria-expanded={!collapsed.includes(a.id)} className="flex min-w-0 flex-1 items-center gap-2 rounded-lg py-1 text-start text-sm font-semibold text-slate-600 hover:text-brand-700">
                     <span aria-hidden className={`inline-block text-slate-400 transition ${collapsed.includes(a.id) ? "ltr:-rotate-90 rtl:rotate-90" : ""}`}>⌄</span>
                     <span aria-hidden>🏛️</span>
-                    <span className="truncate">{instName(a.institutionId).includes(".") ? new URL(a.siteUrl).host : `${instName(a.institutionId)} · ${new URL(a.siteUrl).host.split(".")[0]}`} · {a.fullname}</span>
+                    <span className="truncate">{accountLabel(a, lang)} · {a.fullname}</span>
                     <span className="rounded-full bg-slate-100 px-2 text-xs font-normal text-slate-500">{t("dash.courseCount", { count: list.length })}</span>
                   </button>
                   <button className="rounded-lg px-2 py-1 text-xs text-slate-500 hover:bg-red-50 hover:text-red-700" onClick={async () => {
-                    if (confirm(t("dash.disconnectConfirm", { site: new URL(a.siteUrl).host }))) { await removeAccount(a.id); toast(t("dash.disconnected")); }
+                    if (confirm(t("dash.disconnectConfirm", { site: accountLabel(a, lang) }))) { await removeAccount(a.id); toast(t("dash.disconnected")); }
                   }}>{t("dash.disconnect")}</button>
                 </div>
                 {a.status !== "expired" && !!a.partial?.length && <p className="text-xs text-slate-500">⚠️ {t("sync.partial", { parts: a.partial.map((p) => t(`sync.parts.${p}`)).join(", ") })}</p>}

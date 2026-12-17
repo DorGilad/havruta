@@ -1,3 +1,4 @@
+import { accountLabel } from "../moodle/institutions";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -8,7 +9,7 @@ import { Alert, Button, Card, Select, errMsg } from "./ui";
 
 /** Settings card: run every Moodle call Havruta uses against the real site and share a report without personal data. */
 export function MoodleCheck() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const accounts = useLiveQuery(() => db.accounts.toArray(), []);
   const [accountId, setAccountId] = useState("");
   const [results, setResults] = useState<CheckResult[]>([]);
@@ -38,7 +39,7 @@ export function MoodleCheck() {
       <div className="flex flex-wrap gap-2">
         {accounts.length > 1 && (
           <Select value={account.id} onChange={(e) => setAccountId(e.target.value)} className="w-auto">
-            {accounts.map((a) => <option key={a.id} value={a.id}>{new URL(a.siteUrl).host}</option>)}
+            {accounts.map((a) => <option key={a.id} value={a.id}>{accountLabel(a, i18n.language)}</option>)}
           </Select>
         )}
         <Button onClick={run} disabled={busy}>{busy ? t("diag.running") : t("diag.run")}</Button>

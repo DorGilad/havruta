@@ -4,7 +4,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import QRCode from "qrcode";
 import { db } from "../db/db";
 import { vault } from "../crypto/vault";
-import { INSTITUTIONS } from "../moodle/institutions";
+import { accountLabel } from "../moodle/institutions";
 import { connectAccount, syncAccount } from "../moodle/sync";
 import { applyExtras, claimPairNonce, clearPair, collectExtras, describeBundle, makePairLink, newPairCode, notePairTry, openPairLink, type PairBundle, type PairChoice } from "../moodle/pairing";
 import { isIOS, isStandalone } from "../pwa/install";
@@ -50,7 +50,6 @@ export function PairPhoneCard() {
     } catch (e) { setErr(errMsg(e)); }
   }
 
-  const instName = (id: string) => INSTITUTIONS.find((i) => i.id === id)?.name[i18n.language as "he" | "en"] ?? id;
 
   return (
     <Card className="space-y-3">
@@ -60,7 +59,7 @@ export function PairPhoneCard() {
       </div>
       {!usable.length ? <p className="text-sm text-slate-500">{t("pair.none")}</p> : !shown ? (
         <>
-          <p className="text-xs text-slate-500">{t("pair.willSend", { list: usable.map((a) => instName(a.institutionId)).join(" · ") })}</p>
+          <p className="text-xs text-slate-500">{t("pair.willSend", { list: usable.map((a) => accountLabel(a, i18n.language)).join(", ") })}</p>
           <fieldset className="space-y-1.5 rounded-xl bg-slate-50 p-3 text-sm ring-1 ring-slate-200">
             <legend className="px-1 text-xs font-medium text-slate-500">{t("pair.alsoSend")}</legend>
             {(["prefs", "groups", "keys"] as const).map((k) => (

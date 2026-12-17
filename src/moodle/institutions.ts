@@ -71,3 +71,33 @@ export function academicYY(now = new Date()): string {
 export function resolveBaseUrl(inst: Pick<Institution, "baseUrl">, yy = academicYY()): string {
   return inst.baseUrl.replace("{yyyy}", `20${yy}`).replace("{yy}", yy).replace(/\/+$/, "");
 }
+
+/** A site address without protocol, "www." or trailing slash, lowercased: equal for the same Moodle site. */
+export function siteKey(siteUrl: string): string {
+  try {
+    const u = new URL(siteUrl);
+    return `${u.host.toLowerCase().replace(/^www\./, "")}${u.pathname.replace(/\/+$/, "").toLowerCase()}`;
+  } catch { return siteUrl.trim().toLowerCase().replace(/\/+$/, ""); }
+}
+
+/**
+ * The year in a yearly site's address, read with the institution's pattern:
+ * moodle26.technion.ac.il → "2026", moodle.tau.ac.il/2025 → "2025". Null when the site is not yearly.
+ */
+export function siteYear(institutionId: string, siteUrl: string): string | null {
+  const inst = INSTITUTIONS.find((i) => i.id === institutionId);
+  if (!inst?.rotatesYearly) return null;
+  const pattern = siteKey(inst.baseUrl.replace("{yyyy}", "qq4qq").replace("{yy}", "qq2qq"))
+    .replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace("qq4qq", "(\\d{4})").replace("qq2qq", "(\\d{2})");
+  const m = new RegExp(`^${pattern}$`).exec(siteKey(siteUrl));
+  if (!m) return null;
+  return m[1].length === 4 ? m[1] : `20${m[1]}`;
+}
+
+/** How an account is named everywhere: "Tel Aviv University · 2026", or the site address for unknown sites. */
+export function accountLabel(a: { institutionId: string; siteUrl: string }, lang: string): string {
+  const inst = INSTITUTIONS.find((i) => i.id === a.institutionId)?.name[lang === "en" ? "en" : "he"];
+  if (!inst) { try { return new URL(a.siteUrl).host + new URL(a.siteUrl).pathname.replace(/\/+$/, ""); } catch { return a.siteUrl; } }
+  const year = siteYear(a.institutionId, a.siteUrl);
+  return year ? `${inst} · ${year}` : inst;
+}

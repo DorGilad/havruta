@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, type Account } from "../db/db";
 import { clientFor } from "../moodle/sync";
-import { INSTITUTIONS } from "../moodle/institutions";
+import { accountLabel } from "../moodle/institutions";
 import { calendarFeedUrl, googleSubscribeUrl, outlookSubscribeUrl, webcalUrl } from "../moodle/calendarFeed";
 import { syncErrorText } from "./syncErrors";
 import { Alert, Button, Card } from "./ui";
@@ -28,7 +28,7 @@ function AccountFeed({ account, multi }: { account: Account; multi: boolean }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [copied, setCopied] = useState(false);
-  const inst = INSTITUTIONS.find((i) => i.id === account.institutionId)?.name[i18n.language as "he" | "en"] ?? new URL(account.siteUrl).host;
+  const inst = accountLabel(account, i18n.language);
   const calName = `Havruta · ${inst}`;
 
   async function create() {
