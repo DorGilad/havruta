@@ -53,7 +53,7 @@ export interface Assignment {
   submissionStatus?: string;
 }
 
-export type PostKind = "summary" | "question" | "answer" | "solution" | "discussion";
+export type PostKind = "summary" | "question" | "answer" | "solution" | "discussion" | "past_exam";
 
 export interface Attachment { name: string; url: string; size?: number }
 
@@ -82,6 +82,10 @@ export interface Post {
   staffClaim?: string;
   /** Staff who marked this post as a verified answer: pubkey -> claimed Moodle name. */
   staffVerifications?: Record<string, string>;
+  /** Set on past exams and reconstructions. */
+  exam?: import("../social/exams").ExamMeta;
+  /** Set on a reply about one question of a past exam. */
+  questionNo?: number;
 }
 
 export interface Group {

@@ -191,7 +191,8 @@
     "members": "Course room",
     "nextDue": "Next deadline {{when}}",
     "grades": "Grades",
-    "study": "Study"
+    "study": "Study",
+    "exams": "Past exams"
   },
   "assign": {
     "plan": "Help me plan (AI)",
@@ -221,7 +222,8 @@
       "question": "Question",
       "answer": "Answer",
       "solution": "Solution",
-      "discussion": "Discussion"
+      "discussion": "Discussion",
+      "past_exam": "Past exam"
     },
     "titlePh": "Title (optional)",
     "bodyPh": "Write something helpful…",
@@ -1419,5 +1421,42 @@
     "stop": "Stop",
     "truncated": "The material is long, so only its first part is sent. You can pick one file.",
     "badJson": "The AI answered in an unexpected format. Try again."
+  },
+  "exams": {
+    "empty": "No exams here yet. Anyone with a past exam or a reconstruction can add it (as an attachment or as text).",
+    "titlePh": "Title (e.g. Final exam)",
+    "bodyPh": "Notes on the exam, or the reconstruction itself. You can attach a file.",
+    "kindLabel": "Type",
+    "kind": {
+      "official": "Official exam",
+      "reconstruction": "Reconstruction",
+      "midterm": "Midterm",
+      "solution": "Solution"
+    },
+    "year": "Year",
+    "semesterLabel": "Semester",
+    "semester": {
+      "a": "Semester A",
+      "b": "Semester B",
+      "summer": "Summer"
+    },
+    "moedLabel": "Sitting",
+    "moed": {
+      "a": "Moed A",
+      "b": "Moed B",
+      "c": "Moed C",
+      "special": "Special sitting"
+    },
+    "lecturer": "Lecturer (optional)",
+    "questions": "No. of questions",
+    "hasSolution": "Official solution",
+    "anyYear": "All years",
+    "anySemester": "All semesters",
+    "anyMoed": "All sittings",
+    "anyKind": "All types",
+    "staffVerified": "Approved by staff",
+    "aboutQuestion": "Which question",
+    "general": "General",
+    "question": "Question {{n}}"
   }
 }

@@ -1,3 +1,4 @@
+import { cleanExam, cleanQuestionNo, type ExamMeta } from "./exams";
 /**
  * Decentralised course feed over public Nostr relays (Schnorr-signed events).
  * Rooms are addressed by the deterministic course hash, so only students who can
@@ -57,11 +58,11 @@ export async function decryptForGroup(rawB64: string, payload: string) {
   return new TextDecoder().decode(pt);
 }
 
-interface Draft { courseHash: string; kind: PostKind; title?: string; body: string; tags: string[]; authorName?: string; groupId?: string; staffName?: string; parentId?: string; attachments?: Attachment[] }
+interface Draft { courseHash: string; kind: PostKind; title?: string; body: string; tags: string[]; authorName?: string; groupId?: string; staffName?: string; parentId?: string; attachments?: Attachment[]; exam?: ExamMeta; questionNo?: number }
 
 export async function createPost(d: Draft): Promise<Post> {
   const { sk, pk } = await identity();
-  let content = JSON.stringify({ title: d.title, body: d.body, kind: d.kind, name: d.authorName, staff: d.staffName, files: d.attachments?.length ? d.attachments : undefined });
+  let content = JSON.stringify({ title: d.title, body: d.body, kind: d.kind, name: d.authorName, staff: d.staffName, files: d.attachments?.length ? d.attachments : undefined, exam: d.exam, q: d.questionNo });
   const tags: string[][] = [["t", APP_TAG], ["r", d.courseHash], ...d.tags.map((t) => ["unit", t])];
   if (d.parentId) tags.push(["e", d.parentId, "", "reply"]); // NIP-10 reply marker
   if (d.groupId) {
@@ -71,7 +72,7 @@ export async function createPost(d: Draft): Promise<Post> {
     tags.push(["g", d.groupId]);
   }
   const ev = finalizeEvent({ kind: KIND, created_at: Math.floor(Date.now() / 1000), tags, content }, sk);
-  const post: Post = { id: ev.id, courseHash: d.courseHash, kind: d.kind, author: pk, authorName: d.authorName, title: d.title, body: d.body, tags: d.tags, createdAt: ev.created_at, upvotes: 0, voters: [], pending: true, groupId: d.groupId, staffClaim: d.staffName, parentId: d.parentId, attachments: d.attachments };
+  const post: Post = { id: ev.id, courseHash: d.courseHash, kind: d.kind, author: pk, authorName: d.authorName, title: d.title, body: d.body, tags: d.tags, createdAt: ev.created_at, upvotes: 0, voters: [], pending: true, groupId: d.groupId, staffClaim: d.staffName, parentId: d.parentId, attachments: d.attachments, exam: d.exam, questionNo: d.questionNo };
   await db.posts.put(post);
   await enqueue("nostr-publish", ev);
   return post;
@@ -128,7 +129,7 @@ async function ingest(ev: Event, myPk: string) {
     if (!g) return; // not a member: cannot read
     try { raw = await decryptForGroup(g.key, raw); } catch { return; }
   }
-  let parsed: { title?: string; body?: string; kind?: PostKind; name?: string; staff?: string; files?: unknown };
+  let parsed: { title?: string; body?: string; kind?: PostKind; name?: string; staff?: string; files?: unknown; exam?: unknown; q?: unknown };
   try { parsed = JSON.parse(raw); } catch { return; }
   if (!parsed.body) return;
   const blocked = await getKV<string[]>("moderation.blockedAuthors", []);
@@ -137,6 +138,9 @@ async function ingest(ev: Event, myPk: string) {
     title: parsed.title?.slice(0, 200), body: parsed.body.slice(0, 20_000), tags: ev.tags.filter((t) => t[0] === "unit").map((t) => t[1]),
     createdAt: ev.created_at, upvotes: 0, voters: [], groupId, hidden: blocked.includes(ev.pubkey), staffClaim: parsed.staff?.slice(0, 80),
     parentId, attachments: cleanAttachments(parsed.files),
+    // A "past exam" without valid details is shown as a discussion.
+    ...(() => { const exam = parsed.kind === "past_exam" ? cleanExam(parsed.exam) : undefined; return parsed.kind === "past_exam" && !exam ? { kind: "discussion" as const } : { exam }; })(),
+    questionNo: parentId ? cleanQuestionNo(parsed.q) : undefined,
   });
   const parked = await getKV<string[]>(`votes.parked.${ev.id}`, []);
   for (const v of parked) await recordVote(ev.id, v, v === myPk);

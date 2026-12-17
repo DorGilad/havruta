@@ -16,7 +16,7 @@ import { kindOf } from "../study/extract";
 
 const StudyTab = lazy(() => import("../components/Study").then((m) => ({ default: m.StudyTab })));
 
-type Tab = "materials" | "assignments" | "grades" | "feed" | "study" | "ai";
+type Tab = "materials" | "assignments" | "grades" | "feed" | "exams" | "study" | "ai";
 
 export function stripHtml(html: string) {
   return new DOMParser().parseFromString(html || "", "text/html").body.textContent?.replace(/\s+\n/g, "\n").trim() ?? "";
@@ -92,6 +92,7 @@ export function CoursePage({ courseId }: { courseId: string }) {
         { id: "assignments", label: t("course.assignments"), icon: "📝", badge: openAssignments },
         ...(course.role !== "staff" ? [{ id: "grades" as const, label: t("course.grades"), icon: "📊", badge: newGrades || undefined }] : []),
         { id: "feed", label: t("course.feed"), icon: "💬" },
+        { id: "exams", label: t("course.exams"), icon: "🗂️" },
         { id: "study", label: t("course.study"), icon: "📚" },
         { id: "ai", label: t("course.ai"), icon: "✨" },
       ]} />
@@ -132,6 +133,7 @@ export function CoursePage({ courseId }: { courseId: string }) {
       )}
       {tab === "grades" && course.role !== "staff" && <CourseGrades courseId={courseId} />}
       {tab === "feed" && <Feed courseHash={course.courseHash} context={`${course.fullname} ${course.shortname}`} staffName={staffName} />}
+      {tab === "exams" && <Feed key="exams" exams courseHash={course.courseHash} context={`${course.fullname} ${course.shortname}`} staffName={staffName} showAds={false} />}
       {tab === "study" && <Suspense fallback={<MaterialsSkeleton />}><StudyTab courseId={courseId} files={studyFiles} /></Suspense>}
       {tab === "ai" && (
         <AiChat key={`${courseId}:${isStaff}`} scope={`course:${courseId}`} about={`${course.fullname} (${course.shortname})`} who={isStaff ? "staff" : "student"}

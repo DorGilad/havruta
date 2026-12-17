@@ -9,6 +9,7 @@ import { AdSlot } from "../ads/AdSlot";
 import { Alert, Button, Input, Select, Textarea, errMsg, formatDate } from "./ui";
 import { Markdown } from "./Markdown";
 import { ReportButton, useModeration } from "./ModerationUI";
+import { EXAM_KINDS, MOEDS, SEMESTERS, byQuestion, compareExams, matchesExam, type ExamFilter, type ExamMeta } from "../social/exams";
 
 const KINDS: PostKind[] = ["summary", "question", "answer", "solution", "discussion"];
 const AD_EVERY = 8;
@@ -38,13 +39,15 @@ function useAnchors(courseHash: string) {
 const verifiedCount = (p: Post, isStaff: (n?: string) => boolean) => Object.values(p.staffVerifications ?? {}).filter((n) => isStaff(n)).length;
 
 /** `staffName` is set when I am teaching staff in this course (my Moodle full name). */
-export function Feed({ courseHash, context, groupId, showAds = true, staffName }: { courseHash: string; context: string; groupId?: string; showAds?: boolean; staffName?: string }) {
+/** With `exams`, the feed shows only past exams and reconstructions, with their own filters and composer. */
+export function Feed({ courseHash, context, groupId, showAds = true, staffName, exams = false }: { courseHash: string; context: string; groupId?: string; showAds?: boolean; staffName?: string; exams?: boolean }) {
   const { t, i18n } = useTranslation();
   const roster = useLiveQuery(() => getKV<string[]>(`roster.${courseHash}`, []), [courseHash]) ?? [];
   const isStaff = (name?: string) => !!name && roster.includes(normaliseName(name));
   const [filter, setFilter] = useState<PostKind | "all">("all");
   const [tag, setTag] = useState("");
   const [sort, setSort] = useState<Sort>("new");
+  const [examFilter, setExamFilter] = useState<ExamFilter>({});
   const [msg, setMsg] = useState("");
   const { enf, myLock } = useModeration();
   const showModerated = useLiveQuery(() => getKV<boolean>("moderation.showHidden", false), []) ?? false;
@@ -64,9 +67,11 @@ export function Feed({ courseHash, context, groupId, showAds = true, staffName }
   const visible = (all ?? []).filter((p) => showModerated || !moderated(p));
   for (const p of visible) if (p.parentId) replies.set(p.parentId, [...(replies.get(p.parentId) ?? []), p]);
   const top = visible
-    .filter((p) => !p.parentId && (filter === "all" || p.kind === filter) && (!tag || p.tags.includes(tag)))
+    .filter((p) => !p.parentId && (exams
+      ? p.kind === "past_exam" && matchesExam(p.exam, examFilter, verifiedCount(p, isStaff) > 0)
+      : p.kind !== "past_exam" && (filter === "all" || p.kind === filter)) && (!tag || p.tags.includes(tag)))
     .sort(sort === "new"
-      ? (a, b) => b.createdAt - a.createdAt
+      ? exams ? (a, b) => compareExams(a.exam!, b.exam!) || b.createdAt - a.createdAt : (a, b) => b.createdAt - a.createdAt
       : (a, b) => verifiedCount(b, isStaff) - verifiedCount(a, isStaff) || b.upvotes - a.upvotes || (replies.get(b.id)?.length ?? 0) - (replies.get(a.id)?.length ?? 0) || b.createdAt - a.createdAt);
 
   const ctx: Ctx = { lang: i18n.language, isStaff, myStaffName: staffName, onInfo: setMsg, onTag: setTag, groupId, courseHash, moderated };
@@ -74,10 +79,10 @@ export function Feed({ courseHash, context, groupId, showAds = true, staffName }
 
   return (
     <div className="space-y-4">
-      {myLock ? <Alert tone="error">⛔ {t("mod.composerLocked")}</Alert> : <Composer courseHash={courseHash} groupId={groupId} staffName={staffName} />}
+      {myLock ? <Alert tone="error">⛔ {t("mod.composerLocked")}</Alert> : <Composer courseHash={courseHash} groupId={groupId} staffName={staffName} exams={exams} />}
       {!groupId && <p className="text-xs text-slate-500">{t("feed.publicNote")}</p>}
       <div className="flex flex-wrap items-center gap-1">
-        {(["all", ...KINDS] as const).map((k) => (
+        {exams ? <ExamFilters value={examFilter} onChange={setExamFilter} years={[...new Set((all ?? []).flatMap((p) => (p.exam ? [p.exam.year] : [])))].sort((a, b) => b - a)} /> : (["all", ...KINDS] as const).map((k) => (
           <button key={k} onClick={() => setFilter(k)} className={chip(filter === k)}>{k === "all" ? t("feed.all") : t(`feed.kind.${k}`)}</button>
         ))}
         <span className="ms-auto flex gap-1">
@@ -94,8 +99,8 @@ export function Feed({ courseHash, context, groupId, showAds = true, staffName }
       {msg && <Alert tone="info">{msg}</Alert>}
       {top.length === 0 ? (
         <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-slate-300 bg-white/60 px-6 py-10 text-center">
-          <span className="animate-float text-4xl" aria-hidden>💬</span>
-          <p className="text-sm text-slate-500">{t("feed.empty")}</p>
+          <span className="animate-float text-4xl" aria-hidden>{exams ? "🗂️" : "💬"}</span>
+          <p className="text-sm text-slate-500">{exams ? t("exams.empty") : t("feed.empty")}</p>
         </div>
       ) : (
         <ul className="space-y-3">
@@ -170,11 +175,12 @@ function AttachButton({ files, setFiles, groupId }: { files: Attachment[]; setFi
   );
 }
 
-function Composer({ courseHash, groupId, staffName }: { courseHash: string; groupId?: string; staffName?: string }) {
+function Composer({ courseHash, groupId, staffName, exams = false }: { courseHash: string; groupId?: string; staffName?: string; exams?: boolean }) {
   const { t } = useTranslation();
   const anchors = useAnchors(courseHash);
   const [asStaff, setAsStaff] = useState(true);
-  const [kind, setKind] = useState<PostKind>("question");
+  const [kind, setKind] = useState<PostKind>(exams ? "past_exam" : "question");
+  const [exam, setExam] = useState<ExamMeta>(() => ({ year: new Date().getFullYear(), semester: "a", moed: "a", examKind: "reconstruction", hasOfficialSolution: false }));
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [unit, setUnit] = useState("");
@@ -191,7 +197,7 @@ function Composer({ courseHash, groupId, staffName }: { courseHash: string; grou
     setAskPublic(false);
     try {
       const asStaffNow = !!staffName && asStaff;
-      await createPost({ courseHash, kind, title: title.trim() || undefined, body: body.trim(), tags: unit.trim() ? [unit.trim()] : [], authorName: (asStaffNow ? staffName : await getKV<string>("settings.displayName", "")) || undefined, groupId, staffName: asStaffNow ? staffName : undefined, attachments: files.length ? files : undefined });
+      await createPost({ courseHash, kind, title: title.trim() || undefined, body: body.trim(), tags: unit.trim() ? [unit.trim()] : [], authorName: (asStaffNow ? staffName : await getKV<string>("settings.displayName", "")) || undefined, groupId, staffName: asStaffNow ? staffName : undefined, attachments: files.length ? files : undefined, exam: kind === "past_exam" ? exam : undefined });
       setTitle(""); setBody(""); setUnit(""); setFiles([]); setRound((r) => r + 1);
     } catch (e) { setErr(errMsg(e)); }
   }
@@ -200,12 +206,15 @@ function Composer({ courseHash, groupId, staffName }: { courseHash: string; grou
   return (
     <form onSubmit={submit} className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">
       <div className="flex flex-wrap gap-2">
-        <Select value={kind} onChange={(e) => setKind(e.target.value as PostKind)} className="w-auto" aria-label={t("feed.composer")}>
-          {KINDS.map((k) => <option key={k} value={k}>{t(`feed.kind.${k}`)}</option>)}
-        </Select>
-        <Input placeholder={t("feed.titlePh")} value={title} onChange={(e) => setTitle(e.target.value)} className="flex-1" />
+        {!exams && (
+          <Select value={kind} onChange={(e) => setKind(e.target.value as PostKind)} className="w-auto" aria-label={t("feed.composer")}>
+            {KINDS.map((k) => <option key={k} value={k}>{t(`feed.kind.${k}`)}</option>)}
+          </Select>
+        )}
+        <Input placeholder={exams ? t("exams.titlePh") : t("feed.titlePh")} value={title} onChange={(e) => setTitle(e.target.value)} className="flex-1" />
       </div>
-      <MdEditor rows={3} placeholder={t("feed.bodyPh")} value={body} onChange={setBody} />
+      {exams && <ExamFields value={exam} onChange={setExam} />}
+      <MdEditor rows={3} placeholder={exams ? t("exams.bodyPh") : t("feed.bodyPh")} value={body} onChange={setBody} />
       {staffName && (
         <label className="flex items-center gap-2 text-xs text-slate-600">
           <input type="checkbox" checked={asStaff} onChange={(e) => setAsStaff(e.target.checked)} />
@@ -243,6 +252,7 @@ function Composer({ courseHash, groupId, staffName }: { courseHash: string; grou
 function ReplyComposer({ parent, ctx, onDone }: { parent: Post; ctx: Ctx; onDone: () => void }) {
   const { t } = useTranslation();
   const [body, setBody] = useState("");
+  const [q, setQ] = useState(0);
   const [files, setFiles] = useState<Attachment[]>([]);
   const [err, setErr] = useState("");
   async function submit(e: React.FormEvent) {
@@ -250,12 +260,18 @@ function ReplyComposer({ parent, ctx, onDone }: { parent: Post; ctx: Ctx; onDone
     if (!body.trim()) return;
     try {
       const staff = ctx.myStaffName;
-      await createPost({ courseHash: parent.courseHash, kind: "answer", body: body.trim(), tags: parent.tags, authorName: staff || (await getKV<string>("settings.displayName", "")) || undefined, groupId: ctx.groupId, staffName: staff, parentId: parent.id, attachments: files.length ? files : undefined });
+      await createPost({ courseHash: parent.courseHash, kind: "answer", body: body.trim(), tags: parent.tags, authorName: staff || (await getKV<string>("settings.displayName", "")) || undefined, groupId: ctx.groupId, staffName: staff, parentId: parent.id, attachments: files.length ? files : undefined, questionNo: parent.exam && q ? q : undefined });
       setBody(""); setFiles([]); onDone();
     } catch (e) { setErr(errMsg(e)); }
   }
   return (
     <form onSubmit={submit} className="space-y-2">
+      {parent.exam && (
+        <Select value={q} onChange={(e) => setQ(Number(e.target.value))} className="w-auto text-xs" aria-label={t("exams.aboutQuestion")}>
+          <option value={0}>{t("exams.general")}</option>
+          {Array.from({ length: parent.exam.questions ?? 10 }, (_, i) => <option key={i + 1} value={i + 1}>{t("exams.question", { n: i + 1 })}</option>)}
+        </Select>
+      )}
       <MdEditor rows={2} placeholder={t("feed.replyPh")} value={body} onChange={setBody} />
       <div className="flex flex-wrap items-start justify-between gap-2">
         <AttachButton files={files} setFiles={setFiles} groupId={ctx.groupId} />
@@ -290,6 +306,7 @@ function PostCard({ post, replies, ctx, nested = false }: { post: Post; replies:
       </header>
       {ctx.moderated?.(post) && <div className="mb-1 rounded bg-red-50 px-2 py-0.5 text-xs text-red-800">🛡️ {t("mod.removedByOwner")}</div>}
       {verifiers.length > 0 && <div className="mb-1 text-xs font-medium text-emerald-700">✓ {t("roles.verifiedBy", { names: verifiers.join(", ") })}</div>}
+      {post.exam && <ExamChips exam={post.exam} />}
       {post.title && <h3 className="font-semibold">{post.title}</h3>}
       <Markdown text={post.body} className="text-sm text-slate-800" />
       {post.attachments?.length ? (
@@ -310,7 +327,7 @@ function PostCard({ post, replies, ctx, nested = false }: { post: Post; replies:
             💬 {replies.length ? t("feed.replies", { count: replies.length }) : t("feed.reply")}
           </Button>
         )}
-        {ctx.myStaffName && !iVerified && (nested || post.kind === "answer" || post.kind === "solution" || post.kind === "summary") && (
+        {ctx.myStaffName && !iVerified && (nested || post.kind === "answer" || post.kind === "solution" || post.kind === "summary" || post.kind === "past_exam") && (
           <Button variant="subtle" className={small} onClick={() => verifyAsStaff(post, ctx.myStaffName!)}>✓ {t("roles.markVerified")}</Button>
         )}
         {!nested && (
@@ -330,7 +347,14 @@ function PostCard({ post, replies, ctx, nested = false }: { post: Post; replies:
       </footer>
       {!nested && open && (
         <div className="mt-3 space-y-2 border-s-2 border-slate-100 ps-3">
-          {sortedReplies.map((r) => <PostCard key={r.id} post={r} replies={[]} ctx={ctx} nested />)}
+          {post.exam
+            ? byQuestion(sortedReplies).map(([n, rs]) => (
+              <section key={n} className="space-y-2">
+                <h4 className="text-xs font-semibold text-slate-600">{n ? t("exams.question", { n }) : t("exams.general")}</h4>
+                {rs.map((r) => <PostCard key={r.id} post={r} replies={[]} ctx={ctx} nested />)}
+              </section>
+            ))
+            : sortedReplies.map((r) => <PostCard key={r.id} post={r} replies={[]} ctx={ctx} nested />)}
           <ReplyComposer parent={post} ctx={ctx} onDone={() => setOpen(true)} />
         </div>
       )}
@@ -372,6 +396,72 @@ function MdEditor({ value, onChange, rows, placeholder }: { value: string; onCha
       {preview
         ? <div className="min-h-16 px-3 py-2">{value.trim() ? <Markdown text={value} /> : <span className="text-sm text-slate-400">{t("md.nothing")}</span>}</div>
         : <Textarea ref={ref} rows={rows} placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} className="!rounded-none !border-0 !ring-0" />}
+    </div>
+  );
+}
+
+function ExamFields({ value, onChange }: { value: ExamMeta; onChange: (v: ExamMeta) => void }) {
+  const { t } = useTranslation();
+  const set = (p: Partial<ExamMeta>) => onChange({ ...value, ...p });
+  const now = new Date().getFullYear();
+  return (
+    <div className="grid grid-cols-2 gap-2 rounded-lg bg-slate-50 p-2 sm:grid-cols-4">
+      <Select value={value.examKind} onChange={(e) => set({ examKind: e.target.value as ExamMeta["examKind"] })} aria-label={t("exams.kindLabel")}>
+        {EXAM_KINDS.map((k) => <option key={k} value={k}>{t(`exams.kind.${k}`)}</option>)}
+      </Select>
+      <Select value={value.year} onChange={(e) => set({ year: Number(e.target.value) })} aria-label={t("exams.year")}>
+        {Array.from({ length: 15 }, (_, i) => now - i).map((y) => <option key={y} value={y}>{y}</option>)}
+      </Select>
+      <Select value={value.semester} onChange={(e) => set({ semester: e.target.value as ExamMeta["semester"] })} aria-label={t("exams.semesterLabel")}>
+        {SEMESTERS.map((k) => <option key={k} value={k}>{t(`exams.semester.${k}`)}</option>)}
+      </Select>
+      <Select value={value.moed} onChange={(e) => set({ moed: e.target.value as ExamMeta["moed"] })} aria-label={t("exams.moedLabel")}>
+        {MOEDS.map((k) => <option key={k} value={k}>{t(`exams.moed.${k}`)}</option>)}
+      </Select>
+      <Input placeholder={t("exams.lecturer")} value={value.lecturer ?? ""} onChange={(e) => set({ lecturer: e.target.value || undefined })} className="col-span-2" />
+      <Input type="number" min={1} max={30} placeholder={t("exams.questions")} value={value.questions ?? ""} onChange={(e) => set({ questions: Number(e.target.value) || undefined })} aria-label={t("exams.questions")} />
+      <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={value.hasOfficialSolution} onChange={(e) => set({ hasOfficialSolution: e.target.checked })} />{t("exams.hasSolution")}</label>
+    </div>
+  );
+}
+
+function ExamChips({ exam }: { exam: ExamMeta }) {
+  const { t } = useTranslation();
+  const c = "rounded bg-slate-100 px-1.5 py-0.5";
+  return (
+    <div className="mb-1 flex flex-wrap gap-1 text-xs text-slate-700">
+      <span className={`${c} font-semibold`}>{t(`exams.kind.${exam.examKind}`)}</span>
+      <span className={c}>{exam.year}</span>
+      <span className={c}>{t(`exams.semester.${exam.semester}`)}</span>
+      <span className={c}>{t(`exams.moed.${exam.moed}`)}</span>
+      {exam.lecturer && <span className={c}><bdi>{exam.lecturer}</bdi></span>}
+      {exam.hasOfficialSolution && <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-emerald-800">✓ {t("exams.hasSolution")}</span>}
+    </div>
+  );
+}
+
+function ExamFilters({ value, onChange, years }: { value: ExamFilter; onChange: (v: ExamFilter) => void; years: number[] }) {
+  const { t } = useTranslation();
+  const cls = "!w-auto !py-1 text-xs";
+  return (
+    <div className="flex flex-1 flex-wrap items-center gap-1">
+      <Select className={cls} value={value.year ?? ""} onChange={(e) => onChange({ ...value, year: Number(e.target.value) || undefined })} aria-label={t("exams.year")}>
+        <option value="">{t("exams.anyYear")}</option>
+        {years.map((y) => <option key={y} value={y}>{y}</option>)}
+      </Select>
+      <Select className={cls} value={value.semester ?? ""} onChange={(e) => onChange({ ...value, semester: (e.target.value || undefined) as ExamFilter["semester"] })} aria-label={t("exams.semesterLabel")}>
+        <option value="">{t("exams.anySemester")}</option>
+        {SEMESTERS.map((k) => <option key={k} value={k}>{t(`exams.semester.${k}`)}</option>)}
+      </Select>
+      <Select className={cls} value={value.moed ?? ""} onChange={(e) => onChange({ ...value, moed: (e.target.value || undefined) as ExamFilter["moed"] })} aria-label={t("exams.moedLabel")}>
+        <option value="">{t("exams.anyMoed")}</option>
+        {MOEDS.map((k) => <option key={k} value={k}>{t(`exams.moed.${k}`)}</option>)}
+      </Select>
+      <Select className={cls} value={value.examKind ?? ""} onChange={(e) => onChange({ ...value, examKind: (e.target.value || undefined) as ExamFilter["examKind"] })} aria-label={t("exams.kindLabel")}>
+        <option value="">{t("exams.anyKind")}</option>
+        {EXAM_KINDS.map((k) => <option key={k} value={k}>{t(`exams.kind.${k}`)}</option>)}
+      </Select>
+      <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={!!value.staffVerified} onChange={(e) => onChange({ ...value, staffVerified: e.target.checked || undefined })} />🎓✅ {t("exams.staffVerified")}</label>
     </div>
   );
 }
