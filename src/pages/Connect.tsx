@@ -1,10 +1,11 @@
+import { storePairLink } from "../moodle/pairing";
 import { AddressCheck } from "../components/AddressCheck";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { INSTITUTIONS, resolveBaseUrl } from "../moodle/institutions";
 import { connectAccount, syncAccount } from "../moodle/sync";
 import { MoodleError } from "../moodle/client";
-import { detectExtension, ExtensionTokenError, requestTokenViaExtension } from "../moodle/extension";
+import { detectExtension, extensionOutdated, extensionVersion, ExtensionTokenError, requestTokenViaExtension } from "../moodle/extension";
 import { clearLinkLogin, looksLikeAppLink, pendingLinkLogin, readAppLink, startLinkLogin } from "../moodle/linkLogin";
 import { Alert, Button, Card, Field, Input, Select, Tabs, errMsg } from "../components/ui";
 import { go } from "../components/hooks";
@@ -130,6 +131,11 @@ export function Connect() {
       <form onSubmit={submit} className="space-y-4">
         <h1 className="text-xl font-bold">{t("connect.title")}</h1>
         <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600 ring-1 ring-slate-200">📲 {t("pair.connectHint")} <a href="#/settings" onClick={() => sessionStorage.setItem("havruta.scrollTo", "set-pair")} className="font-medium text-brand-700 hover:underline">{t("pair.connectHintLink")}</a></p>
+        <details className="text-xs text-slate-500">
+          <summary className="cursor-pointer">{t("pair.pasteLabel")}</summary>
+          <Input dir="ltr" className="mt-1" placeholder="https://havruta-app.github.io/#pair=…" aria-label={t("pair.pasteLabel")}
+            onChange={(e) => { const v = e.target.value; if (v.length > 30) { if (storePairLink(v)) location.reload(); else setMsg({ tone: "error", text: t("pair.pasteBad") }); } }} />
+        </details>
         <Field label={t("connect.institution")}>
           <Select value={instId} onChange={(e) => choose(e.target.value)}>
             {byCountry.map(([country, list]) => (
@@ -150,6 +156,7 @@ export function Connect() {
           <div className="space-y-1 rounded-xl border border-brand-100 bg-brand-50 p-4">
             <Button type="button" className="w-full" onClick={viaExtension} disabled={busy}>🎓 {t("connect.viaUniversity")}</Button>
             <p className="text-xs text-slate-600">{t("connect.autoHint")}</p>
+            {extensionOutdated(extensionVersion()) && <p className="text-xs text-amber-800">⬆️ {t("connect.extOutdated")} <a className="underline" href="./havruta-extension.zip" download>{t("connect.extDownload")}</a></p>}
           </div>
         )}
         {browserLogin && <section aria-labelledby="link-login" className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/60 p-4">

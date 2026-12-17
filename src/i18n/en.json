@@ -163,7 +163,9 @@
       "step1sso": "First sign out of Moodle in this browser (your picture at the top → Log out). Then tap here: your institution's sign-in opens, sign in, and the \"Confirmed\" page appears right away. If you see \"Plugin not configured or not available\", you were still signed in: sign out and tap again.",
       "openDirect": "Open the usual way"
     },
-    "passwordSite": "At this institution you sign in with your Moodle username and password, the same details as in the Moodle app. Works on phones too, no extension."
+    "passwordSite": "At this institution you sign in with your Moodle username and password, the same details as in the Moodle app. Works on phones too, no extension.",
+    "extOutdated": "A newer version of the extension is available.",
+    "extDownload": "Download"
   },
   "course": {
     "materials": "Materials",
@@ -795,7 +797,7 @@
     "codeLabel": "Pairing code",
     "hidesIn": "The code disappears in {{s}} seconds. You can show a new one at any time.",
     "hide": "Hide",
-    "privacy": "The connections inside the QR are encrypted with the pairing code, which is not in it. They go straight from the computer to the phone, with no server, and are valid for 10 minutes. Don't show this screen to others.",
+    "privacy": "The connections are encrypted inside the QR with the pairing code, which is not in it. They go straight from the computer to the phone, with no server, and are valid for 2 minutes and one use. Don’t show this screen to others.",
     "unlockFirst": "Almost there: sign in to Havruta (or create a sign-in code if it is your first time on this phone), then type the pairing code from the computer.",
     "receiveTitle": "Connect from your computer",
     "receiveSub": "Type the 6 digits shown on the computer next to the QR code.",
@@ -803,11 +805,42 @@
     "connecting": "Connecting…",
     "badCode": "That code is wrong. Check the 6 digits on the computer and try again.",
     "tooMany": "Too many tries. Show a new code on the computer and scan again.",
-    "expired": "The link expired (10 minutes). Show a new code on the computer and scan again.",
+    "expired": "The link expired (2 minutes). Show a new code on the computer and scan again.",
     "failed": "Couldn't connect to Moodle with the computer's connections. The connection there may have expired: reconnect on the computer and show a new code.",
     "done": "📲 Phone connected! {{count}} institutions, {{courses}} courses",
     "connectHint": "Already connected on a computer?",
-    "connectHintLink": "Connect your phone with a QR scan →"
+    "connectHintLink": "Connect your phone with a QR scan →",
+    "alsoSend": "What else to send (Moodle connections are always sent)",
+    "opt": {
+      "prefs": "Preferences: language, display name, reminders, timetable and AI settings (without the key)",
+      "groups": "Your study groups and Havruta identity (so your posts stay yours on the phone)",
+      "keys": "AI keys and TURN server"
+    },
+    "keysWarn": "API keys cost money to whoever holds them. Send them only to your own phone, and only when nobody can see the screen.",
+    "tooBig": "There is a lot to send, so a QR code would be too dense to scan. Copy the link and send it to yourself (e.g. a message to yourself), then paste it on the phone’s connect screen.",
+    "copyLink": "Copy the pairing link",
+    "newCode": "New code",
+    "checking": "Checking…",
+    "next": "Continue",
+    "previewSub": "This is what will be moved to the phone. Nothing is saved until you confirm.",
+    "importNow": "Confirm and move to this phone",
+    "replayed": "This link was already used on this phone. Show a new code on the computer and scan again.",
+    "iosNote": "On iPhone, Safari and a Home Screen app keep data separately. Add Havruta to the Home Screen first (Share → \"Add to Home Screen\"), open it from there, and only then scan.",
+    "pv": {
+      "sites_one": "1 institution:",
+      "sites_other": "{{count}} institutions:",
+      "prefs_one": "1 setting",
+      "prefs_other": "{{count}} settings",
+      "classes_one": "1 timetable class",
+      "classes_other": "{{count}} timetable classes",
+      "groups_one": "1 study group",
+      "groups_other": "{{count}} study groups",
+      "nostr": "Havruta identity (your posting key)",
+      "keys": "Keys: {{list}}",
+      "vault": "Everything is stored encrypted in this phone’s vault, under its own PIN."
+    },
+    "pasteLabel": "Got a pairing link as text? Paste it here",
+    "pasteBad": "That is not a Havruta pairing link."
   },
   "cal": {
     "title": "Calendar",

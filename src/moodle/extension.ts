@@ -1,5 +1,16 @@
 /** Talks to the Havruta browser extension (see /extension) through window.postMessage. */
 
+/** Version of the extension zip this build of the site ships (kept in step with extension/manifest.json by a test). */
+export const LATEST_EXTENSION = "0.5.0";
+
+/** true when the installed extension is older than the one this site ships. */
+export function extensionOutdated(installed: string | null, latest = LATEST_EXTENSION): boolean {
+  if (!installed) return false;
+  const a = installed.split(".").map(Number), b = latest.split(".").map(Number);
+  for (let i = 0; i < 3; i++) { if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) < (b[i] ?? 0); }
+  return false;
+}
+
 export function extensionVersion(): string | null {
   return document.documentElement.dataset.havrutaExtension ?? null;
 }

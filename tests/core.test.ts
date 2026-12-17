@@ -366,11 +366,47 @@ describe("phone pairing", () => {
     expect(link).not.toContain("abcTOKEN123");
     expect(link).not.toContain("haifa");
     const blob = link.split("#pair=")[1];
-    expect(await openPairLink(blob, code, 2000)).toEqual([{ institutionId: "il-haifa", siteUrl: "https://mw26.haifa.ac.il", token: "abcTOKEN123" }]);
+    const b = await openPairLink(blob, code, 2000);
+    expect(b.accounts).toEqual([{ institutionId: "il-haifa", siteUrl: "https://mw26.haifa.ac.il", token: "abcTOKEN123" }]);
+    expect(b.nonce).toMatch(/^[\w-]{20,}$/);
+    expect(b.keys).toBeUndefined();
     const wrong = code === "000000" ? "111111" : "000000";
     await expect(openPairLink(blob, wrong, 2000)).rejects.toThrow("BAD_CODE");
-    await expect(openPairLink(blob, code, 1000 + 11 * 60 * 1000)).rejects.toThrow("EXPIRED");
+    await expect(openPairLink(blob, code, 1000 + 2 * 60 * 1000 + 1)).rejects.toThrow("EXPIRED");
   }, 20000);
+
+  it("carries chosen extras, refuses a second import, and the phone applies only allowed keys", async () => {
+    const { makePairLink, openPairLink, claimPairNonce, applyExtras, describeBundle, storePairLink, pendingPair, capturePairLink } = await import("../src/moodle/pairing");
+    await vault.wipe(); await vault.create("phone-pin-1");
+    const link = await makePairLink([], "123456", "https://havruta-app.github.io/", 1000, {
+      prefs: { kv: { "settings.displayName": "נועה", "vault.secrets": "EVIL", "settings.proxyUrl": "https://p.example.dev" }, lang: "en" },
+      groups: { list: [{ id: "g9", name: "G", courseHash: "h", key: "k", createdAt: 1 }], nostrSk: "ab".repeat(32) },
+      keys: { "llm:anthropic": "sk-ant-x", "moodle:secret": "nope" },
+    });
+    const b = await openPairLink(link.split("#pair=")[1], "123456", 2000);
+    expect(describeBundle(b)).toMatchObject({ groups: 1, nostr: true, keys: ["anthropic"] });
+    await claimPairNonce(b.nonce, b.exp, 2000);
+    await expect(claimPairNonce(b.nonce, b.exp, 3000)).rejects.toThrow("REPLAYED");
+    await applyExtras(b);
+    expect(await getKV("settings.displayName", "")).toBe("נועה");
+    expect(await getKV("vault.secrets", null)).not.toBe("EVIL");
+    expect(await vault.get("llm:anthropic")).toBe("sk-ant-x");
+    expect(await vault.get("moodle:secret")).toBeNull();
+    expect(await vault.get("nostr:sk")).toBe("ab".repeat(32));
+    expect(await db.groups.get("g9")).toBeTruthy();
+    // a pasted link is kept for the tab like a scanned one
+    const store = new Map<string, string>();
+    (globalThis as { sessionStorage?: unknown }).sessionStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) };
+    expect(storePairLink("see " + link)).toBe(true);
+    expect(pendingPair()?.blob).toBe(link.split("#pair=")[1]);
+    expect(storePairLink("https://example.com/#join=x")).toBe(false);
+    // the fragment is removed from the address before anything async runs
+    let replaced = "";
+    (globalThis as { location?: unknown }).location = { hash: "#pair=" + link.split("#pair=")[1], pathname: "/", search: "" };
+    (globalThis as { history?: unknown }).history = { replaceState: (_a: unknown, _b: string, url: string) => { replaced = url; } };
+    expect(capturePairLink()).toBe(true);
+    expect(replaced).not.toContain("pair=");
+  }, 30000);
 });
 
 describe("SSO return address", () => {
@@ -389,5 +425,17 @@ describe("yearly addresses", () => {
     const { resolveBaseUrl } = await import("../src/moodle/institutions");
     expect(resolveBaseUrl({ baseUrl: "https://moodle.tau.ac.il/{yyyy}" }, "26")).toBe("https://moodle.tau.ac.il/2026");
     expect(resolveBaseUrl({ baseUrl: "https://moodle{yy}.technion.ac.il" }, "26")).toBe("https://moodle26.technion.ac.il");
+  });
+});
+
+describe("extension version", () => {
+  it("site constant matches the shipped manifest, and older versions are flagged", async () => {
+    const { LATEST_EXTENSION, extensionOutdated } = await import("../src/moodle/extension");
+    const fs = await import("node:fs");
+    expect(JSON.parse(fs.readFileSync("extension/manifest.json", "utf8")).version).toBe(LATEST_EXTENSION);
+    expect(extensionOutdated("0.4.9", "0.5.0")).toBe(true);
+    expect(extensionOutdated("0.5.0", "0.5.0")).toBe(false);
+    expect(extensionOutdated("0.10.0", "0.5.0")).toBe(false);
+    expect(extensionOutdated(null)).toBe(false);
   });
 });
