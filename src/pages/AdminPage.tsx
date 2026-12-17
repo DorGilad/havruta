@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLiveQuery } from "dexie-react-hooks";
-import { getPublicKey, nip19, type Event } from "nostr-tools";
+import { generateSecretKey, getPublicKey, nip19, type Event } from "nostr-tools";
 import { db, getKV, setKV } from "../db/db";
 import { vault } from "../crypto/vault";
 import { ADMIN_PUBKEY } from "../config/owner";
@@ -48,6 +48,53 @@ async function audit(action: string, target: string, seq?: number) {
 }
 
 type Tab = "reports" | "users" | "moderation" | "publish" | "ads";
+
+/**
+ * Shown at #/admin while the site has no VITE_ADMIN_PUBKEY: makes the owner's key pair here, in this
+ * browser. Nothing is stored or sent. The owner keeps the nsec in a password manager and puts the npub
+ * in the repository variable.
+ */
+export function AdminSetup() {
+  const { t } = useTranslation();
+  const [keys, setKeys] = useState<{ npub: string; nsec: string } | null>(null);
+  const [shown, setShown] = useState(false);
+  const [copied, setCopied] = useState("");
+  const copy = async (what: string, text: string) => { await navigator.clipboard.writeText(text); setCopied(what); };
+  return (
+    <Card className="mx-auto max-w-lg space-y-3">
+      <h1 className="text-xl font-bold">🛡️ {t("admin.setup.title")}</h1>
+      <p className="text-sm text-slate-600">{t("admin.setup.intro")}</p>
+      {!keys ? (
+        <Button onClick={() => { const sk = generateSecretKey(); setKeys({ npub: nip19.npubEncode(getPublicKey(sk)), nsec: nip19.nsecEncode(sk) }); setShown(false); setCopied(""); }}>
+          {t("admin.setup.make")}
+        </Button>
+      ) : (
+        <div className="space-y-4">
+          <div className="space-y-1">
+            <h2 className="font-semibold">1. {t("admin.setup.nsecTitle")}</h2>
+            <Alert tone="warn">{t("admin.setup.nsecWarn")}</Alert>
+            <code dir="ltr" className="block break-all rounded bg-slate-100 p-2 text-xs">{shown ? keys.nsec : "nsec1" + "•".repeat(24)}</code>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="ghost" onClick={() => setShown(!shown)}>{shown ? t("admin.setup.hide") : t("admin.setup.show")}</Button>
+              <Button variant="ghost" onClick={() => copy("nsec", keys.nsec)}>{copied === "nsec" ? "✓ " + t("admin.setup.copied") : t("admin.setup.copy")}</Button>
+            </div>
+          </div>
+          <div className="space-y-1">
+            <h2 className="font-semibold">2. {t("admin.setup.npubTitle")}</h2>
+            <p className="text-sm text-slate-600">{t("admin.setup.npubHint")}</p>
+            <code dir="ltr" className="block break-all rounded bg-slate-100 p-2 text-xs">{keys.npub}</code>
+            <Button variant="ghost" onClick={() => copy("npub", keys.npub)}>{copied === "npub" ? "✓ " + t("admin.setup.copied") : t("admin.setup.copy")}</Button>
+          </div>
+          <div className="space-y-1">
+            <h2 className="font-semibold">3. {t("admin.setup.doneTitle")}</h2>
+            <p className="text-sm text-slate-600">{t("admin.setup.doneHint")}</p>
+          </div>
+          <p className="text-xs text-slate-500">{t("admin.setup.nothingSaved")}</p>
+        </div>
+      )}
+    </Card>
+  );
+}
 
 export function AdminPage() {
   const { t } = useTranslation();

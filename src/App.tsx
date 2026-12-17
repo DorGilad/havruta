@@ -19,6 +19,7 @@ const SettingsPage = lazy(() => import("./pages/SettingsPage").then((m) => ({ de
 const JoinGroup = lazy(() => import("./pages/JoinGroup").then((m) => ({ default: m.JoinGroup })));
 // The owner panel is its own chunk: students never download it.
 const AdminPage = lazy(() => import("./pages/AdminPage").then((m) => ({ default: m.AdminPage })));
+const AdminSetup = lazy(() => import("./pages/AdminPage").then((m) => ({ default: m.AdminSetup })));
 import { AdSlot } from "./ads/AdSlot";
 import { startReminders } from "./reminders";
 import { AnimatedLogo } from "./components/fx";
@@ -74,7 +75,9 @@ export default function App() {
   const active = (id: string) => (route[0] ?? "") === id || (id === "" && route[0] === "course");
 
   let page;
-  if (route[0] === "about") page = <Welcome started onStart={() => go("")} />;
+  // The admin key setup needs no vault and no Moodle: it only makes a key pair in this browser.
+  if (route[0] === "admin" && !ownerEnabled()) page = <AdminSetup />;
+  else if (route[0] === "about") page = <Welcome started onStart={() => go("")} />;
   else if (!unlocked) page = <>{pair && <div className="mx-auto mb-4 max-w-md"><Alert tone="info">📲 {t("pair.unlockFirst")}</Alert></div>}<LockScreen /></>;
   else if (pair) page = <PairReceive blob={pair.blob} onDone={() => setPair(null)} />;
   else if (invite) page = <JoinGroup group={invite} onDone={() => { setInvite(null); go("groups"); }} />;
@@ -84,7 +87,7 @@ export default function App() {
   else if (route[0] === "settings") page = <SettingsPage />;
   else if (route[0] === "grades") page = <GradesPage />;
   else if (route[0] === "calendar") page = <CalendarPage />;
-  else if (route[0] === "admin" && ownerEnabled()) page = <AdminPage />;
+  else if (route[0] === "admin") page = <AdminPage />;
   else page = <Dashboard />;
 
   return (

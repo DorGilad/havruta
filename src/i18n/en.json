@@ -1307,6 +1307,22 @@
     "downloadJson": "Download signed file",
     "jsonHint": "You can commit moderation.json to the public folder as a static backup.",
     "audit": "Action log (this device)",
-    "adsOk": "The file is valid."
+    "adsOk": "The file is valid.",
+    "setup": {
+      "title": "Set up the admin key",
+      "intro": "This site has no admin key yet. Create one here, in this browser only: nothing is saved or sent.",
+      "make": "Create an admin key",
+      "nsecTitle": "The private key: save it",
+      "nsecWarn": "This key opens the admin panel. Save it in a password manager (or a file somewhere safe). Never send it to anyone, paste it in a chat or put it on GitHub. If you lose it, make a new one.",
+      "show": "Show",
+      "hide": "Hide",
+      "copy": "Copy",
+      "copied": "Copied",
+      "npubTitle": "The public key: put it in GitHub",
+      "npubHint": "In GitHub: the repository → Settings → Secrets and variables → Actions → Variables tab → New repository variable. Name: VITE_ADMIN_PUBKEY, value: this key. It is public; it is safe to share.",
+      "doneTitle": "Wait for the update and sign in",
+      "doneHint": "After saving, the site must be redeployed (any push, or run the workflow by hand). A few minutes later, open this address again and paste the private key.",
+      "nothingSaved": "If you close the page before saving, the key is gone. Just make a new one."
+    }
   }
 }
