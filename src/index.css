@@ -71,3 +71,58 @@ body { font-family: var(--font-sans); }
   .reveal { opacity: 1; transform: none; }
   .blob, .drift, .shine::after { display: none; }
 }
+
+/* ───────────── Dark theme ─────────────
+ * Most screens use Tailwind's slate scale plus soft tints (50–200) for panels and dark shades
+ * (700–900) for text. In dark mode those scales are flipped through the theme variables, so every
+ * existing class reads right without a `dark:` twin. Solid fills that carry white text
+ * (primary buttons, danger buttons, dark chips, the hero gradient) are pinned to their light-theme
+ * colors below, because flipping them would put white text on a pale fill. Unlayered on purpose:
+ * it outranks Tailwind's utilities layer. */
+html.dark {
+  color-scheme: dark;
+  --surface: #111a2b;
+  --color-slate-50: #0b1220; --color-slate-100: #172133; --color-slate-200: #263247; --color-slate-300: #3a4860;
+  --color-slate-400: #6b7a92; --color-slate-500: #9aa7bb; --color-slate-600: #b3bdcc; --color-slate-700: #cdd5e0;
+  --color-slate-800: #e2e8f0; --color-slate-900: #f1f5f9; --color-slate-950: #f8fafc;
+  --color-brand-50: #14223a; --color-brand-100: #1c2f4d; --color-brand-700: #a9c7ee; --color-brand-800: #cfe0f5;
+  --color-amber-50: #2a1f0a; --color-amber-100: #3b2c0d; --color-amber-200: #5c4512; --color-amber-300: #7a5c17;
+  --color-amber-600: #fbbf24; --color-amber-700: #fcd34d; --color-amber-800: #fde68a; --color-amber-900: #fef3c7;
+  --color-red-50: #2b1417; --color-red-100: #3d1b20; --color-red-200: #5e252c; --color-red-300: #803039;
+  --color-red-600: #f87171; --color-red-700: #fca5a5; --color-red-800: #fecaca; --color-red-900: #fee2e2;
+  --color-emerald-50: #0c2a21; --color-emerald-100: #10392d; --color-emerald-200: #155240; --color-emerald-300: #1c6b53;
+  --color-emerald-700: #6ee7b7; --color-emerald-800: #a7f3d0; --color-emerald-900: #d1fae5;
+  --color-violet-50: #1f1838; --color-violet-100: #2b2150; --color-violet-200: #3f2f72;
+  --color-violet-700: #c4b5fd; --color-violet-800: #ddd6fe; --color-violet-900: #ede9fe;
+  --color-sky-50: #0c2433; --color-sky-100: #113247; --color-sky-200: #174863;
+  --color-sky-700: #7dd3fc; --color-sky-800: #bae6fd; --color-sky-900: #e0f2fe;
+}
+html.dark body { background-color: var(--color-slate-50); color: var(--color-slate-900); }
+html.dark .bg-white { background-color: var(--surface); }
+html.dark [class*="bg-white/"]:not([class*="bg-white/1"]):not([class*="bg-white/2"]) {
+  background-color: color-mix(in oklab, var(--surface) 88%, transparent);
+}
+html.dark .to-white { --tw-gradient-to: var(--surface); }
+html.dark .border-white\/40 { border-color: color-mix(in oklab, var(--color-slate-300) 60%, transparent); }
+/* Solid fills under white text keep their light-theme color. */
+html.dark .bg-brand-700, html.dark .bg-brand-800, html.dark .hover\:bg-brand-800:hover { background-color: #2b5486; }
+html.dark .bg-slate-900, html.dark .bg-slate-800, html.dark .bg-slate-700, html.dark .hover\:bg-slate-700:hover { background-color: #334155; }
+html.dark .bg-slate-900\/40 { background-color: rgb(0 0 0 / 0.55); }
+html.dark .bg-red-700, html.dark .hover\:bg-red-700:hover { background-color: #b91c1c; }
+html.dark .bg-red-600 { background-color: #dc2626; }
+html.dark .bg-violet-700 { background-color: #6d28d9; }
+html.dark .from-brand-800 { --tw-gradient-from: #162c48; }
+html.dark .via-brand-700 { --tw-gradient-via: #1e3a5f; }
+html.dark .text-brand-700.bg-white, html.dark .bg-white .text-white { color: inherit; }
+html.dark img, html.dark video { color-scheme: normal; }
+html.dark .katex { color: var(--color-slate-900); }
+html.dark ::selection { background: #2b5486; color: #fff; }
+
+/* Compact density: tighter padding on cards and rows, for people who like more on one screen. */
+html.compact .p-5 { padding: 0.85rem; }
+html.compact .p-4 { padding: 0.7rem; }
+html.compact .py-3 { padding-block: 0.5rem; }
+html.compact .gap-4 { gap: 0.65rem; }
+html.compact .space-y-4 > :not(:last-child) { margin-block-end: 0.65rem; }
+html.compact .space-y-6 > :not(:last-child) { margin-block-end: 1rem; }
+html.compact body { font-size: 0.95rem; }

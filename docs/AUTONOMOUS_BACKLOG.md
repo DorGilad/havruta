@@ -2,11 +2,11 @@
 
 <!-- RESUME_HERE -->
 **RESUME_HERE**
-- Phase: 0 (guardrail scripts)
-- Next task: P0.1 `validate:ads`, `check:i18n`, `check:bundle` scripts
-- Tests: 163 passed (21 files)
-- Initial bundle: JS 458,239 B raw / 144,810 B gzip · CSS 70,070 B raw / 12,870 B gzip
-- Last commit: d13203a
+- Phase: 1 (UX)
+- Next task: 1.1 command palette
+- Tests: 171 passed (22 files)
+- Initial bundle: JS 447.5 KB raw / 141.4 KB gzip · CSS 68.4 KB raw / 12.6 KB gzip (`npm run check:bundle`)
+- Last commit: e06b21f
 - Push policy for this run: commit only, no push (the run's instructions say not to push unless asked)
 <!-- /RESUME_HERE -->
 
@@ -35,13 +35,13 @@ past exams, local RAG with page citations, SM-2 flashcards, practice quiz, rooms
 whiteboard, one presenter).
 
 Gaps found:
-- [ ] P0.1 No `validate:ads`, `check:i18n`, `check:bundle` scripts in `package.json`.
-- [ ] P0.2 Firefox package of the extension (only the Chromium zip is built).
+- [x] P0.1 No `validate:ads`, `check:i18n`, `check:bundle` scripts in `package.json`.
+- [x] P0.2 Firefox package of the extension (only the Chromium zip is built).
 - [ ] P0.3 Room shared notes are last-whole-document-wins (see 3.1).
 - Ads manifest stays v1 house tips: affiliate campaigns are a content decision for the owner; the validator already rejects non-https links and HTML.
 
 ## Phase 1: UX, cold start, free extension distribution
-- [ ] 1.4 Light / dark / system theme (no flash), density, reduced motion
+- [x] 1.4 Light / dark / system theme (no flash), density, reduced motion
 - [ ] 1.1 Command palette (Ctrl/Cmd+K), bilingual fuzzy search, quick actions
 - [ ] 1.2 Demo mode in a separate database
 - [ ] 1.3 WhatsApp share (course + group with warning), Open Graph tags, better empty states
@@ -76,3 +76,12 @@ Gaps found:
 - [ ] Terms and academic disclaimer, contact page; README, `docs/architecture.md`, security model, checklist
 
 ## Log
+
+## Needs a person (live checks, cannot be done from this sandbox)
+
+- [ ] A study room between two real devices on university Wi-Fi; set a TURN server if they cannot connect.
+- [ ] The live calendar subscription on a real phone calendar (Google / Apple).
+- [ ] Publishing a moderation list and a report through real public relays.
+- [ ] Google Drive and Dropbox file attachments at havruta-app.github.io.
+- [ ] Installing to the Home Screen on an iPhone and getting a notification.
+- [ ] Staff key in a real Technion Moodle profile (badge shows 🎓 ✓).

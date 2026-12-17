@@ -8,8 +8,10 @@ import { startOutbox } from "./sync/outbox";
 import { handleOAuthReturn } from "./cloud/pkce";
 import { isMsalReturn } from "./cloud/msalReturn";
 import { captureConsole } from "./diag/debugLog";
+import { watchLook } from "./theme";
 
 captureConsole();
+watchLook();
 
 // An OAuth popup that just came back: hand the result to the main window and close.
 if (isMsalReturn()) {

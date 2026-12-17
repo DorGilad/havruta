@@ -1523,5 +1523,14 @@
     "edit": "Fix",
     "save": "Save",
     "reset": "Back to automatic"
+  },
+  "look": {
+    "theme": "Theme",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "Match device",
+    "density": "Density",
+    "comfortable": "Comfortable",
+    "compact": "Compact"
   }
 }

@@ -16,6 +16,7 @@ import { DebugLogCard } from "../components/DebugLogCard";
 import { RecoveryKeyCard } from "../components/RecoveryKey";
 import { AnimatedLogo } from "../components/fx";
 import { PairPhoneCard } from "../components/Pairing";
+import { LookSettings } from "../components/LookSettings";
 import { DEFAULT_RELAYS, relays } from "../social/nostr";
 import { Alert, Button, Card, Field, Input, Select, Textarea, errMsg } from "../components/ui";
 
@@ -52,6 +53,7 @@ export function SettingsPage() {
               {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
             </Select>
           </Field>
+          <LookSettings />
         </Card>
       </div>
       <div id="set-pair" className="scroll-mt-28"><PairPhoneCard /></div>

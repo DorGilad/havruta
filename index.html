@@ -22,6 +22,15 @@
     <meta property="og:locale:alternate" content="en_US" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:image" content="https://havruta-app.github.io/og-image.png" />
+    <script>
+      /* Apply the saved theme before the first paint (see src/theme.ts). */
+      try {
+        var t = localStorage.getItem("havruta.theme");
+        var d = t === "dark" || (t !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+        if (d) document.documentElement.classList.add("dark");
+        if (localStorage.getItem("havruta.density") === "compact") document.documentElement.classList.add("compact");
+      } catch (e) {}
+    </script>
   </head>
   <body class="bg-slate-50 text-slate-900">
     <div id="root"></div>
