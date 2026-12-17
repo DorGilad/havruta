@@ -4,17 +4,18 @@ import type { TFunction } from "i18next";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, getKV, setKV, type Course } from "../db/db";
 import { syncGrades } from "../moodle/sync";
-import { courseFinal, standing, transcript, type Attempt, type CourseMeta, type Outcome, type Term } from "../grades/calc";
+import { courseFinal, standing, transcript, type Attempt, type CourseMeta, type Outcome, type Term, type Category } from "../grades/calc";
 import { CourseAvatar } from "../components/look";
 import { gradeColor } from "../components/CourseGrades";
 import { syncErrorText } from "../components/syncErrors";
 import { Alert, Button, Card, Input } from "../components/ui";
 import { toast } from "../components/fx";
+import { GradeInsights } from "../components/GradeInsights";
 
 type Meta = CourseMeta;
 const OUTCOMES: Outcome[] = ["numeric", "pass", "exempt", "fail", "pending"];
 const TERMS: Term[] = ["a", "b", "c", "special"];
-interface ManualCourse { id: string; name: string; credits: number; grade: number | null; semester: string }
+interface ManualCourse { id: string; name: string; credits: number; grade: number | null; semester: string; category?: Category }
 
 const fmt = (n: number | null | undefined, d = 1) => (n === null || n === undefined ? "–" : n.toFixed(d).replace(/\.0$/, ""));
 
@@ -55,6 +56,11 @@ export function GradesPage() {
     await setKV("grades.meta", { ...all, [id]: { ...all[id], ...patch } });
   };
 
+  const setManual = async (id: string, patch: Partial<ManualCourse>) => {
+    const all = await getKV<ManualCourse[]>("grades.manual", []);
+    await setKV("grades.manual", all.map((m) => (m.id === id ? { ...m, ...patch } : m)));
+  };
+
   async function refresh() {
     setBusy(true); setErr("");
     try {
@@ -87,7 +93,7 @@ export function GradesPage() {
         </div>
       )}
 
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-800 via-brand-700 to-brand-600 p-6 text-white shadow-lg">
+      <section className="print-plain relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-800 via-brand-700 to-brand-600 p-6 text-white shadow-lg">
         <div className="text-sm text-white/80">{t("grades.weightedAvg")}</div>
         <div key={fmt(avg.average, 2)} className={`animate-pop text-6xl font-extrabold tabular-nums ${blur}`}>{fmt(avg.average, 2)}</div>
         <div className="mt-1 text-sm text-white/80">{t("grades.creditsCounted", { credits: fmt(avg.averageCredits) })}</div>
@@ -154,6 +160,11 @@ export function GradesPage() {
           {visibleManual.map((m) => <ManualRow key={m.id} m={m} blur={blur} />)}
         </ul>
       )}
+
+      <GradeInsights blur={blur} onCategory={(id, category) => (id.startsWith("m:") ? setManual(id.slice(2), { category }) : setMeta(id, { category }))} rows={[
+        ...visible.map((r) => ({ id: r.c.id, name: r.c.fullname, semester: r.c.semester, credits: r.m.credits ?? 0, final: r.res, rule: r.m.attemptRule, category: r.m.category, outcome: r.m.outcome })),
+        ...visibleManual.map((m) => ({ id: `m:${m.id}`, name: m.name, semester: m.semester, credits: m.credits, final: courseFinal({ manual: m.grade }, null), category: m.category })),
+      ]} />
 
       <AddManualCourse defaultSemester={sem !== "all" ? sem : semesters[0] ?? ""} />
       <NotifySetting />

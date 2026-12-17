@@ -78,11 +78,20 @@ async function seed(lang: "he" | "en") {
     g(3, 1, he ? "בוחן" : "Quiz", 74, 0.2), g(3, 2, he ? "מבחן" : "Exam", null, 0.8),
   ]);
   await setKV("grades.meta", {
-    [cid(1)]: { credits: 3, include: true },
+    [cid(1)]: { credits: 3, include: true, category: "required" },
     [cid(2)]: { credits: 4, include: true },
     [cid(3)]: { credits: 5, include: true, attempts: [{ id: "a1", term: "a", score: 58 }, { id: "b1", term: "b", score: 81 }], attemptRule: "last" },
-    [cid(4)]: { credits: 3.5, include: true, outcome: "exempt" },
+    [cid(4)]: { credits: 3.5, include: true, outcome: "exempt", category: "science" },
   });
+  await setKV("grades.degreeTarget", 155);
+  await setKV("grades.manual", [
+    { id: "d1", name: he ? "מבוא למדעי המחשב" : "Intro to CS", credits: 4, grade: 86, semester: "2024a", category: "required" },
+    { id: "d2", name: he ? "חדו״א 1מ׳" : "Calculus 1", credits: 5, grade: 71, semester: "2024a", category: "science" },
+    { id: "d3", name: he ? "אלגברה 1מ׳" : "Algebra 1", credits: 5, grade: 77, semester: "2024b", category: "science" },
+    { id: "d4", name: he ? "מערכות ספרתיות" : "Digital systems", credits: 3, grade: 90, semester: "2024b", category: "required" },
+    { id: "d5", name: he ? "כדורסל" : "Basketball", credits: 1, grade: 100, semester: "2025a", category: "enrichment" },
+    { id: "d6", name: he ? "מבני נתונים ממ״ח" : "Discrete math", credits: 4, grade: 82, semester: "2025a", category: "required" },
+  ]);
 
   const post = (n: number, i: number, p: Partial<Post>): Post => ({
     id: `demo-post-${n}-${i}`, courseHash: courses[n - 1].courseHash, courseKey: courses[n - 1].courseKey, kind: "question",

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, getKV, setKV, type Grade } from "../db/db";
 import { syncGrades } from "../moodle/sync";
+import { GradeMatrix } from "./GradeMatrix";
 import { effectiveWeights, isLeaf, needOnExam, pct, standing } from "../grades/calc";
 import { MODULE_ICON } from "./look";
 import { syncErrorText } from "./syncErrors";
@@ -223,6 +224,7 @@ function ExamCalculator({ courseId, items }: { courseId: string; items: Grade[] 
             <input type="range" min={0} max={100} value={tryExam} onChange={(e) => setTryExam(Number(e.target.value))} className="w-full accent-brand-700" aria-label={t("grades.ifIGet")} />
             {minExam > 0 && tryExam < minExam && <p className="text-xs font-medium text-red-700">{t("grades.belowMin")}</p>}
           </div>
+          <GradeMatrix base={{ items, examItemId: exam === "manual" ? undefined : Number(exam), examWeight: exam === "manual" ? manualWeight / 100 : undefined, magen, minExam }} />
           <p className="text-xs text-slate-500">{t("grades.calcNote")}</p>
         </>
       )}

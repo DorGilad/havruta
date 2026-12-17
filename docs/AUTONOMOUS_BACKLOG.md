@@ -3,10 +3,10 @@
 <!-- RESUME_HERE -->
 **RESUME_HERE**
 - Phase: 2 (student features)
-- Phase 2 next: 2.1 planner (external assignments, scheduler)
-- Tests: 182 passed (25 files)
-- Initial bundle: JS 452.3 KB raw / 142.9 KB gzip · CSS 73.2 KB raw / 13.7 KB gzip (`npm run check:bundle`)
-- Last commit: e06b21f
+- Phase 2 next: 2.2 grades (sensitivity matrix, CSV with BOM + formula guard, what-if, charts)
+- Tests: 194 passed (27 files)
+- Initial bundle: JS 453.5 KB raw / 143.2 KB gzip · CSS 74.6 KB raw / 13.9 KB gzip (`npm run check:bundle`)
+- Last commit: 6d00411
 - Push policy for this run: commit only, no push (the run's instructions say not to push unless asked)
 <!-- /RESUME_HERE -->
 
@@ -49,8 +49,8 @@ Gaps found:
 - [x] 1.5 Load-unpacked guide with live detection; Firefox zip; `docs/free-extension-stores.md`
 
 ## Phase 2: student power features
-- [ ] 2.1 Planner: external assignments, agenda/week/month, workload heatmap, backward scheduler
-- [ ] 2.5b Focus timer + study sessions log + weekly summary + 90-day heatmap
+- [x] 2.1 Planner: external assignments, agenda/week/month, workload heatmap, backward scheduler
+- [x] 2.5b Focus timer + study sessions log + weekly summary + 90-day heatmap
 - [ ] 2.2 Exam sensitivity matrix, GPA what-if, CSV (UTF-8 BOM, formula-injection safe), print, SVG charts, degree plan
 - [ ] 2.3 Notebook per course: Markdown/KaTeX, versions (20), `[[wiki]]` links + backlinks, cheat-sheet builder (print)
 - [ ] 2.4 Syllabus mastery tracker

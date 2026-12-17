@@ -128,7 +128,12 @@ export interface CourseMeta {
   attempts?: Attempt[];
   /** Which sitting counts: the last one taken (default, most Israeli universities) or the best. */
   attemptRule?: "last" | "best";
+  /** Degree requirement this course fills. */
+  category?: Category;
 }
+
+export const CATEGORIES = ["required", "faculty", "free", "enrichment", "science"] as const;
+export type Category = (typeof CATEGORIES)[number];
 
 const TERM_ORDER: Record<Term, number> = { a: 0, b: 1, c: 2, special: 3 };
 
@@ -176,4 +181,81 @@ export function transcript(rows: { final: CourseFinal; credits: number }[]) {
     if (r.final.earnsCredits) earned += r.credits;
   }
   return { average: avgCredits ? sum / avgCredits : null, averageCredits: avgCredits, earnedCredits: earned };
+}
+
+/* ---------- Exam sensitivity matrix: final grade for each exam grade × assumption about the rest ---------- */
+
+export type Cell = { final: number; state: "fail-min" | "fail" | "magen" | "pass" | "excellent" };
+export interface Matrix { exams: number[]; assumptions: number[]; cells: Cell[][] }
+
+/**
+ * Rows are exam grades (from `from` to 100 by `step`), columns are what the not-yet-graded items might get.
+ * Each cell is the final grade, rounded like a transcript (whole numbers), and its state.
+ */
+export function sensitivity(base: Omit<NeedInput, "target" | "assumeOthers">, opts: { from?: number; step?: number; assumptions?: number[]; passMark?: number } = {}): Matrix | null {
+  const step = Math.max(1, Math.min(50, Math.round(opts.step ?? 5)));
+  const from = Math.max(0, Math.min(100, Math.round(opts.from ?? 50)));
+  const assumptions = (opts.assumptions ?? [60, 70, 80, 90]).map((a) => Math.max(0, Math.min(100, a)));
+  const pass = opts.passMark ?? 55;
+  const exams: number[] = [];
+  for (let e = from; e <= 100; e += step) exams.push(e);
+  if (exams[exams.length - 1] !== 100) exams.push(100);
+  const cells: Cell[][] = [];
+  for (const e of exams) {
+    const row: Cell[] = [];
+    for (const a of assumptions) {
+      const plain = needOnExam({ ...base, magen: false, target: pass, assumeOthers: a });
+      if (!plain) return null;
+      const weighted = plain.finalFor(e);
+      const withMagen = base.magen ? Math.max(weighted, e) : weighted;
+      const final = Math.round(Math.max(0, Math.min(100, withMagen)));
+      const min = base.minExam && base.minExam > 0 ? base.minExam : 0;
+      const state: Cell["state"] = min && e < min ? "fail-min" : final < pass ? "fail" : base.magen && e > weighted ? "magen" : final >= 90 ? "excellent" : "pass";
+      row.push({ final, state });
+    }
+    cells.push(row);
+  }
+  return { exams, assumptions, cells };
+}
+
+/* ---------- What-if over the whole degree ---------- */
+
+export interface WhatIfRow { id: string; credits: number; final: CourseFinal; /** A grade to try instead (a retake or a prediction). */ tryGrade?: number | null; rule?: "last" | "best" }
+
+/** Average now and with the tried grades. A retake under "best" only counts when it is higher. */
+export function whatIf(rows: WhatIfRow[]) {
+  const now = transcript(rows);
+  const tried = transcript(rows.map((r) => {
+    if (r.tryGrade === null || r.tryGrade === undefined || !Number.isFinite(r.tryGrade)) return r;
+    const g = Math.max(0, Math.min(100, r.tryGrade));
+    const grade = r.rule === "best" && r.final.grade !== null ? Math.max(r.final.grade, g) : g;
+    return { ...r, final: { grade, inAverage: true, earnsCredits: grade >= 55 } };
+  }));
+  const delta = now.average !== null && tried.average !== null ? tried.average - now.average : null;
+  return { now, tried, delta };
+}
+
+/* ---------- Charts data ---------- */
+
+/** Weighted average per semester, in semester order. */
+export function trendBySemester(rows: { semester?: string; final: CourseFinal; credits: number }[]) {
+  const by = new Map<string, { final: CourseFinal; credits: number }[]>();
+  for (const r of rows) if (r.semester) by.set(r.semester, [...(by.get(r.semester) ?? []), r]);
+  let cumRows: { final: CourseFinal; credits: number }[] = [];
+  return [...by.keys()].sort().map((s) => {
+    cumRows = [...cumRows, ...by.get(s)!];
+    return { semester: s, average: transcript(by.get(s)!).average, cumulative: transcript(cumRows).average };
+  }).filter((p) => p.average !== null);
+}
+
+/** Counts in buckets of `size` (last bucket includes 100). */
+export function histogram(values: number[], size = 10) {
+  const n = Math.ceil(100 / size);
+  const bins = Array.from({ length: n }, (_, i) => ({ from: i * size, to: Math.min(100, (i + 1) * size), count: 0 }));
+  for (const v of values) {
+    if (!Number.isFinite(v)) continue;
+    const i = Math.min(n - 1, Math.max(0, Math.floor(v / size)));
+    bins[i].count++;
+  }
+  return bins;
 }

@@ -1701,5 +1701,52 @@
     "hm": "{{h}} h {{m}} min",
     "m_one": "1 min",
     "m_other": "{{count}} min"
+  },
+  "analytics": {
+    "title": "Overview",
+    "csv": "Export CSV",
+    "print": "Print / PDF",
+    "trend": "Average by semester",
+    "trendEmpty": "You need grades in at least two semesters to see a trend.",
+    "distribution": "My grade distribution",
+    "coursesInRange": "Number of courses in each grade range",
+    "semesterAvg": "Semester",
+    "cumulative": "Cumulative",
+    "degree": "Degree progress",
+    "degreeTarget": "Credits for degree",
+    "degreeAria": "{{earned}} credits of {{target}}",
+    "degreeOf": "{{earned}} of {{target}} credits ({{pct}}%)",
+    "degreeNoTarget": "{{earned}} credits earned. Enter your degree's total credits to see what's left.",
+    "noCategory": "No category",
+    "category": "Category",
+    "cat": {
+      "required": "Required",
+      "faculty": "Faculty elective",
+      "free": "Free elective",
+      "enrichment": "Enrichment / sport",
+      "science": "Basic sciences"
+    },
+    "whatIf": "What if…",
+    "whatIfHint": "Type a grade to try: a retake, or a predicted grade for a course still running. Nothing is saved.",
+    "tryGrade": "Try grade",
+    "tryGradeFor": "Grade to try in {{name}}",
+    "now": "Now",
+    "after": "After",
+    "clear": "Clear",
+    "retakeNote": "A retake follows the course's rule (last counts or best counts). Courses without credits are left out.",
+    "inAverage": "In average",
+    "matrixTitle": "Sensitivity table: final grade by exam grade",
+    "matrixHint": "Each row is an exam grade, each column what the other ungraded items get. Grades are rounded like a transcript.",
+    "step": "Step",
+    "examCol": "Exam",
+    "othersAt": "Rest {{v}}",
+    "state": {
+      "fail-min": "Fail: below the minimum exam grade",
+      "fail": "Fail",
+      "magen": "Protective grade applies",
+      "pass": "Pass",
+      "excellent": "Excellent (90+)"
+    },
+    "semester": "Semester"
   }
 }
