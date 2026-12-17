@@ -2,6 +2,7 @@ import { isDemo } from "../demo/mode";
 /** Outbox pattern: mutations queue in IndexedDB and flush when the network returns. */
 import { db, type OutboxItem } from "../db/db";
 import { backoffMs, MAX_ATTEMPTS } from "./backoff";
+import { withTabLock } from "./tabs";
 
 type Handler = (payload: any) => Promise<void>;
 const handlers: Partial<Record<OutboxItem["kind"], Handler>> = {};
@@ -24,6 +25,11 @@ export async function enqueue(kind: OutboxItem["kind"], payload: unknown) {
  * `force` sends the given items now, whatever their wait.
  */
 export async function flushOutbox(force: number[] = []): Promise<number> {
+  // Only one tab sends at a time; the others skip this round (a forced retry waits its turn).
+  return (await withTabLock("havruta-outbox", () => flushLocked(force), { wait: force.length > 0 })) ?? 0;
+}
+
+async function flushLocked(force: number[]): Promise<number> {
   if (flushing) return 0;
   flushing = true;
   let done = 0;

@@ -1,4 +1,5 @@
 import { isDemo } from "../demo/mode";
+import { withTabLock } from "../sync/tabs";
 /** Cloud registry + sync engine shared by every provider. */
 import { exportSnapshot, getKV, importSnapshot, setKV, type Attachment, type Snapshot } from "../db/db";
 import { vault } from "../crypto/vault";
@@ -17,7 +18,12 @@ export async function activeProvider(): Promise<CloudProvider | null> { return p
 export async function setActiveProvider(id: ProviderId | null) { await setKV("cloud.active", id); }
 
 /** Pull remote, merge (field-level LWW), push guarded by the remote version; retry on conflict. */
-export async function syncNow(p: CloudProvider, attempt = 0): Promise<{ pulled: boolean }> {
+export async function syncNow(p: CloudProvider): Promise<{ pulled: boolean }> {
+  // One tab at a time: two tabs merging and uploading together would race on the same backup file.
+  return (await withTabLock("havruta-cloud-sync", () => syncLocked(p), { wait: true }))!;
+}
+
+async function syncLocked(p: CloudProvider, attempt = 0): Promise<{ pulled: boolean }> {
   const remote = await p.read<Snapshot>(BACKUP);
   if (remote) {
     // One automatic local copy before merging another device's backup (device-local, never uploaded).
@@ -27,7 +33,7 @@ export async function syncNow(p: CloudProvider, attempt = 0): Promise<{ pulled: 
   try {
     await p.write(BACKUP, await exportSnapshot(), remote?.etag);
   } catch (e) {
-    if (e instanceof CloudConflict && attempt < 2) return syncNow(p, attempt + 1);
+    if (e instanceof CloudConflict && attempt < 2) return syncLocked(p, attempt + 1);
     throw e;
   }
   const blob = await vault.exportBlob();
@@ -70,7 +76,7 @@ export function startAutoSync(everyMs = 10 * 60_000) {
     if (!vault.isUnlocked() || !navigator.onLine) return;
     const p = await activeProvider();
     if (!p || !(await getKV<boolean>("settings.autoSync", true)) || !(await p.connected()) || !(await p.silentReady())) return;
-    try { await syncNow(p); } catch (e) {
+    try { await withTabLock("havruta-cloud-sync", () => syncLocked(p), { wait: false }); } catch (e) {
       console.warn("auto-sync failed", e);
       await setKV("cloud.lastError", e instanceof Error ? e.message : String(e));
     }

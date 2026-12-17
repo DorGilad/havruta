@@ -3,8 +3,8 @@
 <!-- RESUME_HERE -->
 **RESUME_HERE**
 - Phase: 4 (hardening)
-- Phase 4 next: 4.1 multi-tab sync (BroadcastChannel + Web Locks)
-- Tests: 265 passed
+- Phase 4 next: 4.2 error boundaries, storage meter, update prompt
+- Tests: 268 passed
 - Initial bundle: JS 455.2 KB raw / 143.8 KB gzip · CSS 80.1 KB raw / 14.9 KB gzip (`npm run check:bundle`)
 - Last commit: see git log
 - Push policy for this run: commit only, no push (the run's instructions say not to push unless asked)
@@ -65,7 +65,7 @@ Gaps found:
 - [x] 3.5 Staff tools tab (staff courses only, lazy): course snapshot from `gradereport_user_get_grade_items` for the whole class (memory only, never saved) or a pasted column; mean, median, sample std, quartiles, IQR, missing, histogram (`src/staff/stats.ts`). FAQ: local PII scrub (`src/staff/pii.ts`: emails, phones, ID numbers, long numbers, URLs with query strings, participant names with Hebrew prefixes), preview of exactly what is sent, cost estimate first, streamed bilingual FAQ, copy as Markdown/HTML. Office hours: slots, `.ics`, bilingual announcement (`src/staff/officeHours.ts`). Demo browser check passed. Not tested live: the whole-class grade report on a real Moodle (needs a staff account).
 
 ## Phase 4: hardening
-- [ ] 4.1 Multi-tab: BroadcastChannel lock/settings sync, Web Locks for cloud sync
+- [x] 4.1 Multi-tab (`src/sync/tabs.ts`): BroadcastChannel (storage-event fallback) locks every tab when one locks and passes language changes on (theme and density already followed through localStorage); cloud sync and outbox sending run under Web Locks (localStorage lease fallback, in-page queue when there is no storage), auto-sync skips when another tab is syncing. Two real tabs: language and lock follow.
 - [ ] 4.2 Error boundaries, storage meter + safe cache clean, PWA update prompt
 - [ ] 4.3 Logical CSS properties sweep
 - [ ] 4.4 Security sweep (href validation, postMessage, JSON.parse), npm audit
