@@ -1,6 +1,6 @@
 import { addTombstone, db, type Grade, type Account } from "../db/db";
 import { vault } from "../crypto/vault";
-import { courseHash, semesterFromStart } from "../crypto/hash";
+import { canonicalCode, courseHash, courseKey, semesterFromStart } from "../crypto/hash";
 import { AuthExpiredError, MoodleClient, isAuthError, requestToken } from "./client";
 import { getKV, setKV } from "../db/db";
 import { decodeEntities } from "../util/text";
@@ -83,13 +83,18 @@ export async function syncAccount(account: Account, onProgress?: (msg: string) =
     const id = `${account.id}:${c.id}`;
     const prev = await db.courses.get(id);
     const r = roles.get(c.id);
+    const hash = await courseHash(account.institutionId, c.shortname, semesterFromStart(c.startdate));
+    const code = (await getKV<string>(`course.code.${id}`, "")) || canonicalCode(decodeEntities(c.shortname), institutionById(account.institutionId)?.canonicalCodeRules);
+    const key = await courseKey(account.institutionId, code);
     await db.courses.put({
       id, accountId: account.id, moodleId: c.id, shortname: decodeEntities(c.shortname), fullname: decodeEntities(c.fullname),
-      courseHash: await courseHash(account.institutionId, c.shortname, semesterFromStart(c.startdate)),
+      courseHash: hash, courseKey: key, courseCode: code,
       role: r?.role ?? prev?.role ?? "unknown", roleNames: r?.names ?? prev?.roleNames,
       semester: semesterFromStart(c.startdate),
       lastSync: Date.now(),
     });
+    // Posts this course's feed already holds belong to the same course in every semester.
+    await db.posts.where("courseHash").equals(hash).filter((p) => !p.groupId && p.courseKey !== key).modify({ courseKey: key });
   }
   onProgress?.("assignments");
   if (courses.length) {
@@ -264,4 +269,20 @@ export async function verifyMembership(courseId: string): Promise<boolean> {
   } catch {
     return true; // participants list hidden by the site: membership is implied by course enrolment
   }
+}
+
+/** Sets (or, with an empty code, resets) the code that links a course across semesters. */
+export async function setCourseCode(courseId: string, code: string): Promise<string> {
+  const course = await db.courses.get(courseId);
+  if (!course) throw new Error("NO_COURSE");
+  const account = await db.accounts.get(course.accountId);
+  if (!account) throw new Error("NO_ACCOUNT");
+  const clean = code.normalize("NFKC").trim().slice(0, 60);
+  await setKV(`course.code.${courseId}`, clean);
+  const next = clean || canonicalCode(course.shortname, institutionById(account.institutionId)?.canonicalCodeRules);
+  const key = await courseKey(account.institutionId, next);
+  await db.courses.update(courseId, { courseCode: next, courseKey: key });
+  // Posts already stored for this semester follow the course to its new id.
+  await db.posts.where("courseHash").equals(course.courseHash).filter((p) => !p.groupId && !p.pending).modify({ courseKey: key });
+  return next;
 }

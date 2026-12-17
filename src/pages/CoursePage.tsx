@@ -4,7 +4,7 @@ import { useOverrides } from "../components/Reminders";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, type Account, type Assignment, type CourseSection } from "../db/db";
 import { StaffKeyCard } from "../components/StaffKeyCard";
-import { clientFor, refreshStaffRoster, syncCourseContents, verifyMembership } from "../moodle/sync";
+import { clientFor, refreshStaffRoster, setCourseCode, syncCourseContents, verifyMembership } from "../moodle/sync";
 import { RoleBadge } from "../components/RoleBadge";
 import { Feed } from "../components/Feed";
 import { AiChat, type AiPreset, type FileSource } from "../components/AiChat";
@@ -134,8 +134,9 @@ export function CoursePage({ courseId }: { courseId: string }) {
       )}
       {tab === "grades" && course.role !== "staff" && <CourseGrades courseId={courseId} />}
       {tab === "feed" && isStaff && account && <StaffKeyCard courseId={course.id} courseHash={course.courseHash} moodleUserId={account.userId} siteUrl={account.siteUrl} />}
-      {tab === "feed" && <Feed courseHash={course.courseHash} context={`${course.fullname} ${course.shortname}`} staffName={staffName} />}
-      {tab === "exams" && <Feed key="exams" exams courseHash={course.courseHash} context={`${course.fullname} ${course.shortname}`} staffName={staffName} showAds={false} />}
+      {tab === "feed" && <Feed courseHash={course.courseHash} courseKey={course.courseKey} context={`${course.fullname} ${course.shortname}`} staffName={staffName} />}
+      {tab === "exams" && <CourseCode courseId={course.id} code={course.courseCode} />}
+      {tab === "exams" && <Feed key="exams" exams courseHash={course.courseHash} courseKey={course.courseKey} context={`${course.fullname} ${course.shortname}`} staffName={staffName} showAds={false} />}
       {tab === "study" && <Suspense fallback={<MaterialsSkeleton />}><StudyTab courseId={courseId} files={studyFiles} /></Suspense>}
       {tab === "ai" && (
         <AiChat key={`${courseId}:${isStaff}`} scope={`course:${courseId}`} about={`${course.fullname} (${course.shortname})`} who={isStaff ? "staff" : "student"}
@@ -307,4 +308,30 @@ function courseContext(material: string, assignments: Assignment[], questions: {
   if (open) parts.push(`# Upcoming deadlines\n${open}`);
   if (questions.length) parts.push(`# Recent student questions in the course feed\n${questions.slice(-60).map((q) => `- ${q.title ? q.title + ": " : ""}${q.body.slice(0, 600)}`).join("\n")}`);
   return parts.join("\n\n");
+}
+
+/** The code that links this course across semesters, with a way to fix it. */
+function CourseCode({ courseId, code }: { courseId: string; code?: string }) {
+  const { t } = useTranslation();
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(code ?? "");
+  if (!code) return null;
+  const save = async (v: string) => { const next = await setCourseCode(courseId, v); setValue(next); setEditing(false); };
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600" title={t("semesters.codeHint")}>
+      <span>🔗 {t("semesters.code")}:</span>
+      {editing ? (
+        <form className="flex items-center gap-1" onSubmit={(e) => { e.preventDefault(); void save(value); }}>
+          <input dir="auto" value={value} onChange={(e) => setValue(e.target.value)} maxLength={60} aria-label={t("semesters.code")} className="rounded border border-slate-300 px-2 py-0.5" />
+          <button type="submit" className="text-brand-700 underline">{t("semesters.save")}</button>
+          <button type="button" className="text-slate-500 underline" onClick={() => void save("")}>{t("semesters.reset")}</button>
+        </form>
+      ) : (
+        <>
+          <bdi className="rounded bg-slate-100 px-1.5 py-0.5 font-mono">{code}</bdi>
+          <button type="button" className="text-brand-700 underline" onClick={() => { setValue(code); setEditing(true); }}>{t("semesters.edit")}</button>
+        </>
+      )}
+    </div>
+  );
 }

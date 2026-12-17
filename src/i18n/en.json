@@ -1512,5 +1512,16 @@
     "clearConfirm": "Clear the board for everyone in the room?",
     "count": "{{n}} strokes",
     "note": "Each finished stroke goes to everyone in the room. Late joiners get the board from someone already here. The board isn’t kept after everyone leaves, so save it as PNG."
+  },
+  "semesters": {
+    "examsNote": "Exams from every year of the course appear here, not only this semester.",
+    "showEarlier": "Also posts from earlier semesters ({{n}})",
+    "earlier": "Earlier semester",
+    "earlierHint": "This post was written in another semester of the same course.",
+    "code": "Course code across semesters",
+    "codeHint": "Havruta recognises the course in every year by this code, without the year and semester. If it’s wrong, you can fix it. Every student needs the same code to see the same exams.",
+    "edit": "Fix",
+    "save": "Save",
+    "reset": "Back to automatic"
   }
 }

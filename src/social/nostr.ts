@@ -59,7 +59,7 @@ export async function decryptForGroup(rawB64: string, payload: string) {
   return new TextDecoder().decode(pt);
 }
 
-interface Draft { courseHash: string; kind: PostKind; title?: string; body: string; tags: string[]; authorName?: string; groupId?: string; staffName?: string; parentId?: string; attachments?: Attachment[]; exam?: ExamMeta; questionNo?: number }
+interface Draft { courseHash: string; kind: PostKind; title?: string; body: string; tags: string[]; authorName?: string; groupId?: string; staffName?: string; parentId?: string; attachments?: Attachment[]; exam?: ExamMeta; questionNo?: number; courseKey?: string }
 
 export async function createPost(d: Draft): Promise<Post> {
   const { sk, pk } = await identity();
@@ -68,6 +68,9 @@ export async function createPost(d: Draft): Promise<Post> {
   let content = JSON.stringify({ title: d.title, body: d.body, kind: d.kind, name: d.authorName, staff: d.staffName, files: d.attachments?.length ? d.attachments : undefined, exam: d.exam, q: d.questionNo });
   const tags: string[][] = [["t", APP_TAG], ["r", d.courseHash], ...d.tags.map((t) => ["unit", t])];
   if (d.parentId) tags.push(["e", d.parentId, "", "reply"]); // NIP-10 reply marker
+  // Public posts also carry the course's cross-semester id, so next year's students find them.
+  if (!d.groupId && d.courseKey) tags.push(["r", d.courseKey], ["ck", d.courseKey]);
+  if (!d.groupId && d.kind === "past_exam") tags.push(["l", "past_exam"]);
   if (d.groupId) {
     const g = await db.groups.get(d.groupId);
     if (!g) throw new Error("NO_GROUP");
@@ -75,7 +78,7 @@ export async function createPost(d: Draft): Promise<Post> {
     tags.push(["g", d.groupId]);
   }
   const ev = finalizeEvent({ kind: KIND, created_at: Math.floor(Date.now() / 1000), tags, content }, sk);
-  const post: Post = { id: ev.id, courseHash: d.courseHash, kind: d.kind, author: pk, authorName: d.authorName, title: d.title, body: d.body, tags: d.tags, createdAt: ev.created_at, upvotes: 0, voters: [], pending: true, groupId: d.groupId, staffClaim: d.staffName, parentId: d.parentId, attachments: d.attachments, exam: d.exam, questionNo: d.questionNo };
+  const post: Post = { id: ev.id, courseHash: d.courseHash, kind: d.kind, author: pk, authorName: d.authorName, title: d.title, body: d.body, tags: d.tags, createdAt: ev.created_at, upvotes: 0, voters: [], pending: true, groupId: d.groupId, staffClaim: d.staffName, parentId: d.parentId, attachments: d.attachments, exam: d.exam, questionNo: d.questionNo, courseKey: d.groupId ? undefined : d.courseKey };
   await db.posts.put(post);
   await enqueue("nostr-publish", ev);
   return post;
@@ -87,10 +90,12 @@ registerOutboxHandler("nostr-publish", async (ev: Event) => {
   if (ev.kind === KIND) await db.posts.update(ev.id, { pending: false });
 });
 
+const keyTags = (p: Post) => (p.courseKey && !p.groupId ? [["r", p.courseKey]] : []);
+
 /** Teaching staff mark an answer as verified: a reaction carrying the staff member's Moodle name. */
 export async function verifyAsStaff(post: Post, staffName: string) {
   const { sk, pk } = await identity();
-  const ev = finalizeEvent({ kind: 7, created_at: Math.floor(Date.now() / 1000), tags: [["e", post.id], ["p", post.author], ["t", APP_TAG], ["r", post.courseHash], ["havruta", "verified"], ["staff", staffName]], content: "✓" }, sk);
+  const ev = finalizeEvent({ kind: 7, created_at: Math.floor(Date.now() / 1000), tags: [["e", post.id], ["p", post.author], ["t", APP_TAG], ["r", post.courseHash], ...keyTags(post), ["havruta", "verified"], ["staff", staffName]], content: "✓" }, sk);
   await db.posts.update(post.id, { staffVerifications: { ...(post.staffVerifications ?? {}), [pk]: staffName } });
   await enqueue("nostr-publish", ev);
 }
@@ -99,14 +104,18 @@ export async function verifyAsStaff(post: Post, staffName: string) {
 export async function upvote(post: Post) {
   if (post.votedByMe) return;
   const { sk, pk } = await identity();
-  const ev = finalizeEvent({ kind: 7, created_at: Math.floor(Date.now() / 1000), tags: [["e", post.id], ["p", post.author], ["t", APP_TAG], ["r", post.courseHash]], content: "+" }, sk);
+  const ev = finalizeEvent({ kind: 7, created_at: Math.floor(Date.now() / 1000), tags: [["e", post.id], ["p", post.author], ["t", APP_TAG], ["r", post.courseHash], ...keyTags(post)], content: "+" }, sk);
   await recordVote(post.id, pk, true);
   await enqueue("nostr-publish", ev);
 }
 
 async function ingest(ev: Event, myPk: string) {
   if (!verifyEvent(ev)) return;
-  const courseHash = ev.tags.find((t) => t[0] === "r")?.[1];
+  // A post can carry two room ids: the semester's (courseHash) and the course's across semesters ("ck").
+  const ck = ev.tags.find((t) => t[0] === "ck")?.[1];
+  const rooms = ev.tags.filter((t) => t[0] === "r").map((t) => t[1]);
+  const courseHash = rooms.find((r) => r !== ck);
+  const courseKey = ck && rooms.includes(ck) ? ck : undefined;
   if (!courseHash) return;
   if (ev.kind === 7) {
     const target = ev.tags.find((t) => t[0] === "e")?.[1];
@@ -137,7 +146,7 @@ async function ingest(ev: Event, myPk: string) {
   if (!parsed.body) return;
   const blocked = await getKV<string[]>("moderation.blockedAuthors", []);
   await db.posts.put({
-    id: ev.id, courseHash, kind: parsed.kind ?? "discussion", author: ev.pubkey, authorName: parsed.name?.slice(0, 60),
+    id: ev.id, courseHash, courseKey: groupId ? undefined : courseKey, kind: parsed.kind ?? "discussion", author: ev.pubkey, authorName: parsed.name?.slice(0, 60),
     title: parsed.title?.slice(0, 200), body: parsed.body.slice(0, 20_000), tags: ev.tags.filter((t) => t[0] === "unit").map((t) => t[1]),
     createdAt: ev.created_at, upvotes: 0, voters: [], groupId, hidden: blocked.includes(ev.pubkey), staffClaim: parsed.staff?.slice(0, 80),
     parentId, attachments: cleanAttachments(parsed.files),
@@ -183,11 +192,17 @@ export function cleanAttachments(raw: unknown): Attachment[] | undefined {
 }
 
 /** Live subscription to one course room. Returns an unsubscribe function. */
-export async function subscribeCourse(courseHash: string): Promise<() => void> {
+export async function subscribeCourse(courseHash: string, courseKey?: string, opts: { exams?: boolean } = {}): Promise<() => void> {
   const { pk } = await identity();
+  const pool = getPool();
+  const urls = await relays();
+  const onevent = (ev: Event) => { void ingest(ev, pk); };
   const since = Math.floor(Date.now() / 1000) - 60 * 60 * 24 * 120;
-  const sub = getPool().subscribeMany(await relays(), { kinds: [KIND, 7], "#r": [courseHash], since, limit: 500 }, {
-    onevent: (ev) => { void ingest(ev, pk); },
-  });
-  return () => sub.close();
+  const subs = [pool.subscribeMany(urls, { kinds: [KIND, 7], "#r": courseKey ? [courseHash, courseKey] : [courseHash], since, limit: 500 }, { onevent })];
+  if (opts.exams && courseKey) {
+    // Past exams from every semester, however old, and the reactions on them.
+    subs.push(pool.subscribeMany(urls, { kinds: [KIND], "#r": [courseKey], "#l": ["past_exam"], limit: 500 }, { onevent }));
+    subs.push(pool.subscribeMany(urls, { kinds: [7], "#r": [courseKey], limit: 1000 }, { onevent }));
+  }
+  return () => subs.forEach((s) => s.close());
 }

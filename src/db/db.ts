@@ -25,6 +25,10 @@ export interface Course {
   fullname: string;
   /** Deterministic SHA-256 course hash (institution + shortname + semester) used as the social room id. */
   courseHash: string;
+  /** Same for every semester of the course: SHA-256 of institution + course code without the semester. */
+  courseKey?: string;
+  /** The code behind courseKey (from the short name, or set by the user). */
+  courseCode?: string;
   category?: string;
   /** My role in this course, detected from Moodle. */
   role?: "staff" | "student" | "unknown";
@@ -82,6 +86,8 @@ export interface Post {
   hidden?: boolean; // client-side moderation
   pending?: boolean; // waiting in outbox
   groupId?: string;
+  /** Cross-semester course id, when the author's app sent one (see crypto/hash courseKey). */
+  courseKey?: string;
   /** Signed claim "I am teaching staff in this course" + Moodle full name. Readers verify it against their own participant list. */
   staffClaim?: string;
   /** Staff who marked this post as a verified answer: pubkey -> claimed Moodle name. */
@@ -213,6 +219,8 @@ export class HavrutaDB extends Dexie {
     this.version(4).stores({ classes: "id, courseId, day" });
     // New tables only: nothing existing changes.
     this.version(5).stores({ studyDocs: "id, courseId", studyChunks: "id, docId, courseId", flashcards: "id, courseId, due" });
+    // Adds an index only: existing posts stay as they are and get their courseKey on the next sync.
+    this.version(6).stores({ posts: "id, courseHash, courseKey, groupId, createdAt, kind" });
   }
 }
 
@@ -234,7 +242,7 @@ export async function setKV(key: string, value: unknown) {
 export const isDeviceLocalKey = (k: string) => /^(vault\.|cloud\.|onedrive\.|votes\.parked\.|vote\.|remind\.sent\.|backup\.|pair\.|report\.|moderation\.(event|showHidden)|admin\.)/.test(k);
 
 /** Current Dexie schema version; a backup from a newer app is refused instead of half-applied. */
-export const DB_VERSION = 5;
+export const DB_VERSION = 6;
 
 /* Deletions travel as tombstones (kv "deleted.<table>" = id → time), merged by union, so a
  * disconnected institution or a left group does not come back from another device's backup. */

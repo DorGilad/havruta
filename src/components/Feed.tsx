@@ -47,7 +47,8 @@ const verifiedCount = (p: Post, staffOf: StaffOf) => trustedVerifiers(p, staffOf
 
 /** `staffName` is set when I am teaching staff in this course (my Moodle full name). */
 /** With `exams`, the feed shows only past exams and reconstructions, with their own filters and composer. */
-export function Feed({ courseHash, context, groupId, showAds = true, staffName, exams = false }: { courseHash: string; context: string; groupId?: string; showAds?: boolean; staffName?: string; exams?: boolean }) {
+/** `courseKey`: the course id shared by every semester (public course feeds only). */
+export function Feed({ courseHash, courseKey, context, groupId, showAds = true, staffName, exams = false }: { courseHash: string; courseKey?: string; context: string; groupId?: string; showAds?: boolean; staffName?: string; exams?: boolean }) {
   const { t, i18n } = useTranslation();
   const roster = useLiveQuery(() => getKV<string[]>(`roster.${courseHash}`, []), [courseHash]) ?? [];
   const staffKeys = useLiveQuery(() => getKV<Record<string, string>>(`roster.keys.${courseHash}`, {}), [courseHash]) ?? {};
@@ -61,16 +62,23 @@ export function Feed({ courseHash, context, groupId, showAds = true, staffName, 
   const { enf, myLock } = useModeration();
   const showModerated = useLiveQuery(() => getKV<boolean>("moderation.showHidden", false), []) ?? false;
   const moderated = (p: Post) => enf.hiddenAuthors.has(p.author) || enf.hiddenEvents.has(p.id);
-  const all = useLiveQuery(
-    () => db.posts.where("courseHash").equals(courseHash).filter((p) => !p.hidden && (groupId ? p.groupId === groupId : !p.groupId)).toArray(),
-    [courseHash, groupId],
-  );
+  const [earlier, setEarlier] = useState(false);
+  // Past exams always span every semester; the regular feed only when asked.
+  const wide = !groupId && !!courseKey && (exams || earlier);
+  const all = useLiveQuery(async () => {
+    const keep = (p: Post) => !p.hidden && (groupId ? p.groupId === groupId : !p.groupId);
+    const here = await db.posts.where("courseHash").equals(courseHash).filter(keep).toArray();
+    if (!wide) return here;
+    const other = await db.posts.where("courseKey").equals(courseKey!).filter((p) => keep(p) && p.courseHash !== courseHash).toArray();
+    return [...here, ...other];
+  }, [courseHash, courseKey, groupId, wide]);
+  const earlierCount = useLiveQuery(() => (courseKey && !groupId ? db.posts.where("courseKey").equals(courseKey).filter((p) => p.courseHash !== courseHash && !p.parentId && !p.hidden && p.kind !== "past_exam").count() : 0), [courseKey, courseHash, groupId]) ?? 0;
 
   useEffect(() => {
     let close: (() => void) | undefined;
-    subscribeCourse(courseHash).then((c) => (close = c)).catch((e) => console.warn(e));
+    subscribeCourse(courseHash, groupId ? undefined : courseKey, { exams }).then((c) => (close = c)).catch((e) => console.warn(e));
     return () => close?.();
-  }, [courseHash]);
+  }, [courseHash, courseKey, groupId, exams]);
 
   const replies = new Map<string, Post[]>();
   const visible = (all ?? []).filter((p) => showModerated || !moderated(p));
@@ -88,8 +96,14 @@ export function Feed({ courseHash, context, groupId, showAds = true, staffName, 
 
   return (
     <div className="space-y-4">
-      {myLock ? <Alert tone="error">⛔ {t("mod.composerLocked")}</Alert> : <Composer courseHash={courseHash} groupId={groupId} staffName={staffName} exams={exams} />}
+      {myLock ? <Alert tone="error">⛔ {t("mod.composerLocked")}</Alert> : <Composer courseHash={courseHash} courseKey={courseKey} groupId={groupId} staffName={staffName} exams={exams} />}
       {!groupId && <p className="text-xs text-slate-500">{t("feed.publicNote")}</p>}
+      {exams && courseKey && <p className="text-xs text-slate-500">🗓️ {t("semesters.examsNote")}</p>}
+      {!exams && !groupId && courseKey && (earlierCount > 0 || earlier) && (
+        <label className="flex w-fit items-center gap-2 rounded-full bg-slate-100 px-3 py-1 text-xs text-slate-700">
+          <input type="checkbox" checked={earlier} onChange={(e) => setEarlier(e.target.checked)} /> 🗓️ {t("semesters.showEarlier", { n: earlierCount })}
+        </label>
+      )}
       <div className="flex flex-wrap items-center gap-1">
         {exams ? <ExamFilters value={examFilter} onChange={setExamFilter} years={[...new Set((all ?? []).flatMap((p) => (p.exam ? [p.exam.year] : [])))].sort((a, b) => b - a)} /> : (["all", ...KINDS] as const).map((k) => (
           <button key={k} onClick={() => setFilter(k)} className={chip(filter === k)}>{k === "all" ? t("feed.all") : t(`feed.kind.${k}`)}</button>
@@ -202,7 +216,7 @@ function AttachButton({ files, setFiles, groupId }: { files: Attachment[]; setFi
   );
 }
 
-function Composer({ courseHash, groupId, staffName, exams = false }: { courseHash: string; groupId?: string; staffName?: string; exams?: boolean }) {
+function Composer({ courseHash, courseKey, groupId, staffName, exams = false }: { courseHash: string; courseKey?: string; groupId?: string; staffName?: string; exams?: boolean }) {
   const { t } = useTranslation();
   const anchors = useAnchors(courseHash);
   const [asStaff, setAsStaff] = useState(true);
@@ -224,7 +238,7 @@ function Composer({ courseHash, groupId, staffName, exams = false }: { courseHas
     setAskPublic(false);
     try {
       const asStaffNow = !!staffName && asStaff;
-      await createPost({ courseHash, kind, title: title.trim() || undefined, body: body.trim(), tags: unit.trim() ? [unit.trim()] : [], authorName: (asStaffNow ? staffName : await getKV<string>("settings.displayName", "")) || undefined, groupId, staffName: asStaffNow ? staffName : undefined, attachments: files.length ? files : undefined, exam: kind === "past_exam" ? exam : undefined });
+      await createPost({ courseHash, courseKey, kind, title: title.trim() || undefined, body: body.trim(), tags: unit.trim() ? [unit.trim()] : [], authorName: (asStaffNow ? staffName : await getKV<string>("settings.displayName", "")) || undefined, groupId, staffName: asStaffNow ? staffName : undefined, attachments: files.length ? files : undefined, exam: kind === "past_exam" ? exam : undefined });
       setTitle(""); setBody(""); setUnit(""); setFiles([]); setRound((r) => r + 1);
     } catch (e) { setErr(errMsg(e)); }
   }
@@ -287,7 +301,7 @@ function ReplyComposer({ parent, ctx, onDone }: { parent: Post; ctx: Ctx; onDone
     if (!body.trim()) return;
     try {
       const staff = ctx.myStaffName;
-      await createPost({ courseHash: parent.courseHash, kind: "answer", body: body.trim(), tags: parent.tags, authorName: staff || (await getKV<string>("settings.displayName", "")) || undefined, groupId: ctx.groupId, staffName: staff, parentId: parent.id, attachments: files.length ? files : undefined, questionNo: parent.exam && q ? q : undefined });
+      await createPost({ courseHash: parent.courseHash, courseKey: parent.courseKey, kind: "answer", body: body.trim(), tags: parent.tags, authorName: staff || (await getKV<string>("settings.displayName", "")) || undefined, groupId: ctx.groupId, staffName: staff, parentId: parent.id, attachments: files.length ? files : undefined, questionNo: parent.exam && q ? q : undefined });
       setBody(""); setFiles([]); onDone();
     } catch (e) { setErr(errMsg(e)); }
   }
@@ -323,6 +337,7 @@ function PostCard({ post, replies, ctx, nested = false }: { post: Post; replies:
     <article className={`rounded-xl border bg-white ${nested ? "p-3" : "p-4"} ${verifiers.length ? "border-emerald-300" : "border-slate-200"}`}>
       <header className="mb-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
         {!nested && <span className="rounded bg-brand-50 px-1.5 py-0.5 font-medium text-brand-700">{t(`feed.kind.${post.kind}`)}</span>}
+        {!nested && post.courseHash !== ctx.courseHash && <span className="rounded bg-amber-50 px-1.5 py-0.5 text-amber-800" title={t("semesters.earlierHint")}>🗓️ {t("semesters.earlier")}</span>}
         <span>{post.authorName || `${t("feed.anonymous")} ${post.author.slice(0, 6)}`}</span>
         {authorStatus === "verified" && <span className="rounded bg-violet-100 px-1.5 py-0.5 font-medium text-violet-800" title={t("staffKey.verifiedHint")}>🎓 {t("roles.staffBadge")} ✓</span>}
         {authorStatus === "name" && <span className="rounded bg-violet-100 px-1.5 py-0.5 font-medium text-violet-800" title={t("roles.staffBadgeHint")}>🎓 {t("roles.staffBadge")}</span>}
