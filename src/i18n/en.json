@@ -477,7 +477,8 @@
     "turnTesting": "Testing…",
     "turnOk": "Server works: relay address in {{ms}} ms",
     "turnFail": "No relay address came back. Check the address, user and password (or the network blocks the server too).",
-    "turnGuide": "No TURN server? Open a free personal account with a TURN provider (e.g. Metered or Cloudflare Calls) and copy the address (turns:…:443 works best on university networks), user and password here. They are kept only in your encrypted vault."
+    "turnGuide": "No TURN server? Open a free personal account with a TURN provider (e.g. Metered or Cloudflare Calls) and copy the address (turns:…:443 works best on university networks), user and password here. They are kept only in your encrypted vault.",
+    "screenTaken": "{{name}} started presenting, so your screen share stopped. One presenter at a time."
   },
   "remind": {
     "title": "⏰ {{name}}",
@@ -1498,5 +1499,18 @@
     "viewPdf": "View PDF",
     "save": "Save to device",
     "noPreview": "No preview for this type. Save it to open."
+  },
+  "board": {
+    "title": "Shared whiteboard",
+    "tools": "Drawing tools",
+    "color": "Color {{n}}",
+    "eraser": "Eraser",
+    "marker": "Marker",
+    "width": "Width {{n}}",
+    "undo": "Undo",
+    "clear": "Clear",
+    "clearConfirm": "Clear the board for everyone in the room?",
+    "count": "{{n}} strokes",
+    "note": "Each finished stroke goes to everyone in the room. Late joiners get the board from someone already here. The board isn’t kept after everyone leaves, so save it as PNG."
   }
 }

@@ -6,6 +6,7 @@
  */
 import { finalizeEvent, generateSecretKey, verifyEvent, type Event } from "nostr-tools";
 import type { Group } from "../db/db";
+import { addStroke, cleanStroke, clearBoard, emptyBoard, mergeBoard, removeStroke, type Board, type Stroke } from "./board";
 import { vault } from "../crypto/vault";
 import { sha256Hex } from "../crypto/hash";
 import { decryptForGroup, encryptForGroup, getPool, relays } from "./nostr";
@@ -89,7 +90,11 @@ type DataMsg =
   | { t: "chat"; id: string; name: string; text: string; ts: number }
   | { t: "notes"; notes: NotesState }
   | { t: "timer"; timer: WireTimer }
-  | { t: "muteAll"; by: string; ts: number };
+  | { t: "muteAll"; by: string; ts: number }
+  /** I started (on) or stopped presenting my screen. Only one presenter at a time: the newest wins. */
+  | { t: "present"; on: boolean; ts: number }
+  | { t: "wb"; add?: Stroke; undo?: string; clear?: number }
+  | { t: "wbsnap"; strokes: Stroke[]; clearedAt: number; removed: string[] };
 
 /** Timers cross the wire as "ms left" so clock differences between devices do not matter. */
 interface WireTimer { phase: "focus" | "break"; running: boolean; leftMs: number; ts: number }
@@ -187,6 +192,8 @@ class PeerConn {
       this.status = s === "connected" ? "connected" : s === "failed" ? "failed" : this.status;
       if (s === "connected") { room.capVideo(this); void this.readPath().then(() => room.emit()); }
       if (s === "failed") this.pc.restartIce();
+      // A short drop (Wi-Fi to mobile data, for example): give it a moment, then ask for new routes.
+      if (s === "disconnected") setTimeout(() => { if (this.pc.connectionState === "disconnected") this.pc.restartIce(); }, 4000);
       room.emit();
     };
     this.pc.ontrack = ({ track, streams }) => {
@@ -204,7 +211,7 @@ class PeerConn {
 
   private useChannel(dc: RTCDataChannel) {
     this.dc = dc;
-    dc.onopen = () => { this.room.sendTo(this, { t: "state", notes: this.room.notes, timer: toWire(this.room.timer) }); this.room.emit(); };
+    dc.onopen = () => { this.room.greet(this); this.room.emit(); };
     dc.onmessage = (e) => { try { this.room.onData(this, JSON.parse(e.data)); } catch { /* ignore malformed */ } };
     dc.onclose = () => this.room.emit();
   }
@@ -247,6 +254,11 @@ export class StudyRoom {
   mutedPeers = new Set<string>();
   /** Set when someone asked everyone to mute; the UI shows who, once. */
   mutedBy: { name: string; ts: number } | null = null;
+  /** Who is presenting a screen now (me included), shown large to everyone. */
+  presenter: { id: string; name: string; ts: number } | null = null;
+  /** Set when someone else started presenting and my screen share stopped because of it. */
+  screenTakenBy: string | null = null;
+  board: Board = emptyBoard();
   private listeners = new Set<() => void>();
   private stop?: () => void;
   private tick?: ReturnType<typeof setInterval>;
@@ -259,10 +271,29 @@ export class StudyRoom {
     this.stop = this.transport.listen((m) => this.onSignal(m));
     await this.hello();
     this.tick = setInterval(() => { void this.hello(); this.prune(); }, HELLO_EVERY);
+    addEventListener("online", this.onNetChange);
+    (navigator as Navigator & { connection?: EventTarget }).connection?.addEventListener?.("change", this.onNetChange);
+  }
+
+  /** The device changed networks: ask every connection for fresh routes. */
+  private onNetChange = () => { for (const p of this.peers.values()) { try { p.pc.restartIce(); } catch { /* closed */ } } };
+
+  /** First message on a new data channel: what a late joiner needs to catch up. */
+  greet(p: PeerConn) {
+    this.sendTo(p, { t: "state", notes: this.notes, timer: toWire(this.timer) });
+    if (this.presenter?.id === this.me.id) this.sendTo(p, { t: "present", on: true, ts: this.presenter.ts });
+    if (this.board.strokes.length || this.board.clearedAt) {
+      // In parts, so no single message gets too big for a data channel.
+      const { strokes, clearedAt, removed } = this.board;
+      for (let i = 0; i < Math.max(1, strokes.length); i += 60) this.sendTo(p, { t: "wbsnap", strokes: strokes.slice(i, i + 60), clearedAt, removed: i ? [] : removed });
+    }
   }
 
   async leave() {
     clearInterval(this.tick);
+    removeEventListener("online", this.onNetChange);
+    (navigator as Navigator & { connection?: EventTarget }).connection?.removeEventListener?.("change", this.onNetChange);
+    if (this.presenter?.id === this.me.id) this.broadcast({ t: "present", on: false, ts: Date.now() });
     await this.transport.send({ type: "bye", from: this.me.id, ts: Date.now() }).catch(() => {});
     this.stop?.();
     for (const p of this.peers.values()) p.close();
@@ -310,6 +341,7 @@ export class StudyRoom {
   }
 
   private drop(id: string) {
+    if (this.presenter?.id === id) this.presenter = null;
     this.peers.get(id)?.close();
     if (this.peers.delete(id)) this.emit();
   }
@@ -342,9 +374,25 @@ export class StudyRoom {
         this.localStream.getAudioTracks().forEach((tr) => (tr.enabled = false));
       }
       this.mutedBy = { name: p.name, ts: Date.now() };
+    } else if (m.t === "present" && typeof m.ts === "number") {
+      if (m.on && (!this.presenter || m.ts > this.presenter.ts)) {
+        if (this.presenter?.id === this.me.id && this.videoKind === "screen") { this.stopVideo(false); this.screenTakenBy = p.name; }
+        this.presenter = { id: p.id, name: p.name, ts: m.ts };
+      } else if (!m.on && this.presenter?.id === p.id) this.presenter = null;
+    } else if (m.t === "wb") {
+      if (m.add) { const st = cleanStroke(m.add); if (st) this.board = addStroke(this.board, st); }
+      if (typeof m.undo === "string") this.board = removeStroke(this.board, m.undo);
+      if (typeof m.clear === "number") this.board = clearBoard(this.board, m.clear);
+    } else if (m.t === "wbsnap") {
+      this.board = mergeBoard(this.board, m);
     }
     this.emit();
   }
+
+  // ---------- whiteboard ----------
+  draw(s: Stroke) { this.board = addStroke(this.board, s); this.broadcast({ t: "wb", add: s }); this.emit(); }
+  undoStroke(id: string) { this.board = removeStroke(this.board, id); this.broadcast({ t: "wb", undo: id }); this.emit(); }
+  clearDrawing() { const ts = Date.now(); this.board = clearBoard(this.board, ts); this.broadcast({ t: "wb", clear: ts }); this.emit(); }
 
   sendChat(text: string) {
     const line = { id: crypto.randomUUID(), text: text.slice(0, 2000), ts: Date.now() };
@@ -410,6 +458,10 @@ export class StudyRoom {
     track.contentHint = "detail";
     track.onended = () => { if (this.videoTrack === track) this.stopVideo(); };
     this.setVideo(track, "screen");
+    this.screenTakenBy = null;
+    this.presenter = { id: this.me.id, name: this.me.name, ts: Date.now() };
+    this.broadcast({ t: "present", on: true, ts: this.presenter.ts });
+    this.emit();
   }
 
   private setVideo(track: MediaStreamTrack, kind: VideoKind) {
@@ -431,9 +483,14 @@ export class StudyRoom {
     this.emit();
   }
 
-  stopVideo() {
+  /** `announce` false when another presenter took over (they already told everyone). */
+  stopVideo(announce = true) {
     const t = this.videoTrack;
     if (!t) return;
+    if (this.videoKind === "screen" && this.presenter?.id === this.me.id) {
+      if (announce) this.broadcast({ t: "present", on: false, ts: Date.now() });
+      this.presenter = null;
+    }
     for (const p of this.peers.values()) for (const s of p.pc.getSenders()) if (s.track === t) p.pc.removeTrack(s);
     this.outStream.removeTrack(t);
     t.onended = null;

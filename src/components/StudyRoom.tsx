@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Group } from "../db/db";
 import { getKV } from "../db/db";
@@ -8,6 +8,8 @@ import { Alert, Button, Card, Input, Textarea, errMsg } from "./ui";
 import { toast } from "./fx";
 import { AiChat, type AiPreset } from "./AiChat";
 import { roomContext } from "./aiContext";
+
+const Whiteboard = lazy(() => import("./Whiteboard"));
 
 /** Card on the group page: who is in the live room now, and the way in. */
 export function StudyRoomCard({ group, staffName }: { group: Group; staffName?: string }) {
@@ -61,6 +63,7 @@ function RoomView({ room, groupName, onLeave }: { room: StudyRoom; groupName: st
   useRoom(room);
   const peers = room.view();
   const [voiceErr, setVoiceErr] = useState("");
+  const [board, setBoard] = useState(false);
   const crowded = peers.length + 1 > MESH_LIMIT;
   const canShare = typeof navigator.mediaDevices?.getDisplayMedia === "function";
   async function video(kind: "camera" | "screen") {
@@ -105,8 +108,13 @@ function RoomView({ room, groupName, onLeave }: { room: StudyRoom; groupName: st
       <MutedByNotice room={room} />
       {crowded && <Alert tone="warn">{t("room.crowded", { max: MESH_LIMIT })}</Alert>}
 
+      {room.screenTakenBy && <Alert tone="info">🖥️ {t("room.screenTaken", { name: room.screenTakenBy })}</Alert>}
       <Participants room={room} peers={peers} />
       <VideoGrid room={room} peers={peers} />
+      <details className="rounded-xl border border-slate-200 p-3" onToggle={(e) => setBoard((e.target as HTMLDetailsElement).open)}>
+        <summary className="cursor-pointer font-medium">🖍️ {t("board.title")} {room.board.strokes.length > 0 && <span className="text-xs font-normal text-slate-500">· {t("board.count", { n: room.board.strokes.length })}</span>}</summary>
+        {board && <Suspense fallback={<p className="mt-2 text-sm text-slate-500">…</p>}><div className="mt-3"><Whiteboard room={room} /></div></Suspense>}
+      </details>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="space-y-4">
@@ -161,11 +169,15 @@ function Participants({ room, peers }: { room: StudyRoom; peers: PeerView[] }) {
 
 function VideoGrid({ room, peers }: { room: StudyRoom; peers: PeerView[] }) {
   const { t } = useTranslation();
-  const [focus, setFocus] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null | undefined>(undefined);
+  // The presenter's screen is large by default; anyone can pick another tile or none.
+  const presenting = room.presenter ? (room.presenter.id === room.me.id ? "me" : room.presenter.id) : null;
+  const focus = picked === undefined ? presenting : picked;
+  const setFocus = (id: string | null) => setPicked(id);
   const mine = useMemo(() => (room.videoTrack ? new MediaStream([room.videoTrack]) : undefined), [room.videoTrack]);
   const tiles = [
     ...(mine ? [{ id: "me", name: `${room.me.name} (${t("room.you")})`, stream: mine, mirror: room.videoKind === "camera", screen: room.videoKind === "screen" }] : []),
-    ...peers.filter((p) => p.video && p.stream).map((p) => ({ id: p.id, name: p.name, stream: p.stream!, mirror: false, screen: false })),
+    ...peers.filter((p) => p.video && p.stream).map((p) => ({ id: p.id, name: p.id === room.presenter?.id ? `🖥️ ${p.name}` : p.name, stream: p.stream!, mirror: false, screen: p.id === room.presenter?.id })),
   ];
   if (!tiles.length) return null;
   const big = tiles.find((x) => x.id === focus);
