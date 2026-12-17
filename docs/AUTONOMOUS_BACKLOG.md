@@ -2,10 +2,10 @@
 
 <!-- RESUME_HERE -->
 **RESUME_HERE**
-- Phase: 1 (UX)
-- Next task: 1.4b mobile nav counters, then Phase 2.1 planner
+- Phase: 2 (student features)
+- Phase 2 next: 2.1 planner (external assignments, scheduler)
 - Tests: 182 passed (25 files)
-- Initial bundle: JS 449.5 KB raw / 142.1 KB gzip · CSS 72.1 KB raw / 13.5 KB gzip (`npm run check:bundle`)
+- Initial bundle: JS 452.3 KB raw / 142.9 KB gzip · CSS 73.2 KB raw / 13.7 KB gzip (`npm run check:bundle`)
 - Last commit: e06b21f
 - Push policy for this run: commit only, no push (the run's instructions say not to push unless asked)
 <!-- /RESUME_HERE -->
@@ -45,7 +45,7 @@ Gaps found:
 - [x] 1.1 Command palette (Ctrl/Cmd+K), bilingual fuzzy search, quick actions
 - [x] 1.2 Demo mode in a separate database
 - [x] 1.3 WhatsApp share (course + group with warning), Open Graph tags, better empty states
-- [ ] 1.4b Mobile bottom navigation counters (safe area already in place)
+- [x] 1.4b Mobile bottom navigation counters (safe area already in place)
 - [x] 1.5 Load-unpacked guide with live detection; Firefox zip; `docs/free-extension-stores.md`
 
 ## Phase 2: student power features

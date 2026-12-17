@@ -1,4 +1,6 @@
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
+import { useLiveQuery } from "dexie-react-hooks";
+import { db } from "./db/db";
 import { useTranslation } from "react-i18next";
 import { LANGUAGES, setLanguage } from "./i18n";
 import { vault } from "./crypto/vault";
@@ -105,6 +107,14 @@ export default function App() {
     { id: "settings", label: t("nav.settings"), icon: "⚙️" },
     ...(ownerDevice ? [{ id: "admin", label: t("nav.admin"), icon: "🛡️" }] : []),
   ];
+  // Small counters on the menu: deadlines in the next 24 hours, grades not seen yet.
+  const badges = useLiveQuery(async () => {
+    if (!unlocked) return {} as Record<string, number>;
+    const { upcoming } = await import("./reminders");
+    const [due, fresh] = await Promise.all([upcoming(1), db.grades.filter((g) => !!g.isNew).count()]);
+    return { "": due.length, grades: fresh } as Record<string, number>;
+  }, [unlocked]) ?? {};
+  const badge = (id: string) => (badges[id] ? <span className="ms-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold leading-none text-white" aria-label={t("nav.badge", { count: badges[id] })}>{badges[id] > 9 ? "9+" : badges[id]}</span> : null);
   const active = (id: string) => (route[0] ?? "") === id || (id === "" && route[0] === "course");
 
   let page;
@@ -136,7 +146,7 @@ export default function App() {
               {nav.map((n) => (
                 <a key={n.id} href={`#/${n.id}`} aria-current={active(n.id) ? "page" : undefined}
                   className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm transition ${active(n.id) ? "bg-brand-50 font-semibold text-brand-700" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}>
-                  <span aria-hidden>{n.icon}</span>{n.label}
+                  <span aria-hidden>{n.icon}</span>{n.label}{badge(n.id)}
                 </a>
               ))}
             </nav>
@@ -179,7 +189,8 @@ export default function App() {
               <a key={n.id} href={`#/${n.id}`} aria-current={active(n.id) ? "page" : undefined}
                 className={`relative flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] transition ${active(n.id) ? "font-semibold text-brand-700" : "text-slate-500"}`}>
                 {active(n.id) && <span className="absolute top-0 h-0.5 w-10 rounded-full bg-brand-700" aria-hidden />}
-                <span className={`text-xl transition ${active(n.id) ? "scale-110" : "grayscale-[60%]"}`} aria-hidden>{n.icon}</span>
+                <span className={`relative text-xl transition ${active(n.id) ? "scale-110" : "grayscale-[60%]"}`}><span aria-hidden>{n.icon}</span>
+                  {badges[n.id] ? <span className="absolute -end-2.5 -top-1">{badge(n.id)}</span> : null}</span>
                 {n.label}
               </a>
             ))}

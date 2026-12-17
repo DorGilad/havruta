@@ -13,7 +13,9 @@
     "main": "Main navigation",
     "grades": "Grades",
     "calendar": "Calendar",
-    "admin": "Admin"
+    "admin": "Admin",
+    "badge_one": "1 new item",
+    "badge_other": "{{count}} new items"
   },
   "common": {
     "save": "Save",

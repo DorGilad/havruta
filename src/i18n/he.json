@@ -13,7 +13,11 @@
     "main": "ניווט ראשי",
     "grades": "ציונים",
     "calendar": "יומן",
-    "admin": "ניהול"
+    "admin": "ניהול",
+    "badge_one": "פריט אחד חדש",
+    "badge_two": "{{count}} פריטים חדשים",
+    "badge_many": "{{count}} פריטים חדשים",
+    "badge_other": "{{count}} פריטים חדשים"
   },
   "common": {
     "save": "שמירה",
