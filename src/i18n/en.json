@@ -2107,12 +2107,13 @@
     }
   },
   "rec": {
-    "title": "Recordings",
+    "title": "Recordings and videos",
     "hint": "Links open through Moodle in your browser. If you are signed in to Moodle in this browser, you go straight to the recordings; if not, sign in once through your institution.",
-    "fromBlock": "from the Panopto block",
+    "fromBlock": "from the recordings block",
     "blockOpen": "Open the recordings on the course page in Moodle",
-    "lookingFor": "Looking for recordings (Panopto)? No link in the course materials. You can check:",
+    "lookingFor": "Looking for recordings? No link in the course materials. You can check:",
     "coursePage": "the course page in Moodle",
-    "tools": "the course's external tools"
+    "tools": "the course's external tools",
+    "videoFile": "video file"
   }
 }

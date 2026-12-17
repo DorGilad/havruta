@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { courseToolsUrl, findRecordings, panoptoFromBlocks } from "../src/moodle/recordings";
+import { courseToolsUrl, findRecordings, panoptoFromBlocks, videoHost } from "../src/moodle/recordings";
 
 const site = "https://moodle26.technion.ac.il";
 describe("lecture recordings", () => {
@@ -34,5 +34,30 @@ describe("lecture recordings", () => {
   });
   it("builds the course tools page address", () => {
     expect(courseToolsUrl("https://moodle.tau.ac.il/2026/", 42)).toBe("https://moodle.tau.ac.il/2026/mod/lti/coursetools.php?id=42");
+  });
+});
+
+describe("other video hosts", () => {
+  it("finds Zoom, Haifa mwzoom, Kaltura, YouTube and video files", () => {
+    const sections = [{ name: "שבוע 1", modules: [
+      { id: 10, name: "הקלטות זום", modname: "url", url: `${site}/mod/url/view.php?id=10`, files: [{ fileurl: "https://mwzoom13.haifa.ac.il/course/view.php?id=55" }] },
+      { id: 11, name: "הרצאה מוקלטת", modname: "kalvidres", url: `${site}/mod/kalvidres/view.php?id=11` },
+      { id: 12, name: "Intro video", modname: "url", url: `${site}/mod/url/view.php?id=12`, files: [{ fileurl: "https://youtu.be/abc" }] },
+      { id: 13, name: "תרגול 2", modname: "resource", url: `${site}/mod/resource/view.php?id=13`, files: [{ fileurl: `${site}/webservice/pluginfile.php/1/t2.mp4`, mimetype: "video/mp4", filename: "t2.mp4" }] },
+      { id: 14, name: "שיעור חי", modname: "zoom", url: `${site}/mod/zoom/view.php?id=14` },
+      { id: 15, name: "Wikipedia", modname: "url", url: `${site}/mod/url/view.php?id=15`, files: [{ fileurl: "https://en.wikipedia.org/wiki/Fourier" }] },
+      { id: 16, name: "Slides", modname: "resource", url: `${site}/mod/resource/view.php?id=16`, files: [{ fileurl: `${site}/webservice/pluginfile.php/1/s.pdf`, mimetype: "application/pdf", filename: "s.pdf" }] },
+    ] }];
+    const r = findRecordings(sections);
+    expect(r.map((x) => [x.id, x.host, x.direct])).toEqual([["m10", "Zoom", true], ["m11", "Kaltura", false], ["m12", "YouTube", true], ["m13", "video", false]]);
+    expect(r[0].href).toBe("https://mwzoom13.haifa.ac.il/course/view.php?id=55");
+    expect(r[3].href).toBe(`${site}/mod/resource/view.php?id=13`); // files open through Moodle, never with the token
+  });
+  it("names hosts by address", () => {
+    expect(videoHost("https://mwzoom.haifa.ac.il/x")).toBe("Zoom");
+    expect(videoHost("https://us02web.zoom.us/rec/share/q")).toBe("Zoom");
+    expect(videoHost("https://zoom.us/j/123")).toBeUndefined(); // a meeting, not a recording
+    expect(videoHost("https://tau.sharepoint.com/sites/x/_layouts/15/stream.aspx?id=1")).toBe("Stream");
+    expect(videoHost("https://example.com")).toBeUndefined();
   });
 });

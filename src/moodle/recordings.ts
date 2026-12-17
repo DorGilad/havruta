@@ -8,16 +8,40 @@
  *    tells whether it is there, and its content sometimes includes the direct link to the course's folder.
  * 3. An external tool placed in the course menu (Moodle 4.3+), listed on the course's "LTI External tools" page.
  *
+ * Other hosts are recognised by address (VIDEO_HOSTS): Zoom cloud recordings, Haifa's mwzoom sites,
+ * Kaltura / MediaSpace, YouTube, Vimeo, Microsoft Stream, Echo360, YuJa, Mediasite, Vidgrid, and video
+ * files uploaded to the course. The list is a heuristic: a host that is not on it is missed, not mislabelled.
+ *
  * Opening goes through the browser: Moodle refuses automatic login for anything but its own app, so an
  * LTI link logs in to Panopto with the Moodle session in this browser (one Moodle sign-in if needed).
  */
-export interface ModuleLike { id: number; name: string; modname: string; url?: string; files?: { fileurl: string }[] }
+export interface ModuleLike { id: number; name: string; modname: string; url?: string; files?: { fileurl: string; mimetype?: string; filename?: string }[] }
 export interface SectionLike { name: string; modules: ModuleLike[] }
-export interface Recording { id: string; name: string; href: string; section: string; direct: boolean; panopto: boolean }
+export interface Recording { id: string; name: string; href: string; section: string; direct: boolean; panopto: boolean; /** Short host label ("Zoom", "YouTube"…), "video" for an uploaded file. */ host?: string }
 
 const PANOPTO = /panopto|פנופטו/i;
 const RECORDING = /recording|הקלט|lecture capture|צילומי הרצא/i;
-const LINK_MODS = new Set(["lti", "url", "page", "panopto", "panoptosubmission", "zoom", "kalvidres"]);
+const LINK_MODS = new Set(["lti", "url", "page", "panopto", "panoptosubmission", "zoom", "kalvidres", "kalvidassign", "resource"]);
+
+/** Video and recording hosts, by address. Order matters: the first match names the host. */
+const VIDEO_HOSTS: [RegExp, string][] = [
+  [/panopto/i, "Panopto"],
+  [/\/\/mwzoom\d*\.haifa\.ac\.il/i, "Zoom"],
+  [/\bzoom\.us\/rec\b|\bzoom\.us\/recording/i, "Zoom"],
+  [/kaltura|mediaspace|\/kalvid/i, "Kaltura"],
+  [/(?:youtube\.com\/(?:watch|playlist|live|embed|shorts)|youtu\.be\/)/i, "YouTube"],
+  [/vimeo\.com\/\d|player\.vimeo\.com/i, "Vimeo"],
+  [/microsoftstream\.com|\/_layouts\/15\/stream\.aspx|web\.microsoftstream/i, "Stream"],
+  [/echo360/i, "Echo360"],
+  [/yuja\.com/i, "YuJa"],
+  [/mediasite/i, "Mediasite"],
+  [/vidgrid/i, "Vidgrid"],
+];
+export function videoHost(url?: string): string | undefined {
+  if (!url) return undefined;
+  return VIDEO_HOSTS.find(([re]) => re.test(url))?.[1];
+}
+const isVideoFile = (m: ModuleLike) => m.modname === "resource" && !!m.files?.some((f) => /^video\//i.test(f.mimetype ?? "") || /\.(mp4|m4v|webm|mov|mkv)$/i.test(f.filename ?? ""));
 
 const isHttp = (u?: string) => !!u && /^https?:\/\//i.test(u);
 /** The external address of a URL resource; Moodle adds its token to file links, never to these. */
@@ -29,11 +53,17 @@ export function findRecordings(sections: SectionLike[]): Recording[] {
     const ext = externalOf(m);
     const text = `${m.name} ${m.url ?? ""} ${ext ?? ""} ${m.modname}`;
     const panopto = PANOPTO.test(text) || m.modname.startsWith("panopto");
-    if (!panopto && !(RECORDING.test(m.name) && LINK_MODS.has(m.modname))) continue;
-    const direct = !!ext && (PANOPTO.test(ext) || !panopto);
+    const extHost = videoHost(ext);
+    const file = isVideoFile(m);
+    const host = panopto ? "Panopto" : extHost ?? videoHost(m.url) ?? (m.modname.startsWith("kal") ? "Kaltura" : m.modname === "zoom" ? "Zoom" : file ? "video" : undefined);
+    const named = RECORDING.test(m.name) && LINK_MODS.has(m.modname) && m.modname !== "resource";
+    if (!panopto && !host && !named) continue;
+    if (m.modname === "zoom" && !RECORDING.test(m.name)) continue; // a Zoom meeting activity, not a recording
+    // A URL resource pointing at a video host opens it directly; LTI, plugins and files go through Moodle.
+    const direct = !!ext && (!panopto || PANOPTO.test(ext)) && !file;
     const href = direct ? ext! : m.url;
     if (!isHttp(href)) continue;
-    out.push({ id: `m${m.id}`, name: m.name, href: href!, section: s.name, direct, panopto });
+    out.push({ id: `m${m.id}`, name: m.name, href: href!, section: s.name, direct, panopto, host });
   }
   return out;
 }
@@ -42,14 +72,14 @@ export interface BlockLike { name?: string; blockname?: string; contents?: { tit
 
 /** Panopto links in the course blocks: whether the block is there, and any direct links in its content. */
 export function panoptoFromBlocks(blocks: BlockLike[]): { hasBlock: boolean; links: { title: string; href: string }[] } {
-  const pano = blocks.filter((b) => PANOPTO.test(`${b.name ?? ""} ${b.blockname ?? ""} ${b.contents?.title ?? ""}`));
+  const pano = blocks.filter((b) => /panopto|פנופטו|kaltura|zoom|recording|הקלט/i.test(`${b.name ?? ""} ${b.blockname ?? ""} ${b.contents?.title ?? ""}`));
   const links: { title: string; href: string }[] = [];
   const seen = new Set<string>();
   for (const b of pano) {
     const html = b.contents?.content ?? "";
     for (const m of html.matchAll(/<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
       const href = m[1].replace(/&amp;/g, "&");
-      if (!isHttp(href) || !PANOPTO.test(href) || seen.has(href)) continue;
+      if (!isHttp(href) || !videoHost(href) || seen.has(href)) continue;
       seen.add(href);
       links.push({ title: m[2].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim() || "Panopto", href });
     }
