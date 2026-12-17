@@ -4,7 +4,7 @@
 **RESUME_HERE**
 - Phase: 6 (polish)
 - Phase 6 done for this run. Next session: the live checks under "Needs a person", then whatever they turn up
-- Tests: 281 passed
+- Tests: 284 passed
 - Initial bundle: JS 465.6 KB raw / 146.9 KB gzip · CSS 81.0 KB raw / 15.0 KB gzip (`npm run check:bundle`) (`npm run check:bundle`)
 - Last commit: see git log
 - Push policy for this run: commit only, no push (the run's instructions say not to push unless asked)
@@ -93,5 +93,6 @@ Gaps found:
 - [x] Tel Aviv feedback: (1) a pasted link failed when "Copy link address" wasn't offered: `extractAppLink` now finds the link anywhere in the text, including inside Chrome's "Copy link to highlight" address (URL-encoded) and in copied text; test with a path site (`moodle.tau.ac.il/2026`). (2) The extension download was hidden at the bottom under "paste token" for SSO institutions: now a "Want one click?" panel with the download sits in the main connect section.
 - [x] Update bug found by the owner: v3 switched the service worker to "ask before updating", but pages from before v3 can't show the banner, so the new version waited forever and refreshing didn't help. Now a new version pings open pages on install; if none answers (old pages only), it takes over at once as before. Tested in a browser with real builds: old → new moves by itself; old → the build without the fix stays stuck (reproduces the report); new → newer shows the banner and updates on "Refresh".
 - [x] Year in account names (owner report from Tel Aviv): names were built from the first part of the host, so path-based sites (`moodle.tau.ac.il/2026`) showed no year. `accountLabel` / `siteYear` in `src/moodle/institutions.ts` read the year by each institution's pattern, used on the dashboard, deadline filter, expired banner, disconnect prompt, live calendar, phone pairing and Moodle check. Also: two yearly sites with the same user number no longer share one account id (`accountIdFor` in `src/moodle/sync.ts`; existing ids unchanged). Tests in `tests/accountYear.test.ts`.
+- [x] Recordings (Panopto), owner request: a "Recordings" card at the top of course materials. Finds Panopto activities and links in sections (LTI, URL resources, Panopto plugins, items named "recordings"), and the Panopto block via `core_block_get_course_blocks` (direct folder links when its content has them). LTI links open through Moodle in the browser: Moodle allows automatic login only for its own app (`tool_mobile_get_autologin_key` → `apprequired`), so the browser's Moodle session is used. When nothing is found: links to the course page and the course's external tools page. `src/moodle/recordings.ts`, tests in `tests/recordings.test.ts`, a sample item in demo mode. Needs a live check on a real course with Panopto in the top menu.
 - [x] Keyboard shortcuts: `g` + d/c/g/r/f/s and `?` for a help window (focus trap, Esc). Uses the physical key, so it works on a Hebrew layout; off while typing in a field. Tests in `tests/keys.test.ts`; checked in a browser.
 

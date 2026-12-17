@@ -98,6 +98,11 @@ export class MoodleClient {
     return this.call<{ id: number; name: string; summary: string; modules: { id: number; name: string; modname: string; url?: string; description?: string; contents?: { filename: string; fileurl: string; mimetype?: string }[] }[] }[]>("core_course_get_contents", { courseid });
   }
 
+  /** Blocks on the course page, with their content (used to find the Panopto block). In the mobile service since Moodle 3.6. */
+  courseBlocks(courseid: number) {
+    return this.call<{ blocks: { instanceid: number; name: string; region?: string; contents?: { title?: string; content?: string } }[] }>("core_block_get_course_blocks", { courseid, returncontents: 1 });
+  }
+
   assignments(courseids: number[]) {
     return this.call<{ courses: { id: number; assignments: { id: number; cmid: number; name: string; intro: string; duedate: number }[] }[] }>("mod_assign_get_assignments", { courseids });
   }

@@ -7,6 +7,7 @@ import { getKV, setKV } from "../db/db";
 import { decodeEntities } from "../util/text";
 import { classifyRoles, normaliseName, roleFromAdminOptions, type CourseRole, type RoleMap } from "./roles";
 import { institutionById, siteKey } from "./institutions";
+import { panoptoFromBlocks } from "./recordings";
 
 export async function proxyUrl(): Promise<string | undefined> {
   const url = (await getKV<string>("settings.proxyUrl", "")).trim();
@@ -219,6 +220,11 @@ export async function syncCourseContents(courseId: string) {
     id: `${courseId}:${s.id}`, courseId, name: decodeEntities(s.name), summary: s.summary,
     modules: s.modules.map((m) => ({ id: m.id, name: decodeEntities(m.name), modname: m.modname, url: m.url, description: m.description, files: m.contents?.map((f) => ({ filename: f.filename, fileurl: f.fileurl, mimetype: f.mimetype })) })),
   })));
+  // The Panopto block, if the course has one. Optional: older sites or a hidden block just give nothing.
+  try {
+    const { blocks } = await client.courseBlocks(course.moodleId);
+    await setKV(`recBlocks.${courseId}`, { ...panoptoFromBlocks(blocks ?? []), at: Date.now() });
+  } catch { /* not available on this site */ }
 }
 
 /** My role per course: profile roles first, then the course administration options as a fallback. */

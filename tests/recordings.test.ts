@@ -1,0 +1,38 @@
+import { describe, expect, it } from "vitest";
+import { courseToolsUrl, findRecordings, panoptoFromBlocks } from "../src/moodle/recordings";
+
+const site = "https://moodle26.technion.ac.il";
+describe("lecture recordings", () => {
+  it("finds Panopto activities and links in course sections", () => {
+    const sections = [
+      { name: "כללי", modules: [
+        { id: 1, name: "Panopto", modname: "lti", url: `${site}/mod/lti/view.php?id=1` },
+        { id: 2, name: "הקלטות ההרצאות", modname: "url", url: `${site}/mod/url/view.php?id=2`, files: [{ fileurl: "https://technion.cloud.panopto.eu/Panopto/Pages/Sessions/List.aspx?folderID=abc" }] },
+        { id: 3, name: "הרצאה 1", modname: "resource", url: `${site}/mod/resource/view.php?id=3`, files: [{ fileurl: `${site}/webservice/pluginfile.php/1/lec1.pdf` }] },
+        { id: 4, name: "Zoom recordings", modname: "url", url: `${site}/mod/url/view.php?id=4`, files: [{ fileurl: "https://zoom.us/rec/share/xyz" }] },
+        { id: 5, name: "סילבוס", modname: "page", url: `${site}/mod/page/view.php?id=5` },
+        { id: 6, name: "Lecture videos", modname: "panopto", url: `${site}/mod/panopto/view.php?id=6` },
+        { id: 7, name: "bad", modname: "lti", url: "javascript:alert(1)" },
+      ] },
+    ];
+    const r = findRecordings(sections);
+    expect(r.map((x) => [x.id, x.direct, x.panopto])).toEqual([["m1", false, true], ["m2", true, true], ["m4", true, false], ["m6", false, true]]);
+    expect(r[0].href).toBe(`${site}/mod/lti/view.php?id=1`); // LTI goes through Moodle
+    expect(r[1].href).toContain("panopto.eu"); // a URL resource opens Panopto directly
+    expect(r[0].section).toBe("כללי");
+  });
+  it("reads the Panopto block and its links", () => {
+    const blocks = [
+      { name: "calendar_upcoming" },
+      { name: "panopto", contents: { title: "Panopto", content: '<a href="https://tau.cloud.panopto.eu/Panopto/Pages/Sessions/List.aspx?folderID=1&amp;view=0">Course <b>recordings</b></a> <a href="javascript:x">no</a> <a href="https://example.com">other</a>' } },
+    ];
+    const b = panoptoFromBlocks(blocks);
+    expect(b.hasBlock).toBe(true);
+    expect(b.links).toEqual([{ title: "Course recordings", href: "https://tau.cloud.panopto.eu/Panopto/Pages/Sessions/List.aspx?folderID=1&view=0" }]);
+    expect(panoptoFromBlocks([{ name: "html" }])).toEqual({ hasBlock: false, links: [] });
+    expect(panoptoFromBlocks([{ name: "panopto" }])).toEqual({ hasBlock: true, links: [] });
+  });
+  it("builds the course tools page address", () => {
+    expect(courseToolsUrl("https://moodle.tau.ac.il/2026/", 42)).toBe("https://moodle.tau.ac.il/2026/mod/lti/coursetools.php?id=42");
+  });
+});

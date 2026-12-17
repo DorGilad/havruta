@@ -2105,5 +2105,14 @@
       "f": "Go to the focus timer",
       "s": "Go to settings"
     }
+  },
+  "rec": {
+    "title": "Recordings",
+    "hint": "Links open through Moodle in your browser. If you are signed in to Moodle in this browser, you go straight to the recordings; if not, sign in once through your institution.",
+    "fromBlock": "from the Panopto block",
+    "blockOpen": "Open the recordings on the course page in Moodle",
+    "lookingFor": "Looking for recordings (Panopto)? No link in the course materials. You can check:",
+    "coursePage": "the course page in Moodle",
+    "tools": "the course's external tools"
   }
 }

@@ -35,6 +35,7 @@ Course-centric social learning that runs entirely in the browser. It works with 
 | **Planner**: assignments outside Moodle (WebCourse, Git, lab reports) with a checklist; agenda / week / month views; a workload strip that flags crowded days; an automatic study plan worked back from deadlines, with Shabbat/weekend off, previewed before saving | ✅ |
 | **Degree and grades analytics**: degree plan by semester and credit category, a "what if" average simulator (retake a course, last or best counts), an exam sensitivity table, SVG charts, print view and CSV export (Hebrew-safe in Excel, protected from formula injection) | ✅ |
 | **Notebook per course**: Markdown + math + code, the last 20 versions, `[[note]]` links with backlinks, and a cheat-sheet builder (2–4 columns, font size, print/PDF) | ✅ |
+| **Lecture recordings**: a card at the top of each course's materials with its Panopto (and other recording) links: activities in the sections and the Panopto block. They open through Moodle in the browser, using your Moodle sign-in there | ✅ (not yet checked on a live course) |
 | **Syllabus tracker**: topics from the Moodle course outline plus your own, status per topic and a readiness meter before the exam | ✅ |
 | **Flashcards**: spaced repetition (SM-2), cloze (`{{c1::…}}`), a "the exam is tomorrow" cram mode that leaves the schedule alone, Anki TSV/CSV import and export | ✅ |
 | **Focus timer**: 25/5, 50/10, 90/20 or custom, a soft sound made in the browser, a study log per course and a 90-day heatmap (on the device only) | ✅ |

@@ -17,6 +17,7 @@ import { CourseGrades } from "../components/CourseGrades";
 import { syncErrorText } from "../components/syncErrors";
 import { kindOf } from "../study/extract";
 
+import { Recordings } from "../components/Recordings";
 const NotesTab = lazy(() => import("./NotesTab").then((m) => ({ default: m.NotesTab })));
 const StaffTools = lazy(() => import("../components/StaffTools").then((m) => ({ default: m.StaffTools })));
 const StudyTab = lazy(() => import("../components/Study").then((m) => ({ default: m.StudyTab })));
@@ -110,6 +111,7 @@ export function CoursePage({ courseId }: { courseId: string }) {
       {tab === "materials" && (
         !sections?.length ? (busy ? <MaterialsSkeleton /> : <EmptyState icon="📂" text={t("course.noMaterials")} />) : (
           <div className="space-y-3">
+            <Recordings courseId={courseId} moodleId={course.moodleId} sections={sections} account={account} />
             {sections.map((s, i) => (
               <details key={s.id} open={i < 4} className="group animate-fade-up rounded-2xl border border-slate-200/80 bg-white shadow-sm open:shadow" style={{ animationDelay: `${Math.min(i, 8) * 50}ms` }}>
                 <summary className="flex cursor-pointer list-none items-center gap-3 p-4 [&::-webkit-details-marker]:hidden">

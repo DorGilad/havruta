@@ -47,6 +47,8 @@ async function seed(lang: "he" | "en") {
     modules: [
       { id: c.n * 100 + w, name: he ? `הרצאה ${w}` : `Lecture ${w}`, modname: "resource" },
       { id: c.n * 100 + w + 50, name: he ? `תרגול ${w}` : `Tutorial ${w}`, modname: "resource" },
+      // A sample Panopto activity, so the recordings card can be seen in the demo (opens the public Moodle sandbox).
+      ...(w === 1 ? [{ id: c.n * 100 + 99, name: he ? "הקלטות ההרצאות (Panopto)" : "Lecture recordings (Panopto)", modname: "lti", url: `https://sandbox.moodledemo.net/mod/lti/view.php?id=${c.n * 100 + 99}` }] : []),
     ],
   }))));
 
