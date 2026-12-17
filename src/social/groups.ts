@@ -1,4 +1,4 @@
-import { db, type Group } from "../db/db";
+import { addTombstone, db, type Group } from "../db/db";
 import { b64 } from "../crypto/vault";
 
 /** Create a study group with a fresh 256-bit shared key. */
@@ -7,6 +7,12 @@ export async function createGroup(name: string, courseHash: string): Promise<Gro
   const g: Group = { id: crypto.randomUUID(), name, courseHash, key, createdAt: Date.now() };
   await db.groups.put(g);
   return g;
+}
+
+/** Leave: delete locally and record a tombstone so cloud backups from other devices do not bring it back. */
+export async function leaveGroup(id: string) {
+  await db.groups.delete(id);
+  await addTombstone("groups", id);
 }
 
 /** The key travels in the URL fragment (#...), which browsers never send to any server. */
@@ -27,4 +33,4 @@ export function parseInvite(hash: string): Group | null {
   }
 }
 
-export async function joinGroup(g: Group) { await db.groups.put(g); }
+export async function joinGroup(g: Group) { await db.groups.put({ ...g, joinedAt: Date.now() }); }

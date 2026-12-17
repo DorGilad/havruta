@@ -127,6 +127,7 @@ describe("snapshot merge", () => {
     const snap = await exportSnapshot();
     snap.posts[0].upvotes = 2;
     snap.kv = snap.kv.map((r) => (r.key === "settings.displayName" ? { ...r, value: "old", updatedAt: 1 } : r));
+    snap.sha256 = undefined; // edited by hand, like a backup from before integrity hashes
     await importSnapshot(snap);
     expect((await db.posts.get("p1"))!.upvotes).toBe(5);
     expect(await getKV("settings.displayName", "")).toBe("new");

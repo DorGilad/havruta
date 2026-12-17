@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useLiveQuery } from "dexie-react-hooks";
 import QRCode from "qrcode";
 import { db, type Group } from "../db/db";
-import { createGroup, inviteLink } from "../social/groups";
+import { createGroup, inviteLink, leaveGroup } from "../social/groups";
 import { Feed } from "../components/Feed";
 import { CourseAvatar } from "../components/look";
 import { StudyRoomCard } from "../components/StudyRoom";
@@ -122,7 +122,7 @@ function GroupView({ g, courseName }: { g: Group; courseName: string }) {
           </Button>
         </div>
         <p className="text-xs text-slate-500">{t("groups.inviteNote")}</p>
-        <button type="button" className="w-full rounded-lg py-1.5 text-xs text-red-600 transition hover:bg-red-50" onClick={async () => { if (confirm(t("groups.leaveConfirm"))) { await db.groups.delete(g.id); go("groups"); } }}>
+        <button type="button" className="w-full rounded-lg py-1.5 text-xs text-red-600 transition hover:bg-red-50" onClick={async () => { if (confirm(t("groups.leaveConfirm"))) { await leaveGroup(g.id); go("groups"); } }}>
           🚪 {t("groups.leave")}
         </button>
       </Card></div>

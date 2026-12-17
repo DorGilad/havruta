@@ -142,6 +142,7 @@ function Participants({ room, peers }: { room: StudyRoom; peers: PeerView[] }) {
         {peers.map((p) => (
           <li key={p.id} className={`flex items-center gap-1 rounded-full py-1 ps-3 pe-1 ${room.mutedPeers.has(p.id) ? "bg-slate-200 text-slate-500" : "bg-slate-100"}`} title={t(`room.status.${p.status}`)}>
             <span className={`h-2 w-2 rounded-full ${dot(p.status)}`} /> {p.name}{p.stream?.getAudioTracks().length ? " 🔊" : ""}
+            {p.status === "connected" && p.path && <span className="rounded bg-white px-1 text-[10px] text-slate-500" title={t(`room.path.${p.path}Hint`)}>{t(`room.path.${p.path}`)}</span>}
             {p.stream && <RemoteAudio stream={p.stream} muted={!room.listening || room.mutedPeers.has(p.id)} />}
             {p.stream?.getAudioTracks().length ? (
               <button className="ms-1 rounded-full px-1.5 py-0.5 text-xs hover:bg-white" onClick={() => room.togglePeerMute(p.id)} aria-pressed={room.mutedPeers.has(p.id)}

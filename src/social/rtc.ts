@@ -99,7 +99,7 @@ const fromWire = (w: WireTimer): TimerState => ({ phase: w.phase, running: w.run
 export const timeLeft = (s: TimerState) => Math.max(0, s.running ? s.endsAt - Date.now() : s.remainingMs);
 export const freshTimer = (phase: "focus" | "break" = "focus", ts = 0): TimerState => ({ phase, running: false, remainingMs: (phase === "focus" ? FOCUS_MIN : BREAK_MIN) * 60_000, endsAt: 0, ts });
 
-export interface PeerView { id: string; name: string; status: "connecting" | "connected" | "failed"; stream?: MediaStream; /** sending live video now */ video: boolean }
+export interface PeerView { id: string; name: string; status: "connecting" | "connected" | "failed"; stream?: MediaStream; /** sending live video now */ video: boolean; /** direct, or relayed through TURN */ path?: "p2p" | "turn" }
 
 export type VideoKind = "camera" | "screen";
 /** Mesh rooms send one copy per participant, so video stays light. */
@@ -111,6 +111,43 @@ function capBitrate(sender: RTCRtpSender, kind: VideoKind) {
   p.encodings[0].maxBitrate = VIDEO_BITRATE[kind];
   void sender.setParameters(p).catch(() => {});
   return true;
+}
+
+/** Kind of the selected ICE candidate pair: relay means the media goes through the TURN server. */
+export function pathFromStats(stats: RTCStatsReport): "p2p" | "turn" | undefined {
+  let pairId: string | undefined;
+  stats.forEach((r) => { if (r.type === "transport" && r.selectedCandidatePairId) pairId = r.selectedCandidatePairId; });
+  let pair: { localCandidateId?: string; remoteCandidateId?: string } | undefined;
+  stats.forEach((r) => { if (r.type === "candidate-pair" && (r.id === pairId || (!pairId && r.state === "succeeded" && r.nominated))) pair = r; });
+  if (!pair) return undefined;
+  let relay = false;
+  stats.forEach((r) => { if ((r.id === pair!.localCandidateId || r.id === pair!.remoteCandidateId) && r.candidateType === "relay") relay = true; });
+  return relay ? "turn" : "p2p";
+}
+
+/**
+ * Checks a TURN server from this browser: gathers candidates with relay-only policy and reports
+ * whether a relay candidate came back before the timeout. Nothing is sent to any other participant.
+ */
+export async function testTurn(turn: { urls: string; username: string; credential: string }, timeoutMs = 8000): Promise<{ ok: boolean; ms: number; error?: string }> {
+  const t0 = performance.now();
+  let pc: RTCPeerConnection | undefined;
+  try {
+    pc = new RTCPeerConnection({ iceServers: [{ urls: turn.urls.split(/[\s,]+/).filter(Boolean), username: turn.username, credential: turn.credential }], iceTransportPolicy: "relay" });
+    pc.createDataChannel("turn-test");
+    const got = new Promise<boolean>((resolve) => {
+      const timer = setTimeout(() => resolve(false), timeoutMs);
+      pc!.onicecandidate = ({ candidate }) => {
+        if (candidate && / typ relay /.test(candidate.candidate)) { clearTimeout(timer); resolve(true); }
+        if (!candidate) { clearTimeout(timer); resolve(false); }
+      };
+    });
+    await pc.setLocalDescription(await pc.createOffer());
+    const ok = await got;
+    return { ok, ms: Math.round(performance.now() - t0) };
+  } catch (e) {
+    return { ok: false, ms: Math.round(performance.now() - t0), error: e instanceof Error ? e.name : String(e) };
+  } finally { pc?.close(); }
 }
 
 async function iceServers(): Promise<RTCIceServer[]> {
@@ -127,6 +164,8 @@ class PeerConn {
   dc?: RTCDataChannel;
   stream?: MediaStream;
   status: PeerView["status"] = "connecting";
+  path: PeerView["path"];
+  async readPath() { try { this.path = pathFromStats(await this.pc.getStats()); } catch { /* stats unsupported */ } }
   lastSeen = Date.now();
   private makingOffer = false;
   private ignoreOffer = false;
@@ -146,7 +185,7 @@ class PeerConn {
     this.pc.onconnectionstatechange = () => {
       const s = this.pc.connectionState;
       this.status = s === "connected" ? "connected" : s === "failed" ? "failed" : this.status;
-      if (s === "connected") room.capVideo(this);
+      if (s === "connected") { room.capVideo(this); void this.readPath().then(() => room.emit()); }
       if (s === "failed") this.pc.restartIce();
       room.emit();
     };
@@ -240,7 +279,7 @@ export class StudyRoom {
 
   view(): PeerView[] {
     return [...this.peers.values()].map((p) => ({
-      id: p.id, name: p.name, status: p.status, stream: p.stream,
+      id: p.id, name: p.name, status: p.status, stream: p.stream, path: p.path,
       video: !!p.stream?.getVideoTracks().some((t) => t.readyState === "live" && !t.muted),
     }));
   }

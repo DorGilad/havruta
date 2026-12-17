@@ -18,7 +18,11 @@ export async function setActiveProvider(id: ProviderId | null) { await setKV("cl
 /** Pull remote, merge (field-level LWW), push guarded by the remote version; retry on conflict. */
 export async function syncNow(p: CloudProvider, attempt = 0): Promise<{ pulled: boolean }> {
   const remote = await p.read<Snapshot>(BACKUP);
-  if (remote) await importSnapshot(remote.data);
+  if (remote) {
+    // One automatic local copy before merging another device's backup (device-local, never uploaded).
+    await setKV("backup.preMerge", await exportSnapshot());
+    await importSnapshot(remote.data);
+  }
   try {
     await p.write(BACKUP, await exportSnapshot(), remote?.etag);
   } catch (e) {
@@ -28,6 +32,7 @@ export async function syncNow(p: CloudProvider, attempt = 0): Promise<{ pulled: 
   const blob = await vault.exportBlob();
   if (blob && (await getKV<boolean>("settings.syncVault", true))) await p.write(VAULT, blob);
   await setKV("cloud.lastSync", Date.now());
+  await setKV("cloud.lastError", null);
   return { pulled: !!remote };
 }
 
@@ -63,7 +68,10 @@ export function startAutoSync(everyMs = 10 * 60_000) {
     if (!vault.isUnlocked() || !navigator.onLine) return;
     const p = await activeProvider();
     if (!p || !(await getKV<boolean>("settings.autoSync", true)) || !(await p.connected()) || !(await p.silentReady())) return;
-    try { await syncNow(p); } catch (e) { console.warn("auto-sync failed", e); }
+    try { await syncNow(p); } catch (e) {
+      console.warn("auto-sync failed", e);
+      await setKV("cloud.lastError", e instanceof Error ? e.message : String(e));
+    }
   }, everyMs);
 }
 

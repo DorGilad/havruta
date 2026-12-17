@@ -20,6 +20,7 @@ export function CloudSettings() {
   const [states, setStates] = useState<Record<string, State>>({});
   const [selected, setSelected] = useState<ProviderId | null>(null);
   const [last, setLast] = useState(0);
+  const [lastError, setLastError] = useState<string | null>(null);
   const [syncVault, setSyncVault] = useState(true);
   const [autoSync, setAutoSync] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -34,6 +35,7 @@ export function CloudSettings() {
     void refresh();
     activeProvider().then((p) => setSelected(p?.id ?? null));
     getKV<number>("cloud.lastSync", 0).then(setLast);
+    getKV<string | null>("cloud.lastError", null).then(setLastError);
     getKV<boolean>("settings.syncVault", true).then(setSyncVault);
     getKV<boolean>("settings.autoSync", true).then(setAutoSync);
   }, [refresh]);
@@ -75,12 +77,17 @@ export function CloudSettings() {
         <div className="space-y-3 rounded-xl bg-slate-50 p-4">
           {!st.available ? (
             <>
-              <Alert tone="warn">{p.id === "folder" ? t("cloud.folderUnsupported") : t("cloud.notSetUpLong", { name: p.name })}</Alert>
+              <Alert tone="warn">{p.id === "folder" ? t("cloud.folderUnsupported") : p.id === "onedrive" ? t("cloud.onedriveNotSetUp") : t("cloud.notSetUpLong", { name: p.name })}</Alert>
               {p.id === "onedrive" && <Alert tone="info">{t("cloud.onedriveFolderTip")}</Alert>}
             </>
           ) : st.account ? (
             <>
               <p className="text-sm">{t("cloud.connectedAs", { account: st.account })}</p>
+              {lastError === "FOLDER_PERMISSION" && p.id === "folder" && (
+                <Alert tone="warn">📁 {t("cloud.folderRenewHint")}{" "}
+                  <Button variant="subtle" disabled={busy} onClick={() => run(async () => { await syncNow(p); setLast(Date.now()); setLastError(null); setMsg({ tone: "success", text: t("cloud.folderRenewed") }); })}>{t("cloud.folderRenew")}</Button>
+                </Alert>
+              )}
               <div className="flex flex-wrap gap-2">
                 <Button disabled={busy} onClick={() => run(async () => {
                   const r = await syncNow(p); setLast(Date.now());

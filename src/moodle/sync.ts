@@ -1,4 +1,4 @@
-import { db, type Grade, type Account } from "../db/db";
+import { addTombstone, db, type Grade, type Account } from "../db/db";
 import { vault } from "../crypto/vault";
 import { courseHash, semesterFromStart } from "../crypto/hash";
 import { AuthExpiredError, MoodleClient, isAuthError, requestToken } from "./client";
@@ -62,6 +62,7 @@ export async function removeAccount(accountId: string) {
     await db.accounts.delete(accountId);
   });
   await vault.remove(account.tokenRef).catch(() => {});
+  await addTombstone("accounts", accountId);
 }
 
 export async function syncAccount(account: Account, onProgress?: (msg: string) => void) {

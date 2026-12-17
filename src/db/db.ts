@@ -91,6 +91,8 @@ export interface Group {
   /** base64 AES-GCM raw key shared via invite link fragment */
   key: string;
   createdAt: number;
+  /** When this device joined (or re-joined); compared with a "left the group" tombstone. */
+  joinedAt?: number;
 }
 
 export interface OutboxItem {
@@ -207,7 +209,41 @@ export async function setKV(key: string, value: unknown) {
  * Keys that belong to this device only and never go into a backup:
  * the vault (travels separately, and only if the user allows it), cloud handles/tokens, usage counters.
  */
-export const isDeviceLocalKey = (k: string) => /^(vault\.|cloud\.|onedrive\.|votes\.parked\.|vote\.|remind\.sent\.)/.test(k);
+export const isDeviceLocalKey = (k: string) => /^(vault\.|cloud\.|onedrive\.|votes\.parked\.|vote\.|remind\.sent\.|backup\.|pair\.)/.test(k);
+
+/** Current Dexie schema version; a backup from a newer app is refused instead of half-applied. */
+export const DB_VERSION = 4;
+
+/* Deletions travel as tombstones (kv "deleted.<table>" = id → time), merged by union, so a
+ * disconnected institution or a left group does not come back from another device's backup. */
+const TOMB = (table: "accounts" | "groups") => `deleted.${table}`;
+export async function addTombstone(table: "accounts" | "groups", id: string, at = Date.now()) {
+  const cur = await getKV<Record<string, number>>(TOMB(table), {});
+  await setKV(TOMB(table), { ...cur, [id]: at });
+}
+async function tombstones(table: "accounts" | "groups") { return getKV<Record<string, number>>(TOMB(table), {}); }
+
+/** Stable JSON (sorted keys) so the integrity hash does not depend on key order. */
+function stable(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(stable).join(",")}]`;
+  if (v && typeof v === "object") return `{${Object.keys(v as object).filter((k) => (v as Record<string, unknown>)[k] !== undefined).sort().map((k) => `${JSON.stringify(k)}:${stable((v as Record<string, unknown>)[k])}`).join(",")}}`;
+  return JSON.stringify(v) ?? "null";
+}
+export async function snapshotHash(s: object): Promise<string> {
+  const { sha256: _omit, ...rest } = s as { sha256?: string };
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(stable(rest)));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Throws BACKUP_CORRUPT (shape or hash) or BACKUP_NEWER (made by a newer schema). Touches nothing. */
+export async function validateSnapshot(s: unknown): Promise<Snapshot> {
+  const x = s as Partial<Snapshot> | null;
+  const arrays = ["accounts", "courses", "sections", "assignments", "posts", "groups", "kv"] as const;
+  if (!x || typeof x !== "object" || arrays.some((k) => !Array.isArray(x[k]))) throw new Error("BACKUP_CORRUPT");
+  if (typeof x.schema === "number" && x.schema > DB_VERSION) throw new Error("BACKUP_NEWER");
+  if (x.sha256 && (await snapshotHash(x)) !== x.sha256) throw new Error("BACKUP_CORRUPT");
+  return x as Snapshot;
+}
 
 /** Export everything except secrets and device-local state. */
 /** Grades and what the user typed about them (credits, manual finals) are never written in plain text. */
@@ -223,20 +259,36 @@ export async function exportSnapshot() {
   const { vault } = await import("../crypto/vault");
   // Encrypted with the vault key; left out entirely when the vault is locked.
   const sealedGrades = vault.isUnlocked() && (grades.length || gradeKv.length) ? await vault.sealJSON({ grades, kv: gradeKv }) : undefined;
-  return { v: 1, exportedAt: Date.now(), accounts, courses, sections, assignments, posts, groups, kv, classes, sealedGrades };
+  const snap = { v: 1, schema: DB_VERSION, exportedAt: Date.now(), accounts, courses, sections, assignments, posts, groups, kv, classes, sealedGrades, sha256: "" as string | undefined };
+  snap.sha256 = await snapshotHash(snap);
+  return snap;
 }
 
 export type Snapshot = Awaited<ReturnType<typeof exportSnapshot>>;
 
 /** Field-level last-writer-wins merge on import (by updatedAt for kv, by id otherwise). */
-export async function importSnapshot(s: Snapshot) {
+export async function importSnapshot(raw: Snapshot) {
+  const s = await validateSnapshot(raw);
+  // Clock-skew guard: a row stamped more than a day ahead would win every merge forever.
+  const future = Date.now() + 24 * 3600_000;
+  const sane = <T extends { updatedAt: number }>(r: T) => r.updatedAt <= future;
   await db.transaction("rw", [db.accounts, db.courses, db.sections, db.assignments, db.posts, db.groups, db.kv, db.classes], async () => {
+    // Tombstones first (union of both sides), so deleted rows are skipped below.
+    const deleted: Record<string, Record<string, number>> = {};
+    for (const table of ["accounts", "groups"] as const) {
+      const remote = (s.kv.find((r) => r.key === TOMB(table))?.value ?? {}) as Record<string, number>;
+      const merged = { ...remote, ...(await tombstones(table)) };
+      for (const [id, at] of Object.entries(remote)) merged[id] = Math.max(at, merged[id] ?? 0);
+      deleted[table] = merged;
+      await db.kv.put({ key: TOMB(table), value: merged, updatedAt: Date.now() });
+    }
     // Older backups have no timetable.
-    for (const c of s.classes ?? []) {
+    for (const c of (s.classes ?? []).filter(sane)) {
       const cur = await db.classes.get(c.id);
       if (!cur || cur.updatedAt < c.updatedAt) await db.classes.put(c);
     }
-    await db.accounts.bulkPut(s.accounts);
+    // A deletion wins over rows created before it; connecting again (newer createdAt) wins over the deletion.
+    await db.accounts.bulkPut(s.accounts.filter((a) => !(deleted.accounts[a.id] >= a.createdAt)));
     await db.courses.bulkPut(s.courses);
     await db.sections.bulkPut(s.sections);
     await db.assignments.bulkPut(s.assignments);
@@ -244,9 +296,9 @@ export async function importSnapshot(s: Snapshot) {
       const cur = await db.posts.get(p.id);
       await db.posts.put(cur ? { ...p, upvotes: Math.max(cur.upvotes, p.upvotes), hidden: cur.hidden ?? p.hidden } : p);
     }
-    await db.groups.bulkPut(s.groups);
-    for (const row of s.kv) {
-      if (isDeviceLocalKey(row.key) || isGradeKey(row.key)) continue;
+    await db.groups.bulkPut(s.groups.filter((g) => !(deleted.groups[g.id] >= (g.joinedAt ?? g.createdAt))));
+    for (const row of s.kv.filter(sane)) {
+      if (isDeviceLocalKey(row.key) || isGradeKey(row.key) || row.key.startsWith("deleted.")) continue;
       const cur = await db.kv.get(row.key);
       if (!cur || cur.updatedAt < row.updatedAt) await db.kv.put(row);
     }

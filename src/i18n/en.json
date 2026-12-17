@@ -386,7 +386,11 @@
     "save": "Save to cloud",
     "savedTo": "Saved to {{name}}",
     "noCloud": "Choose a cloud in Settings first.",
-    "onedriveFolderTip": "No direct OneDrive connection yet? If the OneDrive app is installed on your computer, choose \"Folder on this computer\" and pick a folder inside OneDrive. The backup syncs to OneDrive through the app."
+    "onedriveFolderTip": "No direct OneDrive connection yet? If the OneDrive app is installed on your computer, choose \"Folder on this computer\" and pick a folder inside OneDrive. The backup syncs to OneDrive through the app.",
+    "folderRenewHint": "The browser was closed since last time, so it asks again before writing to the backup folder. Automatic backup is paused until you allow it.",
+    "folderRenew": "Renew folder access",
+    "folderRenewed": "Access renewed and the backup is up to date.",
+    "onedriveNotSetUp": "Direct OneDrive access is waiting for the app registration with Microsoft. Meanwhile: choose \"Folder on this computer\" and pick your OneDrive folder (the OneDrive app uploads the backup), or enter below a personal Client ID of an app you registered yourself."
   },
   "room": {
     "title": "Live study room",
@@ -447,7 +451,18 @@
     "shareStop": "Stop sharing",
     "camDenied": "No access to the camera. Allow the camera in your browser settings (the lock icon next to the address) and try again.",
     "noCam": "No camera found on this device.",
-    "unfocus": "Back to the grid"
+    "unfocus": "Back to the grid",
+    "path": {
+      "p2p": "direct",
+      "turn": "via TURN",
+      "p2pHint": "Direct device-to-device connection (P2P)",
+      "turnHint": "Relayed through your TURN server, encrypted"
+    },
+    "turnTest": "Test TURN server",
+    "turnTesting": "Testing…",
+    "turnOk": "Server works: relay address in {{ms}} ms",
+    "turnFail": "No relay address came back. Check the address, user and password (or the network blocks the server too).",
+    "turnGuide": "No TURN server? Open a free personal account with a TURN provider (e.g. Metered or Cloudflare Calls) and copy the address (turns:…:443 works best on university networks), user and password here. They are kept only in your encrypted vault."
   },
   "remind": {
     "title": "⏰ {{name}}",
@@ -1135,6 +1150,29 @@
       "BROWSER_LOGIN": "This site logs in through the browser: use \"Connect without an extension\" (copy a link) or the extension.",
       "RELOGIN": "This site is set to log in \"inside the app\". If you have a Moodle password, try username and password. If you sign in through your institution’s login page, use connect-without-extension with sign out and sign in again.",
       "PASSWORD_LOGIN": "Sign in with your username and password."
+    }
+  },
+  "localBackup": {
+    "title": "Backup to a file on this device",
+    "sub": "An encrypted file you keep yourself, no cloud. You can restore from it on a new device too.",
+    "password": "File password (at least 8 characters)",
+    "password2": "Password again",
+    "withSecrets": "Include connections and keys (Moodle tokens, AI keys, Havruta identity) so a restore reconnects everything at once",
+    "download": "Download encrypted backup",
+    "restore": "Restore from a file",
+    "preMerge": "The automatic copy from before the last cloud merge",
+    "askPassword": "The backup file’s password:",
+    "weak": "The password is too short (at least 8 characters).",
+    "mismatch": "The passwords don’t match.",
+    "saved": "The file was downloaded. Keep the password somewhere safe: without it the file can’t be opened.",
+    "restored": "Restore complete. {{count}} connections and keys were added.",
+    "noPreMerge": "There has been no cloud merge on this device yet.",
+    "privacy": "The file is encrypted (AES-GCM-256) with the password you chose. Without it the file is useless. The site owner’s admin key is never included.",
+    "err": {
+      "NOT_A_BACKUP": "This is not a Havruta backup file.",
+      "BAD_PASSWORD": "Wrong password, or the file is damaged.",
+      "BACKUP_CORRUPT": "The file is damaged. Nothing on this device was changed.",
+      "BACKUP_NEWER": "The file was made by a newer version of Havruta. Refresh the site and try again."
     }
   }
 }

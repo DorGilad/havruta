@@ -1,3 +1,4 @@
+import { LocalBackupCard } from "../components/LocalBackup";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { LANGUAGES } from "../i18n";
@@ -55,6 +56,7 @@ export function SettingsPage() {
       <div id="set-recovery" className="scroll-mt-28"><RecoveryKeyCard /></div>
       <div id="set-reminders" className="scroll-mt-28 space-y-4"><LiveCalendar /><ReminderSettings /></div>
       <div id="set-cloud" className="scroll-mt-28"><CloudSettings /></div>
+      <div id="set-localbackup" className="scroll-mt-28"><LocalBackupCard /></div>
       <div id="set-ai" className="scroll-mt-28"><AiSettings /></div>
       <div id="set-checks" className="scroll-mt-28 space-y-4"><MoodleCheck /><NetworkCheck /><DebugLogCard /></div>
       <div id="set-advanced" className="scroll-mt-28">
@@ -111,6 +113,8 @@ function ProxyInput() {
 function TurnInput() {
   const { t } = useTranslation();
   const [v, setV] = useState({ urls: "", username: "", credential: "" });
+  const [testing, setTesting] = useState(false);
+  const [test, setTest] = useState<{ ok: boolean; ms: number } | null>(null);
   const [saved, setSaved] = useState(false);
   useEffect(() => { vault.get("turn").then((s) => { if (s) setV(JSON.parse(s)); }).catch(() => {}); }, []);
   return (
@@ -126,7 +130,16 @@ function TurnInput() {
         <Input dir="ltr" placeholder="turns:turn.example.com:443" value={v.urls} onChange={(e) => { setV({ ...v, urls: e.target.value }); setSaved(false); }} aria-label="TURN URL" />
         <Input dir="ltr" placeholder={t("room.turnUser")} value={v.username} onChange={(e) => { setV({ ...v, username: e.target.value }); setSaved(false); }} />
         <Input dir="ltr" type="password" placeholder={t("room.turnPass")} value={v.credential} onChange={(e) => { setV({ ...v, credential: e.target.value }); setSaved(false); }} />
-        <div className="sm:col-span-3"><Button type="submit" variant="subtle">{saved ? t("common.saved") : t("cloud.save")}</Button></div>
+        <div className="flex flex-wrap items-center gap-2 sm:col-span-3">
+          <Button type="submit" variant="subtle">{saved ? t("common.saved") : t("cloud.save")}</Button>
+          <Button type="button" variant="ghost" disabled={!v.urls || testing} onClick={async () => {
+            setTesting(true); setTest(null);
+            const { testTurn } = await import("../social/rtc");
+            setTest(await testTurn(v)); setTesting(false);
+          }}>🧪 {testing ? t("room.turnTesting") : t("room.turnTest")}</Button>
+          {test && <span className={`text-xs ${test.ok ? "text-emerald-700" : "text-red-700"}`}>{test.ok ? t("room.turnOk", { ms: test.ms }) : t("room.turnFail")}</span>}
+        </div>
+        <p className="text-xs text-slate-500 sm:col-span-3">{t("room.turnGuide")}</p>
       </form>
     </details>
   );

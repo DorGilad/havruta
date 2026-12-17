@@ -56,6 +56,7 @@ describe("cloud sync engine", () => {
     await syncNow(cloud);
     const remote = cloud.files.get(BACKUP)!.data as any;
     remote.posts.push({ id: "from-laptop", courseHash: "h", kind: "summary", author: "a", body: "x", tags: [], createdAt: 5, upvotes: 0 });
+    remote.sha256 = undefined; // edited by hand: an older backup without a hash
     cloud.files.set(BACKUP, { data: remote, v: 99 });
     expect((await syncNow(cloud)).pulled).toBe(true);
     expect(await db.posts.get("from-laptop")).toBeTruthy();
@@ -155,4 +156,77 @@ describe("grades in backups", () => {
     expect((await db.grades.get("c1:7"))?.raw).toBe(93.5);
     expect((await db.kv.get("grades.meta"))?.value).toEqual({ c1: { credits: 4.5, manual: 97 } });
   });
+});
+
+describe("backup merge safety", () => {
+  it("refuses tampered and newer-schema backups without touching local data", async () => {
+    const { db, exportSnapshot, importSnapshot, setKV, getKV } = await import("../src/db/db");
+    await setKV("settings.displayName", "local");
+    const snap = await exportSnapshot();
+    expect(snap.schema).toBe(4);
+    expect(snap.sha256).toMatch(/^[0-9a-f]{64}$/);
+    const tampered = { ...snap, kv: snap.kv.map((r) => (r.key === "settings.displayName" ? { ...r, value: "evil", updatedAt: Date.now() + 1000 } : r)) };
+    await expect(importSnapshot(tampered)).rejects.toThrow("BACKUP_CORRUPT");
+    await expect(importSnapshot({ ...snap, schema: 99, sha256: undefined })).rejects.toThrow("BACKUP_NEWER");
+    await expect(importSnapshot({ nope: 1 } as never)).rejects.toThrow("BACKUP_CORRUPT");
+    // a JSON round trip (what every cloud does) keeps the hash valid
+    await importSnapshot(JSON.parse(JSON.stringify(snap)));
+    expect(await getKV("settings.displayName", "")).toBe("local");
+    void db;
+  });
+
+  it("a disconnected account or left group does not come back from an older backup, but reconnecting wins", async () => {
+    const { db, exportSnapshot, importSnapshot, addTombstone } = await import("../src/db/db");
+    const acc = { id: "il-x:1", institutionId: "il-x", userId: 1, fullname: "A", siteUrl: "https://m.x", tokenRef: "moodle:il-x:1", createdAt: 1000 };
+    await db.accounts.put(acc);
+    await db.groups.put({ id: "grp1", name: "G", courseHash: "h", key: "k", createdAt: 1000 });
+    const old = await exportSnapshot();
+    await db.accounts.delete(acc.id); await addTombstone("accounts", acc.id, 2000);
+    await db.groups.delete("grp1"); await addTombstone("groups", "grp1", 2000);
+    await importSnapshot(old);
+    expect(await db.accounts.get(acc.id)).toBeUndefined();
+    expect(await db.groups.get("grp1")).toBeUndefined();
+    // reconnect later on another device: its backup has a newer createdAt
+    const later = await exportSnapshot();
+    later.accounts.push({ ...acc, createdAt: 3000 }); later.sha256 = undefined;
+    await importSnapshot(later);
+    expect(await db.accounts.get(acc.id)).toBeTruthy();
+  });
+
+  it("ignores rows stamped far in the future (clock skew)", async () => {
+    const { exportSnapshot, importSnapshot, setKV, getKV } = await import("../src/db/db");
+    await setKV("settings.relays", ["wss://a"]);
+    const snap = await exportSnapshot();
+    snap.kv = snap.kv.map((r) => (r.key === "settings.relays" ? { ...r, value: ["wss://evil"], updatedAt: Date.now() + 3 * 86400_000 } : r));
+    snap.sha256 = undefined;
+    await importSnapshot(snap);
+    expect(await getKV("settings.relays", [])).toEqual(["wss://a"]);
+  });
+});
+
+describe("local backup file", () => {
+  it("restores with the right password only, never carries the admin key, and leaves data alone on failure", async () => {
+    const { makeBackupFile, restoreBackupFile } = await import("../src/backup/localFile");
+    const { vault } = await import("../src/crypto/vault");
+    const { setKV, getKV } = await import("../src/db/db");
+    if (!(await vault.exists())) await vault.create("123456"); else await vault.unlock("123456").catch(() => {});
+    await vault.set("llm:anthropic", "sk-ant-backup");
+    await vault.set("admin-nostr-sk", "ff".repeat(32));
+    await setKV("settings.displayName", "before");
+    const file = await makeBackupFile("long-password-1", true, 1000);
+    expect(JSON.stringify(file)).not.toContain("sk-ant-backup");
+    await expect(makeBackupFile("short", true)).rejects.toThrow("WEAK_PASSWORD");
+    await vault.remove("llm:anthropic");
+    await setKV("settings.displayName", "after");
+    await expect(restoreBackupFile(file, "wrong-password")).rejects.toThrow("BAD_PASSWORD");
+    await expect(restoreBackupFile({ kind: "x" }, "long-password-1")).rejects.toThrow("NOT_A_BACKUP");
+    expect(await vault.get("llm:anthropic")).toBeNull();
+    const r = await restoreBackupFile(file, "long-password-1");
+    expect(r.secrets).toBeGreaterThan(0);
+    expect(await vault.get("llm:anthropic")).toBe("sk-ant-backup");
+    expect(await getKV("settings.displayName", "")).toBe("after"); // newer local value wins the merge
+    await vault.remove("admin-nostr-sk");
+    await restoreBackupFile(file, "long-password-1");
+    expect(await vault.get("admin-nostr-sk")).toBeNull();
+  }, 30000);
 });
