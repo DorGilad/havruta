@@ -22,6 +22,14 @@ describe("course id across semesters", () => {
     expect(canonicalCode("2025")).toBe("2025"); // never empty
   });
 
+  it("links Technion courses across terms", async () => {
+    const { institutionById } = await import("../src/moodle/institutions");
+    const rules = institutionById("il-technion")!.canonicalCodeRules;
+    expect(canonicalCode("00440268.200", rules)).toBe("00440268");
+    expect(canonicalCode("00440268.201", rules)).toBe(canonicalCode("00440268.200", rules));
+    expect(canonicalCode('סדנת מתרגלים חדשים - חורף תשפ"ז', rules)).toBe("סדנת מתרגלים חדשים");
+  });
+
   it("applies the institution's own rules first", () => {
     expect(canonicalCode("234114.T01.2025", [/\.t\d+/g])).toBe("234114");
   });

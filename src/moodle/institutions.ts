@@ -46,7 +46,9 @@ export function institutionById(id: string): Institution | undefined {
  */
 export const INSTITUTIONS: Institution[] = [
   { id: "il-tau", name: { he: "אוניברסיטת תל אביב", en: "Tel Aviv University" }, country: "IL", baseUrl: "https://moodle.tau.ac.il/{yyyy}", rotatesYearly: true, auth: ["sso", "manual-token"], verified: true, notes: "tauYearly" },
-  { id: "il-technion", name: { he: "הטכניון", en: "Technion" }, country: "IL", baseUrl: "https://moodle{yy}.technion.ac.il", rotatesYearly: true, auth: ["sso", "manual-token"], verified: true, notes: "yearly" },
+  { id: "il-technion", name: { he: "הטכניון", en: "Technion" }, country: "IL", baseUrl: "https://moodle{yy}.technion.ac.il", rotatesYearly: true, auth: ["sso", "manual-token"], verified: true, notes: "yearly",
+    // Short names look like "00440268.200": the 8-digit course number, then a term code.
+    canonicalCodeRules: [/\.\d{3}$/] },
   { id: "il-huji", name: { he: "האוניברסיטה העברית", en: "Hebrew University" }, country: "IL", baseUrl: "https://moodle.huji.ac.il", auth: ["sso", "manual-token"], verified: true, notes: "hujiYearly" },
   { id: "il-bgu", name: { he: "אוניברסיטת בן-גוריון", en: "Ben-Gurion University" }, country: "IL", baseUrl: "https://moodle.bgu.ac.il/moodle", auth: ["password", "sso", "manual-token"], verified: true },
   { id: "il-haifa", name: { he: "אוניברסיטת חיפה", en: "University of Haifa" }, country: "IL", baseUrl: "https://mw{yy}.haifa.ac.il", rotatesYearly: true, auth: ["sso", "manual-token"], launchNeedsRelogin: true, ssoWantsUrl: "/auth/saml2/login.php?passive=off&wants=", verified: true, notes: "yearlyPassword" },
