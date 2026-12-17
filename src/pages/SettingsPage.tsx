@@ -1,3 +1,4 @@
+import { StuckHelp } from "../components/StuckHelp";
 import { LocalBackupCard } from "../components/LocalBackup";
 import { OutboxCard } from "../components/OutboxCard";
 import { StorageCard } from "../components/StorageCard";
@@ -89,6 +90,7 @@ export function SettingsPage() {
         <h2 className="font-semibold">{t("settings.about")}</h2>
         <p className="text-sm text-slate-600">{t("settings.aboutBody")}</p>
         <p className="mt-2 text-xs text-slate-400" dir="ltr">{t("settings.version")}: {__APP_VERSION__}</p>
+        <StuckHelp className="mt-2" />
       </Card>
     </div>
   );

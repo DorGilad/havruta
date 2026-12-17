@@ -5,6 +5,7 @@ import { storePairLink } from "../moodle/pairing";
 import { AddressCheck } from "../components/AddressCheck";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { StuckHelp } from "../components/StuckHelp";
 import { INSTITUTIONS, resolveBaseUrl, accountLabel } from "../moodle/institutions";
 import { connectAccount, syncAccount } from "../moodle/sync";
 import { MoodleError } from "../moodle/client";
@@ -55,7 +56,8 @@ export function Connect() {
   const byCountry = useMemo(() => {
     const m = new Map<string, typeof INSTITUTIONS>();
     for (const i of INSTITUTIONS) m.set(i.country, [...(m.get(i.country) ?? []), i]);
-    return [...m.entries()];
+    // Checked addresses first; the guesses after them, marked.
+    return [...m.entries()].map(([c, l]) => [c, [...l.filter((i) => i.verified), ...l.filter((i) => !i.verified)]] as const);
   }, []);
 
   function choose(id: string) {
@@ -160,7 +162,7 @@ export function Connect() {
           <Select value={instId} onChange={(e) => choose(e.target.value)}>
             {byCountry.map(([country, list]) => (
               <optgroup key={country} label={country === "XX" ? "Demo" : new Intl.DisplayNames([lang], { type: "region" }).of(country) ?? country}>
-                {list.map((i) => <option key={i.id} value={i.id}>{i.name[lang]}</option>)}
+                {list.map((i) => <option key={i.id} value={i.id}>{i.name[lang]}{i.verified ? "" : ` (${t("connect.experimental")})`}</option>)}
               </optgroup>
             ))}
             <option value="custom">{t("connect.custom")}</option>
@@ -252,6 +254,7 @@ export function Connect() {
           <Button type="submit" disabled={busy}>{busy ? t("common.loading") : t("connect.submit")}</Button>
           <Button type="button" variant="ghost" onClick={() => go("")}>{t("common.cancel")}</Button>
         </div>
+        <div className="border-t border-slate-100 pt-3 text-center"><StuckHelp institution={instId} method={hasExt ? "extension" : linkStarted ? "copy-link" : browserLogin ? "browser" : "password"} /></div>
       </form>
     </Card>
     </>

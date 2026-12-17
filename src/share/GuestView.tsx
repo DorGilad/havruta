@@ -15,6 +15,9 @@ import { decodeItem, relayShareUrl, shareUrl } from "./codec";
 import { scoreQuiz, type SharedDeck, type SharedItem, type SharedQuiz, type SharedSheet } from "./payload";
 import { keepPending } from "./pending";
 
+/** Instagram, Facebook and Line open links in their own browser, where printing and saving often don't work. */
+const IN_APP = typeof navigator !== "undefined" && /Instagram|FBAN|FBAV|Line\/|WhatsApp/.test(navigator.userAgent);
+
 export default function GuestView({ route }: { route: string[] }) {
   const { t } = useTranslation();
   const kind = route[1], ref = route[2] ?? "";
@@ -43,6 +46,7 @@ export default function GuestView({ route }: { route: string[] }) {
   const link = kind === "n" ? relayShareUrl(ref) : shareUrl(payload);
   return (
     <div className="mx-auto max-w-3xl space-y-4 pb-28">
+      {IN_APP && <Alert tone="info">{t("shared.inApp")}</Alert>}
       <header className="space-y-1">
         <p className="text-xs font-medium text-brand-700">{t(`shared.kind.${item.t}`)}{item.course && ` · ${item.course}`}</p>
         <h1 className="text-2xl font-extrabold text-brand-800" dir="auto">{item.title || t(`shared.kind.${item.t}`)}</h1>
