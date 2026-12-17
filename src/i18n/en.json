@@ -1924,5 +1924,23 @@
     "up": "Move up",
     "down": "Move down",
     "emptyCol": "No tasks here"
+  },
+  "poll": {
+    "label": "Poll",
+    "multi": "Multiple choice",
+    "vote": "Vote",
+    "voters_one": "1 voter",
+    "voters_other": "{{count}} voters",
+    "closed": "Poll closed",
+    "closes": "Closes {{when}}",
+    "change": "Change vote",
+    "withdraw": "Withdraw vote",
+    "option": "Option {{n}}",
+    "removeOption": "Remove option",
+    "addOption": "Another option",
+    "closeAt": "Closes at:",
+    "addPoll": "Add a poll",
+    "removePoll": "Remove the poll",
+    "invalid": "A poll needs 2–6 different, non-empty options."
   }
 }

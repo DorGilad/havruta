@@ -1970,5 +1970,25 @@
     "up": "למעלה",
     "down": "למטה",
     "emptyCol": "אין כאן משימות"
+  },
+  "poll": {
+    "label": "סקר",
+    "multi": "אפשר לבחור כמה",
+    "vote": "הצבעה",
+    "voters_one": "מצביע אחד",
+    "voters_two": "2 מצביעים",
+    "voters_many": "{{count}} מצביעים",
+    "voters_other": "{{count}} מצביעים",
+    "closed": "הסקר נסגר",
+    "closes": "נסגר ב-{{when}}",
+    "change": "שינוי הצבעה",
+    "withdraw": "ביטול ההצבעה",
+    "option": "אפשרות {{n}}",
+    "removeOption": "הסרת האפשרות",
+    "addOption": "עוד אפשרות",
+    "closeAt": "נסגר ב:",
+    "addPoll": "הוספת סקר",
+    "removePoll": "הסרת הסקר",
+    "invalid": "בסקר צריך 2–6 אפשרויות שונות, לא ריקות."
   }
 }

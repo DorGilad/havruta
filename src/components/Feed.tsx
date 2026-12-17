@@ -1,4 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from "react";
+import { PollFields, PollView } from "./Poll";
+import { cleanPoll, type PollMeta } from "../social/polls";
 import { SITE_URL, whatsappUrl } from "../social/share";
 import { useTranslation } from "react-i18next";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -240,17 +242,20 @@ function Composer({ courseHash, courseKey, groupId, staffName, exams = false }: 
   const [err, setErr] = useState("");
   const [round, setRound] = useState(0); // remounts the attach button after a post, clearing its messages
   const [askPublic, setAskPublic] = useState(false);
+  const [poll, setPoll] = useState<PollMeta | null>(null);
 
   async function submit(e?: React.FormEvent, acknowledged = false) {
     e?.preventDefault();
     if (!body.trim()) return;
     setErr("");
+    const cleanedPoll = poll ? cleanPoll(poll) : undefined;
+    if (poll && !cleanedPoll) { setErr(t("poll.invalid")); return; }
     if (!groupId && !acknowledged && !(await getKV<boolean>("privacy.publicAck", false))) { setAskPublic(true); return; }
     setAskPublic(false);
     try {
       const asStaffNow = !!staffName && asStaff;
-      await createPost({ courseHash, courseKey, kind, title: title.trim() || undefined, body: body.trim(), tags: unit.trim() ? [unit.trim()] : [], authorName: (asStaffNow ? staffName : await getKV<string>("settings.displayName", "")) || undefined, groupId, staffName: asStaffNow ? staffName : undefined, attachments: files.length ? files : undefined, exam: kind === "past_exam" ? exam : undefined });
-      setTitle(""); setBody(""); setUnit(""); setFiles([]); setRound((r) => r + 1);
+      await createPost({ courseHash, courseKey, kind, title: title.trim() || undefined, body: body.trim(), tags: unit.trim() ? [unit.trim()] : [], authorName: (asStaffNow ? staffName : await getKV<string>("settings.displayName", "")) || undefined, groupId, staffName: asStaffNow ? staffName : undefined, attachments: files.length ? files : undefined, exam: kind === "past_exam" ? exam : undefined, poll: cleanedPoll });
+      setTitle(""); setBody(""); setUnit(""); setFiles([]); setPoll(null); setRound((r) => r + 1);
     } catch (e) { setErr(errMsg(e)); }
   }
 
@@ -272,6 +277,12 @@ function Composer({ courseHash, courseKey, groupId, staffName, exams = false }: 
           <input type="checkbox" checked={asStaff} onChange={(e) => setAsStaff(e.target.checked)} />
           {t("roles.postAsStaff", { name: staffName })}
         </label>
+      )}
+      {!exams && (poll ? <PollFields value={poll} onChange={setPoll} /> : null)}
+      {!exams && (
+        <button type="button" className="text-xs text-brand-700 underline" onClick={() => setPoll(poll ? null : { options: ["", ""], multi: false, closesAt: null })}>
+          📊 {poll ? t("poll.removePoll") : t("poll.addPoll")}
+        </button>
       )}
       <AttachButton key={round} files={files} setFiles={setFiles} groupId={groupId} />
       <div className="flex gap-2">
@@ -364,6 +375,7 @@ function PostCard({ post, replies, ctx, nested = false }: { post: Post; replies:
       {post.exam && <ExamChips exam={post.exam} />}
       {post.title && <h3 className="font-semibold">{post.title}</h3>}
       <Markdown text={post.body} className="text-sm text-slate-800" />
+      {post.poll && <PollView post={post} />}
       {post.attachments?.length ? (
         <ul className="mt-2 flex flex-wrap gap-2">
           {post.attachments.map((a) => a.sealed ? (

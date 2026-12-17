@@ -97,6 +97,9 @@ export interface Post {
   exam?: import("../social/exams").ExamMeta;
   /** Set on a reply about one question of a past exam. */
   questionNo?: number;
+  /** A poll attached to the post, and each voter's latest vote. */
+  poll?: import("../social/polls").PollMeta;
+  pollVotes?: import("../social/polls").PollVotes;
 }
 
 export interface Group {

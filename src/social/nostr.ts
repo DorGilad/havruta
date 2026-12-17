@@ -12,6 +12,7 @@ import { db, getKV, setKV, type Attachment, type Post, type PostKind } from "../
 import { b64, vault } from "../crypto/vault";
 import { enqueue, registerOutboxHandler } from "../sync/outbox";
 import { cleanCard, mergeBoard, type KBoard, type KCard } from "./kanban";
+import { applyVote, cleanChoices, cleanPoll, type PollMeta, type PollVote } from "./polls";
 
 export const DEFAULT_RELAYS = ["wss://nos.lol", "wss://relay.primal.net", "wss://relay.damus.io", "wss://nostr.mom", "wss://relay.snort.social"];
 /** Lists that earlier versions saved as-is; a user holding one of these gets the current defaults. */
@@ -62,13 +63,13 @@ export async function decryptForGroup(rawB64: string, payload: string) {
   return new TextDecoder().decode(pt);
 }
 
-interface Draft { courseHash: string; kind: PostKind; title?: string; body: string; tags: string[]; authorName?: string; groupId?: string; staffName?: string; parentId?: string; attachments?: Attachment[]; exam?: ExamMeta; questionNo?: number; courseKey?: string }
+interface Draft { courseHash: string; kind: PostKind; title?: string; body: string; tags: string[]; authorName?: string; groupId?: string; staffName?: string; parentId?: string; attachments?: Attachment[]; exam?: ExamMeta; questionNo?: number; courseKey?: string; poll?: PollMeta }
 
 export async function createPost(d: Draft): Promise<Post> {
   const { sk, pk } = await identity();
   // A file key only ever travels inside an encrypted group post.
   if (!d.groupId && d.attachments) d = { ...d, attachments: d.attachments.map(({ sealed: _s, ...a }) => a) };
-  let content = JSON.stringify({ title: d.title, body: d.body, kind: d.kind, name: d.authorName, staff: d.staffName, files: d.attachments?.length ? d.attachments : undefined, exam: d.exam, q: d.questionNo });
+  let content = JSON.stringify({ title: d.title, body: d.body, kind: d.kind, name: d.authorName, staff: d.staffName, files: d.attachments?.length ? d.attachments : undefined, exam: d.exam, q: d.questionNo, poll: d.poll });
   const tags: string[][] = [["t", APP_TAG], ["r", d.courseHash], ...d.tags.map((t) => ["unit", t])];
   if (d.parentId) tags.push(["e", d.parentId, "", "reply"]); // NIP-10 reply marker
   // Public posts also carry the course's cross-semester id, so next year's students find them.
@@ -81,7 +82,7 @@ export async function createPost(d: Draft): Promise<Post> {
     tags.push(["g", d.groupId]);
   }
   const ev = finalizeEvent({ kind: KIND, created_at: Math.floor(Date.now() / 1000), tags, content }, sk);
-  const post: Post = { id: ev.id, courseHash: d.courseHash, kind: d.kind, author: pk, authorName: d.authorName, title: d.title, body: d.body, tags: d.tags, createdAt: ev.created_at, upvotes: 0, voters: [], pending: true, groupId: d.groupId, staffClaim: d.staffName, parentId: d.parentId, attachments: d.attachments, exam: d.exam, questionNo: d.questionNo, courseKey: d.groupId ? undefined : d.courseKey };
+  const post: Post = { id: ev.id, courseHash: d.courseHash, kind: d.kind, author: pk, authorName: d.authorName, title: d.title, body: d.body, tags: d.tags, createdAt: ev.created_at, upvotes: 0, voters: [], pending: true, groupId: d.groupId, staffClaim: d.staffName, parentId: d.parentId, attachments: d.attachments, exam: d.exam, questionNo: d.questionNo, courseKey: d.groupId ? undefined : d.courseKey, poll: d.poll };
   await db.posts.put(post);
   await enqueue("nostr-publish", ev);
   return post;
@@ -130,8 +131,62 @@ async function saveKanban(groupId: string, cards: KCard[]) {
   });
 }
 
+/** Vote in a poll (an empty list withdraws the vote). Signed; inside a group it is also encrypted. */
+export async function castVote(post: Post, choices: number[]) {
+  if (!post.poll) return;
+  const c = cleanChoices(choices, post.poll);
+  if (!c) return;
+  const { sk, pk } = await identity();
+  let content = JSON.stringify({ c });
+  const tags: string[][] = [["t", APP_TAG], ["r", post.courseHash], ...keyTags(post), ["e", post.id], ["k", "poll-vote"]];
+  if (post.groupId) {
+    const g = await db.groups.get(post.groupId);
+    if (!g) return;
+    content = await encryptForGroup(g.key, content);
+    tags.push(["g", post.groupId]);
+  }
+  const ev = finalizeEvent({ kind: KIND, created_at: Math.floor(Date.now() / 1000), tags, content }, sk);
+  await recordPollVote(post.id, pk, { c, at: ev.created_at, id: ev.id });
+  await enqueue("nostr-publish", ev);
+}
+
+async function recordPollVote(postId: string, voter: string, vote: PollVote): Promise<boolean> {
+  return db.transaction("rw", db.posts, async () => {
+    const p = await db.posts.get(postId);
+    if (!p?.poll) return false;
+    const votes = applyVote(p.pollVotes ?? {}, voter, vote, p.poll);
+    if (votes !== p.pollVotes) await db.posts.update(postId, { pollVotes: votes });
+    return true;
+  });
+}
+
+async function ingestPollVote(ev: Event) {
+  const target = ev.tags.find((t) => t[0] === "e")?.[1];
+  if (!target) return;
+  const p = await db.posts.get(target);
+  if (!p) {
+    // The vote came before the poll: keep it (bounded) until the poll arrives.
+    const key = `pollvotes.parked.${target}`;
+    const parked = await getKV<Event[]>(key, []);
+    if (parked.length < 300 && !parked.some((x) => x.id === ev.id)) await setKV(key, [...parked, ev]);
+    return;
+  }
+  if (!p.poll) return;
+  let raw = ev.content;
+  if (p.groupId) {
+    const g = await db.groups.get(p.groupId);
+    if (!g || ev.tags.find((t) => t[0] === "g")?.[1] !== p.groupId) return;
+    try { raw = await decryptForGroup(g.key, raw); } catch { return; }
+  }
+  try {
+    const c = cleanChoices((JSON.parse(raw) as { c?: unknown }).c, p.poll);
+    if (c) await recordPollVote(p.id, ev.pubkey, { c, at: ev.created_at, id: ev.id });
+  } catch { /* not a vote */ }
+}
+
 async function ingest(ev: Event, myPk: string) {
   if (!verifyEvent(ev)) return;
+  if (ev.tags.some((t) => t[0] === "k" && t[1] === "poll-vote")) { await ingestPollVote(ev); return; }
   if (ev.tags.some((t) => t[0] === "k" && t[1] === "kanban")) {
     const gid = ev.tags.find((t) => t[0] === "g")?.[1];
     const g = gid ? await db.groups.get(gid) : undefined;
@@ -173,7 +228,7 @@ async function ingest(ev: Event, myPk: string) {
     if (!g) return; // not a member: cannot read
     try { raw = await decryptForGroup(g.key, raw); } catch { return; }
   }
-  let parsed: { title?: string; body?: string; kind?: PostKind; name?: string; staff?: string; files?: unknown; exam?: unknown; q?: unknown };
+  let parsed: { title?: string; body?: string; kind?: PostKind; name?: string; staff?: string; files?: unknown; exam?: unknown; q?: unknown; poll?: unknown };
   try { parsed = JSON.parse(raw); } catch { return; }
   if (!parsed.body) return;
   const blocked = await getKV<string[]>("moderation.blockedAuthors", []);
@@ -185,7 +240,11 @@ async function ingest(ev: Event, myPk: string) {
     // A "past exam" without valid details is shown as a discussion.
     ...(() => { const exam = parsed.kind === "past_exam" ? cleanExam(parsed.exam) : undefined; return parsed.kind === "past_exam" && !exam ? { kind: "discussion" as const } : { exam }; })(),
     questionNo: parentId ? cleanQuestionNo(parsed.q) : undefined,
+    poll: parentId ? undefined : cleanPoll(parsed.poll),
   });
+  const parkedVotes = await getKV<Event[]>(`pollvotes.parked.${ev.id}`, []);
+  for (const v of parkedVotes) await ingestPollVote(v);
+  if (parkedVotes.length) await db.kv.delete(`pollvotes.parked.${ev.id}`);
   const parked = await getKV<string[]>(`votes.parked.${ev.id}`, []);
   for (const v of parked) await recordVote(ev.id, v, v === myPk);
   if (parked.length) await db.kv.delete(`votes.parked.${ev.id}`);
