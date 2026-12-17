@@ -60,7 +60,7 @@ describe("flashcards (SM-2) and Anki", () => {
 
   it("exports tab-separated text with safe fields", () => {
     const tsv = ankiTsv([{ front: "a\tb", back: "line1\nline2", source: "lec1.pdf, p. 2" }]);
-    expect(tsv.split("\n")[3]).toBe("a b\tline1<br>line2\tlec1.pdf, p. 2");
+    expect(tsv.split("\n")[4]).toBe("a b\tline1<br>line2\tlec1.pdf, p. 2\t");
     expect(tsv.startsWith("#separator:tab\n")).toBe(true);
   });
 
