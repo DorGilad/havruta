@@ -7,6 +7,8 @@ import { createGroup, inviteLink } from "../social/groups";
 import { Feed } from "../components/Feed";
 import { CourseAvatar } from "../components/look";
 import { StudyRoomCard } from "../components/StudyRoom";
+import { AiChat, type AiPreset } from "../components/AiChat";
+import { groupContext } from "../components/aiContext";
 import { Button, Card, Field, Input, Select } from "../components/ui";
 import { go } from "../components/hooks";
 
@@ -102,6 +104,7 @@ function GroupView({ g, courseName }: { g: Group; courseName: string }) {
           }}>📨 {t("groups.inviteFriends")}</Button>
         </div>
         <StudyRoomCard group={g} staffName={staffName} />
+        <GroupAi g={g} courseName={courseName} />
         <Feed courseHash={g.courseHash} groupId={g.id} context={courseName} showAds={false} staffName={staffName} />
       </div>
       <div id="invite" className="scroll-mt-20"><Card className="h-fit space-y-3 lg:sticky lg:top-20">
@@ -124,5 +127,25 @@ function GroupView({ g, courseName }: { g: Group; courseName: string }) {
         </button>
       </Card></div>
     </div>
+  );
+}
+
+function GroupAi({ g, courseName }: { g: Group; courseName: string }) {
+  const { t } = useTranslation();
+  const posts = useLiveQuery(() => db.posts.where("groupId").equals(g.id).filter((p) => !p.hidden).sortBy("createdAt"), [g.id]) ?? [];
+  return (
+    <details className="group rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <summary className="flex cursor-pointer list-none items-center gap-3 p-4">
+        <span className="text-2xl" aria-hidden>✨</span>
+        <span className="flex-1"><span className="block font-semibold">{t("chat.aiTitle")}</span><span className="block text-xs text-slate-500">{t("chat.aiSub")}</span></span>
+        <span aria-hidden className="text-slate-400 transition group-open:rotate-180">⌄</span>
+      </summary>
+      <div className="border-t border-slate-100 p-3">
+        {!posts.length && <p className="mb-2 text-xs text-slate-500">{t("chat.groupEmpty")}</p>}
+        <AiChat scope={`group:${g.id}`} about={`${t("chat.aiTitle")}: ${g.name} · ${courseName}`} contextLabel={t("chat.groupCtx", { n: posts.length })}
+          context={groupContext(posts)} presets={t("chatPresets.group", { returnObjects: true }) as AiPreset[]}
+          courseHash={g.courseHash} groupId={g.id} shareTitle={`${g.name} — AI`} />
+      </div>
+    </details>
   );
 }

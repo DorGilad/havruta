@@ -2,6 +2,7 @@
  * Unified BYOK LLM client. Keys come from the encrypted vault and calls go
  * straight from the browser to the provider. Nothing passes through a Havruta server.
  */
+import type AnthropicTypes from "@anthropic-ai/sdk";
 import { vault } from "../crypto/vault";
 import { getKV, setKV } from "../db/db";
 
@@ -28,6 +29,19 @@ export const DEFAULT_LLM: LlmSettings = { provider: "anthropic", model: "claude-
 
 export async function getLlmSettings() { return getKV<LlmSettings>("settings.llm", DEFAULT_LLM); }
 
+/** A file sent with a chat message: PDFs and images as base64, text files as text. */
+export interface ChatAttachment { name: string; mime: string; size: number; data?: string; text?: string }
+export interface ChatTurn { role: "user" | "assistant"; text: string; attachments?: ChatAttachment[] }
+
+export interface ChatOptions {
+  system: string;
+  /** Long, stable material (course content, a group's posts). Sent once per request and cached. */
+  context?: string;
+  turns: ChatTurn[];
+  onText: (delta: string) => void;
+  signal?: AbortSignal;
+}
+
 export interface StreamOptions {
   system: string;
   prompt: string;
@@ -46,11 +60,35 @@ function estimate(model: string, provider: Provider, input: number, output: numb
   return m ? (input * m.inPerM + output * m.outPerM) / 1_000_000 : 0;
 }
 
-export class LlmError extends Error {
-  constructor(message: string, public code: "NO_KEY" | "BUDGET" | "REFUSAL" | "API") { super(message); }
+/** Rough token count before sending: Hebrew takes more tokens per character than English. */
+export function roughTokens(text: string) {
+  const heb = (text.match(/[\u0590-\u05FF]/g) ?? []).length;
+  return Math.ceil(heb / 1.6 + (text.length - heb) / 3.6);
+}
+export function attachmentTokens(a: ChatAttachment) {
+  if (a.text) return roughTokens(a.text);
+  if (a.mime.startsWith("image/")) return 1600;
+  return Math.max(1500, Math.round(a.size / 25)); // PDFs: text plus a picture of each page
 }
 
-export async function streamCompletion(o: StreamOptions): Promise<Usage> {
+/** What the next message will roughly cost (input, and a typical answer), in USD. 0 when the price is unknown. */
+export async function estimateChatCost(o: Pick<ChatOptions, "system" | "context" | "turns">, expectedOutput = 1500) {
+  const s = await getLlmSettings();
+  const input = roughTokens(o.system) + roughTokens(o.context ?? "") + o.turns.reduce((n, t) => n + roughTokens(t.text) + (t.attachments ?? []).reduce((k, a) => k + attachmentTokens(a), 0), 0);
+  return { input, usd: estimate(s.model, s.provider, input, expectedOutput), known: MODELS[s.provider].some((m) => m.id === s.model && m.inPerM > 0) };
+}
+
+export class LlmError extends Error {
+  constructor(message: string, public code: "NO_KEY" | "BUDGET" | "REFUSAL" | "API" | "FILE_UNSUPPORTED") { super(message); }
+}
+
+/** One-shot request (kept for simple callers). */
+export function streamCompletion(o: StreamOptions): Promise<Usage> {
+  return streamChat({ system: o.system, turns: [{ role: "user", text: o.prompt }], onText: o.onText, signal: o.signal });
+}
+
+/** A multi-turn conversation, streamed. History is sent each time; stable parts are cached where the provider supports it. */
+export async function streamChat(o: ChatOptions): Promise<Usage> {
   const s = await getLlmSettings();
   const key = await vault.get(keyName(s.provider));
   if (!key) throw new LlmError("No API key", "NO_KEY");
@@ -64,24 +102,38 @@ export async function streamCompletion(o: StreamOptions): Promise<Usage> {
   return usage;
 }
 
-async function streamAnthropic(apiKey: string, model: string, o: StreamOptions): Promise<Usage> {
+const fullSystem = (o: ChatOptions) => (o.context ? `${o.system}\n\n<material>\n${o.context}\n</material>` : o.system);
+
+async function streamAnthropic(apiKey: string, model: string, o: ChatOptions): Promise<Usage> {
   // dangerouslyAllowBrowser sends `anthropic-dangerous-direct-browser-access: true`.
   // Acceptable here: it is the user's own key, stored encrypted on the user's own device.
   const { default: Anthropic } = await import("@anthropic-ai/sdk"); // loaded only when Claude is used
   const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
+  type Block = AnthropicTypes.Beta.BetaContentBlockParam;
+  const messages: AnthropicTypes.Beta.BetaMessageParam[] = o.turns.map((t) => {
+    if (t.role === "assistant" || !t.attachments?.length) return { role: t.role, content: t.text };
+    const files: Block[] = t.attachments.map((a): Block => {
+      if (a.text !== undefined) return { type: "document", source: { type: "text", media_type: "text/plain", data: a.text }, title: a.name };
+      if (a.mime === "application/pdf") return { type: "document", source: { type: "base64", media_type: "application/pdf", data: a.data! }, title: a.name };
+      return { type: "image", source: { type: "base64", media_type: a.mime as "image/png", data: a.data! } };
+    });
+    return { role: "user", content: [...files, { type: "text", text: t.text }] };
+  });
+  const system: AnthropicTypes.Beta.BetaTextBlockParam[] = [{ type: "text", text: o.system }];
+  // The material is the big, unchanging part: cache it so follow-up questions cost a fraction.
+  if (o.context) system.push({ type: "text", text: `<material>\n${o.context}\n</material>`, cache_control: { type: "ephemeral" } });
   const params = {
     model,
-    max_tokens: 64000,
+    max_tokens: 32000,
     thinking: { type: "adaptive" as const },
     output_config: { effort: "medium" as const },
-    system: o.system,
-    messages: [{ role: "user" as const, content: o.prompt }],
+    cache_control: { type: "ephemeral" as const }, // also cache the conversation so far
+    system,
+    messages,
   };
   // Server-side fallback on refusal (Opus 5.5 / Sonnet 5.5); Haiku has no server-side fallback.
-  const useFallback = model !== "claude-haiku-5-5";
-  const stream = useFallback
-    ? client.beta.messages.stream({ ...params, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" }, { signal: o.signal })
-    : client.messages.stream(params, { signal: o.signal });
+  const betas = model !== "claude-haiku-5-5" ? ["server-side-fallback-2026-07-01"] : [];
+  const stream = client.beta.messages.stream({ ...params, betas, ...(betas.length ? { fallbacks: "default" as const } : {}) }, { signal: o.signal });
 
   try {
     for await (const event of stream) {
@@ -89,9 +141,11 @@ async function streamAnthropic(apiKey: string, model: string, o: StreamOptions):
     }
     const msg = await stream.finalMessage();
     if (msg.stop_reason === "refusal") throw new LlmError("The model declined this request", "REFUSAL");
-    const input = msg.usage.input_tokens + (msg.usage.cache_read_input_tokens ?? 0) + (msg.usage.cache_creation_input_tokens ?? 0);
+    const cached = msg.usage.cache_read_input_tokens ?? 0;
+    const input = msg.usage.input_tokens + cached + (msg.usage.cache_creation_input_tokens ?? 0);
     const output = msg.usage.output_tokens;
-    return { input, output, costUsd: estimate(model, "anthropic", input, output) };
+    // Cache reads cost a tenth of normal input.
+    return { input, output, costUsd: estimate(model, "anthropic", input - cached * 0.9, output) };
   } catch (e) {
     if (e instanceof LlmError) throw e;
     if (e instanceof Anthropic.AuthenticationError) throw new LlmError("Invalid Anthropic API key", "API");
@@ -118,12 +172,24 @@ async function* sseLines(res: Response): AsyncGenerator<string> {
   }
 }
 
-async function streamOpenAI(apiKey: string, model: string, o: StreamOptions): Promise<Usage> {
+async function streamOpenAI(apiKey: string, model: string, o: ChatOptions): Promise<Usage> {
+  const messages = [{ role: "system", content: fullSystem(o) as unknown }];
+  for (const t of o.turns) {
+    if (t.role === "assistant" || !t.attachments?.length) { messages.push({ role: t.role, content: t.text }); continue; }
+    const parts: unknown[] = [];
+    for (const a of t.attachments) {
+      if (a.text !== undefined) parts.push({ type: "text", text: `<file name="${a.name}">\n${a.text}\n</file>` });
+      else if (a.mime.startsWith("image/")) parts.push({ type: "image_url", image_url: { url: `data:${a.mime};base64,${a.data}` } });
+      else throw new LlmError(a.name, "FILE_UNSUPPORTED");
+    }
+    parts.push({ type: "text", text: t.text });
+    messages.push({ role: "user", content: parts });
+  }
   const res = await fetch("https://api.openai.com/v1/chat/completions", {
     method: "POST",
     signal: o.signal,
     headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
-    body: JSON.stringify({ model, stream: true, stream_options: { include_usage: true }, messages: [{ role: "system", content: o.system }, { role: "user", content: o.prompt }] }),
+    body: JSON.stringify({ model, stream: true, stream_options: { include_usage: true }, messages }),
   });
   if (!res.ok) throw new LlmError(`OpenAI HTTP ${res.status}`, "API");
   let input = 0, output = 0;
@@ -137,13 +203,20 @@ async function streamOpenAI(apiKey: string, model: string, o: StreamOptions): Pr
   return { input, output, costUsd: estimate(model, "openai", input, output) };
 }
 
-async function streamGemini(apiKey: string, model: string, o: StreamOptions): Promise<Usage> {
+async function streamGemini(apiKey: string, model: string, o: ChatOptions): Promise<Usage> {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`;
+  const contents = o.turns.map((t) => ({
+    role: t.role === "assistant" ? "model" : "user",
+    parts: [
+      ...(t.attachments ?? []).map((a) => (a.text !== undefined ? { text: `<file name="${a.name}">\n${a.text}\n</file>` } : { inlineData: { mimeType: a.mime, data: a.data } })),
+      { text: t.text },
+    ],
+  }));
   const res = await fetch(url, {
     method: "POST",
     signal: o.signal,
     headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
-    body: JSON.stringify({ systemInstruction: { parts: [{ text: o.system }] }, contents: [{ role: "user", parts: [{ text: o.prompt }] }] }),
+    body: JSON.stringify({ systemInstruction: { parts: [{ text: fullSystem(o) }] }, contents }),
   });
   if (!res.ok) throw new LlmError(`Gemini HTTP ${res.status}`, "API");
   let input = 0, output = 0;
@@ -157,19 +230,11 @@ async function streamGemini(apiKey: string, model: string, o: StreamOptions): Pr
 
 /** Prompt builders for course study tasks. Output language follows the UI language. */
 export const prompts = {
-  system(lang: string) {
-    return `You are a study assistant inside Havruta, a student learning app. Answer in ${lang === "he" ? "Hebrew" : "English"} unless the student writes in another language. Be accurate, cite which course section a point comes from, and say plainly when the material provided is not enough to answer. Help the student learn; do not write graded work for them to submit as their own.`;
-  },
-  summarize(courseName: string, material: string) {
-    return `Course: ${courseName}\n\nCourse material (sections, activity names and descriptions from Moodle):\n<material>\n${material}\n</material>\n\nWrite a structured study summary: key topics per section, core concepts with one-line explanations, and 5 self-check questions at the end.`;
-  },
-  recitation(courseName: string, material: string) {
-    return `I am on the teaching staff (TA / lecturer) of: ${courseName}\n\nCourse material (sections, activity names and descriptions from Moodle):\n<material>\n${material}\n</material>\n\nHelp me prepare a recitation (tutorial session) for the current topics: learning goals, a 45–90 minute session outline, 4–6 worked examples that build in difficulty with full solutions, common student mistakes to address, and 3 short exit questions.`;
-  },
-  faq(courseName: string, questions: string) {
-    return `I am on the teaching staff of: ${courseName}\n\nThese are recent student questions from the course feed:\n<questions>\n${questions}\n</questions>\n\nGroup them into themes, write a concise FAQ answer for each theme, and point out which topics students seem to struggle with most so I can address them in class.`;
-  },
-  assignmentHelp(assignmentName: string, intro: string) {
-    return `Assignment: ${assignmentName}\n\nInstructions from Moodle:\n<instructions>\n${intro}\n</instructions>\n\nHelp me plan this assignment: restate what is being asked, list the concepts I need, propose a step-by-step work plan and a checklist to verify before submitting. Do not write the final answer for me.`;
+  system(lang: string, who: "student" | "staff" = "student", where = "") {
+    const language = `Answer in ${lang === "he" ? "Hebrew" : "English"} unless the user writes in another language.`;
+    const style = "This is a conversation: keep answers focused and readable (short paragraphs, headings and lists where they help, Markdown). Ask a short clarifying question when the request is ambiguous. When the material in <material> is the source of a point, say which section it comes from; say plainly when the material is not enough, and mark general knowledge as such.";
+    const ctx = where ? ` The conversation is about: ${where}.` : "";
+    if (who === "staff") return `You are a teaching assistant inside Havruta, helping a member of a course's teaching staff (TA or lecturer).${ctx} ${language} ${style} You may write exercises, full solutions, rubrics and announcements for them.`;
+    return `You are a study partner inside Havruta, a learning app for university students.${ctx} ${language} ${style} Help the student learn: explain, give hints, quiz them, check their reasoning and point to mistakes. Do not write graded work (homework answers, code or text to hand in) for them to submit as their own; when asked, offer a guided path or a similar worked example instead.`;
   },
 };

@@ -1,12 +1,11 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLiveQuery } from "dexie-react-hooks";
-import { db, type Assignment } from "../db/db";
+import { db, type Account, type Assignment, type CourseSection } from "../db/db";
 import { clientFor, refreshStaffRoster, syncCourseContents, verifyMembership } from "../moodle/sync";
 import { RoleBadge } from "../components/RoleBadge";
-import { prompts } from "../llm/client";
 import { Feed } from "../components/Feed";
-import { AiPanel } from "../components/AiPanel";
+import { AiChat, type AiPreset, type FileSource } from "../components/AiChat";
 import { Alert, Button, Card, Field, Input, Tabs, Textarea, errMsg, formatDate } from "../components/ui";
 import { CourseAvatar, MODULE_ICON, courseLook, fileIcon } from "../components/look";
 import { timeLeftText } from "../reminders";
@@ -56,6 +55,7 @@ export function CoursePage({ courseId }: { courseId: string }) {
   const isStaff = course.role === "staff";
   const newGrades = grades?.filter((g) => g.isNew && g.itemtype !== "course" && g.itemtype !== "category").length ?? 0;
   const staffName = isStaff ? account?.fullname : undefined;
+  const aiFiles = courseFiles(sections ?? [], account);
   const material = (sections ?? []).map((s) => `## ${s.name}\n${stripHtml(s.summary)}\n${s.modules.map((m) => `- ${m.name} (${m.modname})${m.description ? `: ${stripHtml(m.description)}` : ""}`).join("\n")}`).join("\n\n");
 
   return (
@@ -120,37 +120,16 @@ export function CoursePage({ courseId }: { courseId: string }) {
       )}
       {tab === "assignments" && (
         !assignments?.length ? <EmptyState icon="🎉" text={t("course.noAssignments")} /> :
-          <div className="space-y-3">{assignments.map((a) => <AssignmentCard key={a.id} a={a} lang={i18n.language} isStaff={isStaff} />)}</div>
+          <div className="space-y-3">{assignments.map((a) => <AssignmentCard key={a.id} a={a} lang={i18n.language} isStaff={isStaff} courseName={course.fullname} files={aiFiles} />)}</div>
       )}
       {tab === "grades" && course.role !== "staff" && <CourseGrades courseId={courseId} />}
       {tab === "feed" && <Feed courseHash={course.courseHash} context={`${course.fullname} ${course.shortname}`} staffName={staffName} />}
       {tab === "ai" && (
-        <div className="space-y-6">
-          {isStaff && (
-            <>
-              <Card className="space-y-2">
-                <h2 className="font-semibold">🎓 {t("roles.recitationTitle")}</h2>
-                <p className="text-sm text-slate-600">{t("roles.recitationBody")}</p>
-                <AiPanel label={t("roles.recitation")} title={`${course.fullname} — recitation`}
-                  disabledReason={material ? undefined : t("ai.noMaterial")}
-                  buildPrompt={async () => prompts.recitation(course.fullname, material)} />
-              </Card>
-              <Card className="space-y-2">
-                <h2 className="font-semibold">🎓 {t("roles.faqTitle")}</h2>
-                <p className="text-sm text-slate-600">{t("roles.faqBody", { count: questions?.length ?? 0 })}</p>
-                <AiPanel label={t("roles.faq")} title={`${course.fullname} — FAQ`} courseHash={course.courseHash}
-                  disabledReason={questions?.length ? undefined : t("roles.noQuestions")}
-                  buildPrompt={async () => prompts.faq(course.fullname, (questions ?? []).map((q) => `- ${q.title ? q.title + ": " : ""}${q.body}`).join("\n"))} />
-              </Card>
-            </>
-          )}
-          <Card className="space-y-2">
-            <h2 className="font-semibold">{t("ai.summarize")}</h2>
-            <AiPanel label={t("ai.summarize")} title={`${course.fullname} — summary`} courseHash={course.courseHash}
-              disabledReason={material ? undefined : t("ai.noMaterial")}
-              buildPrompt={async () => prompts.summarize(course.fullname, material)} />
-          </Card>
-        </div>
+        <AiChat key={`${courseId}:${isStaff}`} scope={`course:${courseId}`} about={`${course.fullname} (${course.shortname})`} who={isStaff ? "staff" : "student"}
+          contextLabel={isStaff ? t("chat.courseCtxStaff") : t("chat.courseCtx", { n: sections?.length ?? 0 })}
+          context={courseContext(material, assignments ?? [], isStaff ? questions ?? [] : [], i18n.language)}
+          presets={t(`chatPresets.course.${isStaff ? "staff" : "student"}`, { returnObjects: true }) as AiPreset[]}
+          courseHash={course.courseHash} shareTitle={`${course.fullname} — AI`} files={aiFiles} />
       )}
     </div>
   );
@@ -166,9 +145,14 @@ function FileLink({ courseId, file }: { courseId: string; file: { filename: stri
   );
 }
 
-function AssignmentCard({ a, lang, isStaff }: { a: Assignment; lang: string; isStaff: boolean }) {
+function AssignmentCard({ a, lang, isStaff, courseName, files }: { a: Assignment; lang: string; isStaff: boolean; courseName: string; files: FileSource[] }) {
   const { t } = useTranslation();
   const [mode, setMode] = useState<"none" | "plan" | "submit">("none");
+  const ai = (
+    <AiChat compact scope={`assign:${a.id}`} about={`${courseName} — ${a.name}`} who={isStaff ? "staff" : "student"} contextLabel={t("chat.assignCtx")}
+      context={`Assignment: ${a.name}\nDue: ${a.duedate ? new Date(a.duedate * 1000).toLocaleString(lang) : "-"}\n\nInstructions:\n${stripHtml(a.intro) || "(no instructions in Moodle)"}`}
+      presets={t(`chatPresets.assign.${isStaff ? "staff" : "student"}`, { returnObjects: true }) as AiPreset[]} shareTitle={`${a.name} — AI`} files={files} />
+  );
   return (
     <Card className="animate-fade-up">
       <div className="flex flex-wrap items-start gap-3">
@@ -181,16 +165,19 @@ function AssignmentCard({ a, lang, isStaff }: { a: Assignment; lang: string; isS
           </div>
         </div>
         {isStaff ? (
-          <span className="ms-auto text-xs text-slate-500">{t("roles.staffAssignmentNote")}</span>
+          <div className="ms-auto flex items-center gap-2">
+            <span className="text-xs text-slate-500">{t("roles.staffAssignmentNote")}</span>
+            <Button variant={mode === "plan" ? "primary" : "subtle"} onClick={() => setMode(mode === "plan" ? "none" : "plan")}>✨ {t("chat.assignAi")}</Button>
+          </div>
         ) : (
           <div className="ms-auto flex gap-2">
-            <Button variant={mode === "plan" ? "primary" : "subtle"} onClick={() => setMode(mode === "plan" ? "none" : "plan")}>✨ {t("assign.plan")}</Button>
+            <Button variant={mode === "plan" ? "primary" : "subtle"} onClick={() => setMode(mode === "plan" ? "none" : "plan")}>✨ {t("chat.assignAi")}</Button>
             <Button variant={mode === "submit" ? "primary" : "subtle"} onClick={() => setMode(mode === "submit" ? "none" : "submit")}>📤 {t("assign.submit")}</Button>
           </div>
         )}
       </div>
       {a.intro && <p className="prose-pre mt-2 text-sm text-slate-600">{stripHtml(a.intro)}</p>}
-      {mode === "plan" && <div className="mt-3"><AiPanel label={t("assign.plan")} title={`${a.name} — plan`} buildPrompt={async () => prompts.assignmentHelp(a.name, stripHtml(a.intro))} /></div>}
+      {mode === "plan" && <div className="mt-3">{ai}</div>}
       {mode === "submit" && <GuidedSubmit a={a} />}
     </Card>
   );
@@ -280,4 +267,31 @@ export function EmptyState({ icon, text }: { icon: string; text: string }) {
 
 function MaterialsSkeleton() {
   return <div className="animate-pulse space-y-3" aria-hidden>{[0, 1, 2].map((i) => <div key={i} className="h-16 rounded-2xl bg-slate-200/70" />)}</div>;
+}
+
+const AI_FILE = /\.(pdf|png|jpe?g|gif|webp|txt|md|py|c|h|cpp|java|js|ts|json|csv|tex|m|r|sql)$/i;
+
+/** Course files the AI chat can read, downloaded from Moodle only when picked. */
+function courseFiles(sections: CourseSection[], account?: Account): FileSource[] {
+  if (!account) return [];
+  return sections.flatMap((s) => s.modules.flatMap((m) => (m.files ?? []).filter((f) => AI_FILE.test(f.filename)).map((f) => ({
+    name: f.filename,
+    load: async () => {
+      const r = await fetch((await clientFor(account)).fileUrl(f.fileurl));
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.blob();
+    },
+  }))));
+}
+
+const MAX_MATERIAL = 150_000;
+
+/** What the course chat sees: the syllabus from Moodle, what is due, and (for staff) recent questions. */
+function courseContext(material: string, assignments: Assignment[], questions: { title?: string; body: string }[], lang: string) {
+  const now = Date.now() / 1000;
+  const open = assignments.filter((a) => a.duedate > now).map((a) => `- ${a.name}: ${new Date(a.duedate * 1000).toLocaleDateString(lang)}`).join("\n");
+  const parts = [`Today: ${new Date().toLocaleDateString(lang)}`, `# Course content from Moodle\n${material.slice(0, MAX_MATERIAL) || "(not synced yet)"}`];
+  if (open) parts.push(`# Upcoming deadlines\n${open}`);
+  if (questions.length) parts.push(`# Recent student questions in the course feed\n${questions.slice(-60).map((q) => `- ${q.title ? q.title + ": " : ""}${q.body.slice(0, 600)}`).join("\n")}`);
+  return parts.join("\n\n");
 }

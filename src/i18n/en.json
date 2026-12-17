@@ -169,7 +169,7 @@
     "materials": "Materials",
     "assignments": "Assignments",
     "feed": "Course feed",
-    "ai": "AI summary",
+    "ai": "AI assistant",
     "refresh": "Refresh from Moodle",
     "noMaterials": "No materials synced yet.",
     "noAssignments": "No assignments.",
@@ -840,5 +840,227 @@
     "location": "Location",
     "locationPh": "e.g. Taub 2",
     "delete": "Delete"
+  },
+  "chat": {
+    "title": "AI assistant",
+    "new": "New chat",
+    "start": "Where shall we start? Pick one, or just type a question below.",
+    "placeholder": "Ask anything about the material…",
+    "followUp": "Follow-up question…",
+    "send": "Send",
+    "attach": "Attach a file",
+    "fromDevice": "File from this device",
+    "removeFile": "Remove {{name}}",
+    "copy": "Copy",
+    "copied": "Copied",
+    "thinking": "Thinking…",
+    "toSettings": "Settings",
+    "contextHint": "This is what the AI sees in this chat. It goes only to the AI provider you chose, with your own key.",
+    "estimate": "The next message will cost about ${{cost}}",
+    "estimateUnknown": "Model price unknown, so no cost estimate",
+    "spent": "This chat so far: ${{cost}}",
+    "enterHint": "Enter to send, Shift+Enter for a new line",
+    "tooBig": "The file is larger than 20MB.",
+    "badType": "You can attach PDFs, images, and text or code files.",
+    "fileUnsupported": "Your AI provider doesn't accept PDF files. Choose Claude or Gemini in Settings, or attach a text file.",
+    "loadFailed": "Couldn't download the file from Moodle: {{msg}}",
+    "shareConfirm": "Share this answer in the course feed? The feed is open to everyone in the course on Havruta.",
+    "shareGroupConfirm": "Share this answer in the group feed?",
+    "shared": "Shared in the feed",
+    "shareGroup": "Share in group",
+    "inserted": "Added to the shared notes",
+    "aiTitle": "Group AI assistant",
+    "aiSub": "Ask about what came up in the group, or ask for a summary or a study plan. Members' names are not sent to the AI.",
+    "roomAi": "✨ AI",
+    "roomInsert": "Add to notes",
+    "roomEmpty": "Write something in the shared notes or the chat first.",
+    "assignAi": "AI help",
+    "courseCtx": "Course material ({{n}} units)",
+    "courseCtxStaff": "Course material and feed questions",
+    "assignCtx": "Assignment instructions",
+    "groupCtx": "{{n}} group messages",
+    "roomCtx": "The session's notes and chat",
+    "groupEmpty": "No messages in the group yet. You can still ask about the course material."
+  },
+  "chatPresets": {
+    "course": {
+      "student": [
+        {
+          "id": "summary",
+          "icon": "📝",
+          "label": "Course summary",
+          "prompt": "Summarize the course material by topic: the key concepts in each unit with a one-line explanation, and 5 self-check questions at the end."
+        },
+        {
+          "id": "quiz",
+          "icon": "🎯",
+          "label": "Quiz me",
+          "prompt": "Quiz me on the material: ask one question at a time, wait for my answer, give short feedback and move on. Start easy and build up."
+        },
+        {
+          "id": "exam",
+          "icon": "🗓️",
+          "label": "Exam review plan",
+          "prompt": "Build me an exam review plan from the material and open deadlines: what to study each day, where to start and what matters most."
+        },
+        {
+          "id": "cards",
+          "icon": "🃏",
+          "label": "Flashcards",
+          "prompt": "Make 15 flashcards (question and short answer) on the key concepts of the course, as a table."
+        },
+        {
+          "id": "explain",
+          "icon": "💡",
+          "label": "Explain a concept",
+          "prompt": "Explain simply, with an example: ",
+          "draft": true
+        },
+        {
+          "id": "file",
+          "icon": "📄",
+          "label": "Ask about a course file",
+          "prompt": "Summarize the attached file and explain its hard parts.",
+          "draft": true
+        }
+      ],
+      "staff": [
+        {
+          "id": "recitation",
+          "icon": "🧑‍🏫",
+          "label": "Prepare a recitation",
+          "prompt": "Help me prepare a recitation on the current topics: goals, a 45–90 minute outline, 4–6 worked examples of rising difficulty, common mistakes to address, and 3 short exit questions."
+        },
+        {
+          "id": "faq",
+          "icon": "❓",
+          "label": "FAQ from the feed",
+          "prompt": "From the student questions in the feed (in the material), group them into themes, write a short answer for each, and point out what students struggle with most."
+        },
+        {
+          "id": "struggle",
+          "icon": "🔍",
+          "label": "Where students will struggle",
+          "prompt": "From the material, which topics are likely hardest for students, what mistakes will come up, and how should I explain them in recitation?"
+        },
+        {
+          "id": "exercise",
+          "icon": "✍️",
+          "label": "Write an exercise or exam question",
+          "prompt": "Write a medium-difficulty homework question with a full solution and a grading scheme, on: ",
+          "draft": true
+        },
+        {
+          "id": "rubric",
+          "icon": "✅",
+          "label": "Grading rubric",
+          "prompt": "Build a detailed grading rubric (points per part, common mistakes and deductions) for: ",
+          "draft": true
+        },
+        {
+          "id": "announce",
+          "icon": "📢",
+          "label": "Announcement to students",
+          "prompt": "Draft a short, clear announcement to the course students about: ",
+          "draft": true
+        }
+      ]
+    },
+    "assign": {
+      "student": [
+        {
+          "id": "plan",
+          "icon": "🗺️",
+          "label": "Work plan",
+          "prompt": "Help me plan this assignment: what exactly is asked, which concepts I need, and a step-by-step plan with a checklist before submitting. Don't solve it for me."
+        },
+        {
+          "id": "explain",
+          "icon": "💡",
+          "label": "What is being asked?",
+          "prompt": "Explain in plain words what each part of the assignment asks and what I need to know to answer it."
+        },
+        {
+          "id": "hint",
+          "icon": "🪜",
+          "label": "A hint, not a solution",
+          "prompt": "I'm stuck on this part. Give me one small hint without solving it: ",
+          "draft": true
+        },
+        {
+          "id": "check",
+          "icon": "🔎",
+          "label": "Feedback on my solution",
+          "prompt": "Here is my solution (or in the attached file). Tell me where there are mistakes or gaps, without writing the solution for me:\n",
+          "draft": true
+        }
+      ],
+      "staff": [
+        {
+          "id": "solution",
+          "icon": "🧩",
+          "label": "Sample solution",
+          "prompt": "Write a full sample solution for the assignment, organized by part."
+        },
+        {
+          "id": "rubric",
+          "icon": "✅",
+          "label": "Grading rubric",
+          "prompt": "Build a grading rubric for the assignment: points per part, expected mistakes and how much to deduct for each."
+        },
+        {
+          "id": "mistakes",
+          "icon": "⚠️",
+          "label": "Expected mistakes",
+          "prompt": "What mistakes will students likely make in this assignment? Also draft a short clarification for the forum to prevent them."
+        }
+      ]
+    },
+    "group": [
+      {
+        "id": "summary",
+        "icon": "🧾",
+        "label": "Summarize the discussion",
+        "prompt": "Summarize what came up in the group: topics, conclusions, and what to do next."
+      },
+      {
+        "id": "open",
+        "icon": "❓",
+        "label": "Unanswered questions",
+        "prompt": "Which questions came up in the group without a good answer yet? Give each a short answer or a direction."
+      },
+      {
+        "id": "plan",
+        "icon": "🗓️",
+        "label": "Group study plan",
+        "prompt": "Build a shared study plan for the group before the exam: split topics between members and plan sessions."
+      },
+      {
+        "id": "quiz",
+        "icon": "🎯",
+        "label": "Group quiz",
+        "prompt": "Make an 8-question quiz for the group on what came up, with answers at the end."
+      }
+    ],
+    "room": [
+      {
+        "id": "recap",
+        "icon": "🧾",
+        "label": "Session recap",
+        "prompt": "Summarize the study session: what we learned, what is still unclear, and next steps."
+      },
+      {
+        "id": "tidy",
+        "icon": "🧹",
+        "label": "Tidy the shared notes",
+        "prompt": "Turn the shared notes into a clean summary organized by topic, without adding anything that was not in them."
+      },
+      {
+        "id": "quiz",
+        "icon": "🎯",
+        "label": "Check questions",
+        "prompt": "Write 5 short self-check questions on what we covered in the session."
+      }
+    ]
   }
 }

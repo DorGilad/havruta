@@ -6,6 +6,8 @@ import { BREAK_MIN, FOCUS_MIN, MESH_LIMIT, StudyRoom, freshTimer, nostrTransport
 import { saveToCloud } from "../cloud";
 import { Alert, Button, Card, Input, Textarea, errMsg } from "./ui";
 import { toast } from "./fx";
+import { AiChat, type AiPreset } from "./AiChat";
+import { roomContext } from "./aiContext";
 
 /** Card on the group page: who is in the live room now, and the way in. */
 export function StudyRoomCard({ group, staffName }: { group: Group; staffName?: string }) {
@@ -109,7 +111,7 @@ function RoomView({ room, groupName, onLeave }: { room: StudyRoom; groupName: st
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="space-y-4">
           <Timer room={room} />
-          <Notes room={room} />
+          <Notes room={room} groupName={groupName} />
         </div>
         <Chat room={room} />
       </div>
@@ -238,9 +240,10 @@ function chime() {
   } catch { /* audio not available */ }
 }
 
-function Notes({ room }: { room: StudyRoom }) {
+function Notes({ room, groupName }: { room: StudyRoom; groupName: string }) {
   const { t } = useTranslation();
   const [text, setText] = useState(room.notes.text);
+  const [ai, setAi] = useState(false);
   const [info, setInfo] = useState("");
   const typing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const editing = useRef(false);
@@ -264,8 +267,14 @@ function Notes({ room }: { room: StudyRoom }) {
           try { setInfo(t("cloud.savedTo", { name: await saveToCloud(`${t("room.notes")} ${new Date().toISOString().slice(0, 10)}`, text) })); }
           catch (e) { setInfo(errMsg(e) === "NO_CLOUD" ? t("cloud.noCloud") : errMsg(e)); }
         }}>{t("cloud.save")}</Button>
+        <Button variant={ai ? "primary" : "ghost"} className="!px-2 !py-1 text-xs" aria-pressed={ai} onClick={() => setAi(!ai)}>{t("chat.roomAi")}</Button>
         {info && <span className="text-xs text-slate-600">{info}</span>}
       </div>
+      {ai && (!text.trim() && !room.chat.length
+        ? <p className="text-xs text-slate-500">{t("chat.roomEmpty")}</p>
+        : <AiChat compact scope={`room:${groupName}`} about={`${t("room.title")} · ${groupName}`} contextLabel={t("chat.roomCtx")}
+            context={roomContext(text, room.chat)} presets={t("chatPresets.room", { returnObjects: true }) as AiPreset[]}
+            shareTitle={`${groupName} — ${t("room.notes")}`} insertLabel={t("chat.roomInsert")} onInsert={(x) => change(text.trim() ? `${text.trimEnd()}\n\n${x}` : x)} />)}
     </section>
   );
 }
