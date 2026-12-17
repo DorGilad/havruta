@@ -18,6 +18,7 @@ import { syncErrorText } from "../components/syncErrors";
 import { kindOf } from "../study/extract";
 
 import { Recordings, useRecordingCount } from "../components/Recordings";
+import { CourseGroups } from "../components/CourseGroups";
 const NotesTab = lazy(() => import("./NotesTab").then((m) => ({ default: m.NotesTab })));
 const StaffTools = lazy(() => import("../components/StaffTools").then((m) => ({ default: m.StaffTools })));
 const StudyTab = lazy(() => import("../components/Study").then((m) => ({ default: m.StudyTab })));
@@ -151,6 +152,7 @@ export function CoursePage({ courseId }: { courseId: string }) {
           <div className="space-y-3">{assignments.map((a) => <AssignmentCard key={a.id} a={a} lang={i18n.language} isStaff={isStaff} courseName={course.fullname} files={aiFiles} />)}</div>
       )}
       {tab === "grades" && course.role !== "staff" && <CourseGrades courseId={courseId} />}
+      {tab === "feed" && <CourseGroups course={course} />}
       {tab === "feed" && isStaff && account && <StaffKeyCard courseId={course.id} courseHash={course.courseHash} moodleUserId={account.userId} siteUrl={account.siteUrl} />}
       {tab === "feed" && <Feed courseHash={course.courseHash} courseKey={course.courseKey} context={`${course.fullname} ${course.shortname}`} staffName={staffName} />}
       {tab === "exams" && <CourseCode courseId={course.id} code={course.courseCode} />}

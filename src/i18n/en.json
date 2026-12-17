@@ -2117,5 +2117,25 @@
     "videoFile": "video file",
     "tab": "Recordings",
     "openTab": "Own tab"
+  },
+  "courseGroups": {
+    "title": "Course groups",
+    "empty": "No groups in this course yet. Open one, and anyone in the course can join.",
+    "openTitle": "Open groups in this course",
+    "join": "Join",
+    "new": "New group for this course",
+    "who": "Who can join",
+    "openOpt": "Open to the whole course",
+    "openSub": "Listed for everyone who has the course in Havruta; they join with one tap. Good for study groups, not for sensitive material.",
+    "privateOpt": "Private",
+    "privateSub": "Only people you send the link or QR code to.",
+    "openBadge": "open to the course",
+    "privateBadge": "private",
+    "isOpen": "This group is listed for everyone in the course, and anyone can join.",
+    "isPrivate": "This group is private: people join only with the link.",
+    "openIt": "Open to the whole course",
+    "close": "Close to the course",
+    "closeConfirm": "Close the group to the course? It leaves the list of open groups. People who already joined stay in.",
+    "notOwner": "Only the person who created the group can change this."
   }
 }

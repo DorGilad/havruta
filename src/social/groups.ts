@@ -2,11 +2,13 @@ import { addTombstone, db, type Group } from "../db/db";
 import { b64 } from "../crypto/vault";
 
 /** Create a study group with a fresh 256-bit shared key. */
-export async function createGroup(name: string, courseHash: string): Promise<Group> {
+export async function createGroup(name: string, courseHash: string, open = false): Promise<Group> {
   const key = b64.encode(crypto.getRandomValues(new Uint8Array(32)));
-  const g: Group = { id: crypto.randomUUID(), name, courseHash, key, createdAt: Date.now() };
+  const pk = await import("./nostr").then((n) => n.identity()).then((i) => i.pk, () => undefined);
+  const g: Group = { id: crypto.randomUUID(), name, courseHash, key, createdAt: Date.now(), owner: pk };
   await db.groups.put(g);
-  return g;
+  if (open) { const { setGroupOpen } = await import("./openGroups"); await setGroupOpen(g, true); }
+  return { ...g, open };
 }
 
 /** Leave: delete locally and record a tombstone so cloud backups from other devices do not bring it back. */

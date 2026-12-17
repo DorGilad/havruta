@@ -5,6 +5,9 @@ import { useLiveQuery } from "dexie-react-hooks";
 import QRCode from "qrcode";
 import { db, type Group } from "../db/db";
 import { createGroup, inviteLink, leaveGroup } from "../social/groups";
+import { setGroupOpen } from "../social/openGroups";
+import { identity } from "../social/nostr";
+import { OpenChoice } from "../components/CourseGroups";
 import { useModeration } from "../components/ModerationUI";
 import { Feed } from "../components/Feed";
 import { GroupBoard } from "../components/GroupBoard";
@@ -21,6 +24,7 @@ export function GroupsPage({ groupId }: { groupId?: string }) {
   const courses = useLiveQuery(() => db.courses.toArray(), []);
   const [name, setName] = useState("");
   const [courseHash, setCourseHash] = useState("");
+  const [isOpen, setIsOpen] = useState(false);
   const { myLock } = useModeration();
   const current = groups?.find((g) => g.id === groupId);
 
@@ -61,7 +65,7 @@ export function GroupsPage({ groupId }: { groupId?: string }) {
         {myLock ? <Alert tone="error">⛔ {t("groups.locked")}</Alert> : <form className="space-y-3" onSubmit={async (e) => {
           e.preventDefault();
           if (!name.trim() || !courseHash) return;
-          const g = await createGroup(name.trim(), courseHash);
+          const g = await createGroup(name.trim(), courseHash, isOpen);
           setName("");
           go(`groups/${g.id}`);
         }}>
@@ -73,6 +77,7 @@ export function GroupsPage({ groupId }: { groupId?: string }) {
               {courses?.map((c) => <option key={c.id} value={c.courseHash}>{c.fullname}</option>)}
             </Select>
           </Field>
+          <OpenChoice value={isOpen} onChange={setIsOpen} />
           <Button type="submit">{t("groups.create")}</Button>
         </form>}
       </Card>
@@ -103,7 +108,7 @@ function GroupView({ g, courseName }: { g: Group; courseName: string }) {
           {course ? <CourseAvatar course={course} size={48} /> : <span className="text-4xl" aria-hidden>👥</span>}
           <div className="min-w-0 flex-1">
             <h1 className="text-2xl font-extrabold text-brand-800">{g.name}</h1>
-            <p className="text-xs text-slate-500">🔒 {t("groups.encrypted")} · {courseName}</p>
+            <p className="text-xs text-slate-500">🔒 {t("groups.encrypted")} · {courseName} · {g.open ? `🌐 ${t("courseGroups.openBadge")}` : t("courseGroups.privateBadge")}</p>
           </div>
           <Button variant="subtle" className="lg:hidden" onClick={() => {
             if (canShare) navigator.share({ title: g.name, text: t("groups.shareText", { name: g.name, course: courseName }), url: link }).catch(() => {});
@@ -134,10 +139,31 @@ function GroupView({ g, courseName }: { g: Group; courseName: string }) {
           </Button>
         </div>
         <p className="text-xs text-slate-500">{t("groups.inviteNote")}</p>
+        <OpenToggle g={g} />
         <button type="button" className="w-full rounded-lg py-1.5 text-xs text-red-600 transition hover:bg-red-50" onClick={async () => { if (confirm(t("groups.leaveConfirm"))) { await leaveGroup(g.id); go("groups"); } }}>
           🚪 {t("groups.leave")}
         </button>
       </Card></div>
+    </div>
+  );
+}
+
+/** The creator can open the group to everyone in the course, or close it again. */
+function OpenToggle({ g }: { g: Group }) {
+  const { t } = useTranslation();
+  const myPk = useLiveQuery(() => identity().then((i) => i.pk, () => ""), []);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  if (!myPk || (g.owner && g.owner !== myPk) || (!g.owner && !g.open && g.joinedAt)) return null;
+  return (
+    <div className="space-y-1 rounded-xl bg-slate-50 p-3 text-xs">
+      <p className="text-slate-600">{g.open ? t("courseGroups.isOpen") : t("courseGroups.isPrivate")}</p>
+      <Button variant="subtle" disabled={busy} onClick={async () => {
+        if (g.open && !confirm(t("courseGroups.closeConfirm"))) return;
+        setBusy(true); setErr("");
+        try { await setGroupOpen(g, !g.open); } catch { setErr(t("courseGroups.notOwner")); } finally { setBusy(false); }
+      }}>{g.open ? `🔒 ${t("courseGroups.close")}` : `🌐 ${t("courseGroups.openIt")}`}</Button>
+      {err && <p className="text-red-600">{err}</p>}
     </div>
   );
 }
