@@ -438,7 +438,7 @@ function CramCards({ queue: start, onDone }: { queue: FlashCard[]; onDone: () =>
   if (!c) return (
     <Card className="space-y-3 text-center">
       <p className="text-3xl" aria-hidden>🎉</p>
-      <p className="font-semibold">{t("study.cards.cramDone", { count: start.length, tries: seen })}</p>
+      <p className="font-semibold">{t("study.cards.cramDone", { count: start.length, tries: t("study.cards.tries", { count: seen }) })}</p>
       <Button onClick={onDone}>{t("study.cards.back")}</Button>
     </Card>
   );

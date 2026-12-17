@@ -3,9 +3,9 @@
 <!-- RESUME_HERE -->
 **RESUME_HERE**
 - Phase: 6 (polish)
-- Phase 6 next: small polish items (plural of cram "tries"), then the final report
-- Tests: 271 passed
-- Initial bundle: JS 461.5 KB raw / 145.6 KB gzip · CSS 80.2 KB raw / 14.9 KB gzip (`npm run check:bundle`)
+- Phase 6 next: more polish if time allows (dates/DST edge cases, empty states); otherwise the final report
+- Tests: 274 passed
+- Initial bundle: JS 465.6 KB raw / 146.9 KB gzip · CSS 81.0 KB raw / 15.0 KB gzip (`npm run check:bundle`) (`npm run check:bundle`)
 - Last commit: see git log
 - Push policy for this run: commit only, no push (the run's instructions say not to push unless asked)
 <!-- /RESUME_HERE -->
@@ -85,3 +85,8 @@ Gaps found:
 - [ ] Google Drive and Dropbox file attachments at havruta-app.github.io.
 - [ ] Installing to the Home Screen on an iPhone and getting a notification.
 - [ ] Staff key in a real Technion Moodle profile (badge shows 🎓 ✓).
+
+## Phase 6: polish
+- [x] Plural of "tries" in cram mode (Hebrew one/two/many).
+- [x] Keyboard shortcuts: `g` + d/c/g/r/f/s and `?` for a help window (focus trap, Esc). Uses the physical key, so it works on a Hebrew layout; off while typing in a field. Tests in `tests/keys.test.ts`; checked in a browser.
+

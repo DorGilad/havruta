@@ -35,6 +35,7 @@ import { AnnouncementBanner, LockNotice } from "./components/ModerationUI";
 import { ADMIN_PUBKEY, ownerEnabled } from "./config/owner";
 const ADMIN_PK = () => ADMIN_PUBKEY as string;
 import { startAnalytics } from "./analytics";
+import { Shortcuts } from "./components/Shortcuts";
 const CommandPalette = lazy(() => import("./components/CommandPalette"));
 const PairReceive = lazy(() => import("./components/Pairing").then((m) => ({ default: m.PairReceive })));
 import { Alert } from "./components/ui";
@@ -185,6 +186,7 @@ export default function App() {
       </header>
       <DemoBanner />
       {palette && <Suspense fallback={null}><CommandPalette onClose={closePalette} /></Suspense>}
+      {unlocked && <Shortcuts />}
       {unlocked && <div className="pt-4"><InstallBanner /></div>}
       <UpdateBanner />
       {unlocked && <AnnouncementBanner />}

@@ -1441,8 +1441,10 @@
       "cramAgain": "Again",
       "cramKnew": "I knew it",
       "aiNeedsFiles": "To have AI make cards, add study material above first. You can also import or write cards yourself.",
-      "cramDone_one": "You went through the card ({{tries}} tries).",
-      "cramDone_other": "You went through all {{count}} cards ({{tries}} tries)."
+      "cramDone_one": "You went through the card ({{tries}}).",
+      "cramDone_other": "You went through all {{count}} cards ({{tries}}).",
+      "tries_one": "1 try",
+      "tries_other": "{{count}} tries"
     },
     "quiz": {
       "tab": "Practice quiz",
@@ -2086,5 +2088,19 @@
   },
   "a11y": {
     "skip": "Skip to content"
+  },
+  "keys": {
+    "title": "Keyboard shortcuts",
+    "palette": "Search and quick actions",
+    "help": "Show this list",
+    "close": "Close",
+    "go": {
+      "d": "Go to the dashboard",
+      "c": "Go to the calendar and planner",
+      "g": "Go to grades",
+      "r": "Go to groups",
+      "f": "Go to the focus timer",
+      "s": "Go to settings"
+    }
   }
 }
