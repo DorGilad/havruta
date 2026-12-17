@@ -9,8 +9,10 @@ import { useFocusTrap } from "../components/useFocusTrap";
 import { Alert, Button, Textarea } from "../components/ui";
 import { toast } from "../components/fx";
 import { whatsappUrl } from "../social/share";
-import { encodeItem, fileName, shareUrl, toFile } from "./codec";
+import { encodeItem, fileName, relayShareUrl, shareUrl, toFile } from "./codec";
 import { LIMITS, type SharedItem } from "./payload";
+
+const MAX_RELAY_CHARS = 48_000; // same limit as relay.ts, kept here so the dialog does not load it early
 
 export function shareCount(item: SharedItem): number {
   return item.t === "deck" ? item.cards.length : item.t === "quiz" ? item.qs.length : item.groups.reduce((n, g) => n + g.notes.length, 0);
@@ -25,13 +27,14 @@ export default function ShareDialog({ item, onClose }: { item: SharedItem; onClo
   const box = useRef<HTMLDivElement>(null);
   useFocusTrap(box, true, onClose);
   const [link, setLink] = useState<string | null>(null);
-  const [tooBig, setTooBig] = useState(false);
+  const [tooBig, setTooBig] = useState("");
+  const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [msg, setMsg] = useState(() => t(`shareItem.msg.${item.t}`, { n: shareCount(item), course: item.course || item.title }));
   const [manual, setManual] = useState("");
 
   useEffect(() => {
-    encodeItem(item).then((p) => { if (p.length > LIMITS.linkChars) setTooBig(true); else setLink(shareUrl(p)); },
+    encodeItem(item).then((p) => { if (p.length > LIMITS.linkChars) setTooBig(p); else setLink(shareUrl(p)); },
       (e: Error) => setErr(e.message === "TOO_LARGE" ? t("shareItem.huge") : t("shareItem.failed")));
   }, [item, t]);
 
@@ -52,7 +55,22 @@ export default function ShareDialog({ item, onClose }: { item: SharedItem; onClo
           <button type="button" onClick={onClose} className="min-h-9 rounded-lg px-2 text-slate-500 hover:bg-slate-100" aria-label={t("common.close")}>✕</button>
         </div>
         {err && <Alert tone="error">{err}</Alert>}
-        {tooBig && <Alert tone="warn">{t("shareItem.tooBig")}</Alert>}
+        {tooBig && !link && (
+          <div className="space-y-2">
+            <Alert tone="warn">{t("shareItem.tooBig")}</Alert>
+            {tooBig.length <= MAX_RELAY_CHARS ? (
+              <>
+                <p className="text-xs text-slate-600">{t("shareItem.relayExplain")}</p>
+                <Button disabled={busy} onClick={async () => {
+                  setBusy(true); setErr("");
+                  try { const { publishShare } = await import("./relay"); setLink(relayShareUrl(await publishShare(tooBig))); }
+                  catch (e) { setErr(t((e as Error).message === "NO_RELAYS" ? "shareItem.relayDemo" : "shareItem.relayFailed")); }
+                  finally { setBusy(false); }
+                }}>{busy ? t("shareItem.relayBusy") : `🌐 ${t("shareItem.relayMake")}`}</Button>
+              </>
+            ) : <p className="text-xs text-slate-600">{t("shareItem.fileOnly")}</p>}
+          </div>
+        )}
         {link && (
           <>
             <label className="block text-xs font-medium text-slate-600" htmlFor="share-msg">{t("shareItem.message")}</label>

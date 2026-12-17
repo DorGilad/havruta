@@ -5,7 +5,7 @@
  */
 import { LIMITS, validateShared, type SharedItem } from "./payload";
 
-const b64url = {
+export const b64url = {
   encode(u: Uint8Array): string {
     let s = "";
     for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000));
@@ -91,3 +91,5 @@ export async function fromFile(file: Blob): Promise<SharedItem> {
   return item;
 }
 export const fileName = (item: SharedItem) => `${(item.title || item.t).replace(/[\\/:*?"<>|\s]+/g, "-").slice(0, 60) || item.t}.havruta.json`;
+/** Link to an item kept (encrypted) on the relays; see relay.ts. */
+export const relayShareUrl = (ref: string, base = linkBase()) => `${base}#/s/n/${ref}`;

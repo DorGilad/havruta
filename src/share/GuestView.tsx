@@ -11,32 +11,36 @@ import { Alert, Button, Card } from "../components/ui";
 import { go } from "../components/hooks";
 import { cramNext, expandCloze, hasCloze } from "../study/srs";
 import { whatsappUrl } from "../social/share";
-import { decodeItem, shareUrl } from "./codec";
+import { decodeItem, relayShareUrl, shareUrl } from "./codec";
 import { scoreQuiz, type SharedDeck, type SharedItem, type SharedQuiz, type SharedSheet } from "./payload";
 import { keepPending } from "./pending";
 
 export default function GuestView({ route }: { route: string[] }) {
   const { t } = useTranslation();
-  const payload = route[1] === "u" ? route[2] ?? "" : "";
+  const kind = route[1], ref = route[2] ?? "";
   const [item, setItem] = useState<SharedItem | null>(null);
+  const [payload, setPayload] = useState("");
   const [err, setErr] = useState("");
   useEffect(() => {
     let live = true;
-    setItem(null); setErr("");
-    if (!payload) { setErr("BAD_FORMAT"); return; }
-    decodeItem(payload).then((i) => { if (live) setItem(i); }, (e: Error) => { if (live) setErr(e.message); });
+    setItem(null); setErr(""); setPayload("");
+    if (!ref || (kind !== "u" && kind !== "n")) { setErr("BAD_FORMAT"); return; }
+    // A large item is fetched from the relays first (and decrypted with the key in the link).
+    const raw = kind === "u" ? Promise.resolve(ref) : import("./relay").then((m) => m.fetchShare(ref));
+    raw.then(async (p) => { const i = await decodeItem(p); if (live) { setPayload(p); setItem(i); } })
+      .catch((e: Error) => { if (live) setErr(e.message); });
     return () => { live = false; };
-  }, [payload]);
+  }, [kind, ref]);
 
   if (err) return (
     <div className="mx-auto max-w-md space-y-3">
-      <Alert tone="error">{t(err === "TOO_LARGE" ? "shared.errLarge" : err === "NO_DECOMPRESS" ? "shared.errBrowser" : "shared.errBad")}</Alert>
+      <Alert tone="error">{t(err === "TOO_LARGE" ? "shared.errLarge" : err === "NO_DECOMPRESS" ? "shared.errBrowser" : err === "GONE" ? "shared.errGone" : "shared.errBad")}</Alert>
       <Button variant="subtle" onClick={() => go("about")}>{t("shared.whatIs")}</Button>
     </div>
   );
   if (!item) return <p className="text-center text-sm text-slate-500" aria-live="polite">{t("shared.opening")}</p>;
 
-  const link = shareUrl(payload);
+  const link = kind === "n" ? relayShareUrl(ref) : shareUrl(payload);
   return (
     <div className="mx-auto max-w-3xl space-y-4 pb-28">
       <header className="space-y-1">

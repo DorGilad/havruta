@@ -127,3 +127,10 @@ Havruta has no server, so the project owner cannot delete anything from public r
 ## Open course groups
 
 A group can be announced to its course (`src/social/openGroups.ts`). The announcement is a replaceable Nostr event (kind 30078, `d = havruta-group:<id>`). Its room tag is `SHA-256(courseHash + "|groups")` and its content (name and group key) is AES-GCM sealed with a key derived from the course hash, so a relay reader sees neither the course nor the group. **Open therefore means: anyone who can compute the course hash** (institution + course code + semester), which in practice is anyone with the course in Havruta. It is not checked against Moodle enrolment. Private groups stay invite-link only. Closing republishes the event without the key; only the creator's key can close it (others' notices are ignored), and members who already joined keep the key.
+
+## Shared study items (`#/s/...`)
+
+- **In the link (`#/s/u/<payload>`):** the item itself, compressed, after the `#`. Browsers do not send the part after `#` to the server, so GitHub Pages never sees it. Anyone who has the link can read the item, so the share dialog says so.
+- **Through the relays (`#/s/n/<event id>~<key>`):** for items too large for a link. The encoded item is encrypted (AES-GCM, a fresh random 256-bit key per item) and posted as a kind-30078 event signed by a throwaway key, so it is not tied to the student's Nostr identity and names no course. The key exists only in the link. Relays may delete the event; the reader then sees "no longer available".
+- **Opening:** every payload is size-capped before and while decompressing (256 KB of JSON at most), parsed in a try/catch, checked against a strict schema (version 1 only, lengths and counts capped), and rendered through the same Markdown sanitizer as the rest of the app. An event from the relays must have exactly the requested id, a valid signature and decrypt with the link's key.
+- **Saving:** "Save to my Havruta" keeps only the encoded payload in `localStorage` for at most a day, until setup or unlock. Saved cards start with a fresh review history; the sender's history is never shared.
