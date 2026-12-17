@@ -1,3 +1,4 @@
+import { isDemo } from "./demo/mode";
 /**
  * Optional, privacy-respecting page counts with Cloudflare Web Analytics (no cookies, no user IDs).
  * Loaded only when the build has VITE_CF_ANALYTICS_TOKEN.
@@ -17,6 +18,7 @@ export function safeToCount(hash: string): boolean {
 let started = false;
 export function startAnalytics(token = CF_ANALYTICS_TOKEN, loc: Pick<Location, "hash"> = location, doc: Document = document): boolean {
   if (started || !token || !/^[0-9a-f]{32}$/i.test(token)) return false;
+  if (isDemo()) return false;
   if (!safeToCount(loc.hash)) return false;
   started = true;
   const s = doc.createElement("script");

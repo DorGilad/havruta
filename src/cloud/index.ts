@@ -1,3 +1,4 @@
+import { isDemo } from "../demo/mode";
 /** Cloud registry + sync engine shared by every provider. */
 import { exportSnapshot, getKV, importSnapshot, setKV, type Attachment, type Snapshot } from "../db/db";
 import { vault } from "../crypto/vault";
@@ -63,6 +64,7 @@ export async function saveToCloud(fileName: string, text: string): Promise<strin
 let timer: ReturnType<typeof setInterval> | undefined;
 /** Background sync every 10 minutes, only when it needs no window or prompt. */
 export function startAutoSync(everyMs = 10 * 60_000) {
+  if (isDemo()) return;
   clearInterval(timer);
   timer = setInterval(async () => {
     if (!vault.isUnlocked() || !navigator.onLine) return;

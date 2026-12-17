@@ -9,6 +9,7 @@ import { handleOAuthReturn } from "./cloud/pkce";
 import { isMsalReturn } from "./cloud/msalReturn";
 import { captureConsole } from "./diag/debugLog";
 import { watchLook } from "./theme";
+import { isDemo } from "./demo/mode";
 
 captureConsole();
 watchLook();
@@ -20,7 +21,9 @@ if (isMsalReturn()) {
   registerSW({ immediate: true });
   startOutbox();
   void import("./cloud").then((m) => m.startAutoSync());
-  void i18nReady.then(() => createRoot(document.getElementById("root")!).render(
+  // Demo mode opens its own vault and sample data before the first screen.
+  const demoReady = isDemo() ? i18nReady.then(() => import("./demo/seed")).then((m) => m.startDemo(localStorage.getItem("havruta.lang") ?? "he")).catch((e) => console.error("demo", e)) : Promise.resolve();
+  void Promise.all([i18nReady, demoReady]).then(() => createRoot(document.getElementById("root")!).render(
     <StrictMode>
       <App />
     </StrictMode>,

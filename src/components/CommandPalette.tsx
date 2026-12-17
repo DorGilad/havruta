@@ -5,6 +5,7 @@ import { vault } from "../crypto/vault";
 import { LANGUAGES, setLanguage } from "../i18n";
 import { resolvedDark, setTheme } from "../theme";
 import { go } from "./hooks";
+import { isDemo } from "../demo/mode";
 import { rank, type Searchable } from "../search/fuzzy";
 
 interface Item extends Searchable { icon: string; kind: string; run: () => void }
@@ -58,7 +59,7 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
         { id: "x:connect", icon: "🏛️", kind: t("palette.kind.action"), title: t("palette.act.connect"), run: () => go("connect") },
         { id: "x:theme", icon: "🌓", kind: t("palette.kind.action"), title: t(resolvedDark() ? "palette.act.light" : "palette.act.dark"), extra: "theme dark light ערכת", run: () => setTheme(resolvedDark() ? "light" : "dark") },
         ...LANGUAGES.filter((l) => l.code !== i18n.language).map((l) => ({ id: `x:lang:${l.code}`, icon: "🌐", kind: t("palette.kind.action"), title: `${t("settings.language")}: ${l.label}`, extra: "language שפה", run: () => void setLanguage(l.code) })),
-        { id: "x:lock", icon: "🔒", kind: t("palette.kind.action"), title: t("nav.lock"), extra: "lock vault כספת", run: () => vault.lock() },
+        ...(isDemo() ? [] : [{ id: "x:lock", icon: "🔒", kind: t("palette.kind.action"), title: t("nav.lock"), extra: "lock vault כספת", run: () => vault.lock() }]),
       ];
       if (live) setData(items);
     })();

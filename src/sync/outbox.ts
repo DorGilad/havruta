@@ -1,3 +1,4 @@
+import { isDemo } from "../demo/mode";
 /** Outbox pattern: mutations queue in IndexedDB and flush when the network returns. */
 import { db, type OutboxItem } from "../db/db";
 
@@ -41,6 +42,7 @@ export async function flushOutbox(): Promise<number> {
 }
 
 export function startOutbox() {
+  if (isDemo()) return; // nothing queued in the demo is ever sent
   window.addEventListener("online", () => void flushOutbox());
   setInterval(() => { if (navigator.onLine) void flushOutbox(); }, 60_000);
   void flushOutbox();

@@ -24,6 +24,8 @@ import { AdSlot } from "./ads/AdSlot";
 import { startReminders } from "./reminders";
 import { AnimatedLogo } from "./components/fx";
 import { InstallBanner } from "./components/InstallBanner";
+import { DemoBanner } from "./components/DemoBanner";
+import { isDemo } from "./demo/mode";
 import { AnnouncementBanner, LockNotice } from "./components/ModerationUI";
 import { ADMIN_PUBKEY, ownerEnabled } from "./config/owner";
 const ADMIN_PK = () => ADMIN_PUBKEY as string;
@@ -152,7 +154,7 @@ export default function App() {
             <select aria-label={t("settings.language")} value={i18n.language} onChange={(e) => void setLanguage(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-xs sm:px-2 sm:text-sm">
               {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
             </select>
-            {unlocked && (
+            {unlocked && !isDemo() && (
               <button onClick={() => vault.lock()} className="flex items-center gap-1 rounded-lg px-2 py-1 text-sm text-slate-600 transition hover:bg-slate-100" title={t("nav.lock")}>
                 <span aria-hidden>🔒</span><span className="hidden sm:inline">{t("nav.lock")}</span><span className="sr-only sm:hidden">{t("nav.lock")}</span>
               </button>
@@ -160,6 +162,7 @@ export default function App() {
           </div>
         </div>
       </header>
+      <DemoBanner />
       {palette && <Suspense fallback={null}><CommandPalette onClose={closePalette} /></Suspense>}
       {unlocked && <div className="pt-4"><InstallBanner /></div>}
       {unlocked && <AnnouncementBanner />}

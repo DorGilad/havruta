@@ -1,0 +1,113 @@
+/**
+ * Sample data for demo mode, written only into the demo database. Technion-style course codes,
+ * assignments around today, a reserve-duty extension, grades with two exam sittings, feed posts
+ * with math and code, a past exam and a few flashcards. The people in it are invented.
+ */
+import { db, setKV, type Assignment, type Course, type Grade, type Post } from "../db/db";
+import { vault } from "../crypto/vault";
+import { newCard } from "../study/srs";
+import { OVERRIDES_KEY } from "../reminders";
+import { demoPin } from "./mode";
+
+const ACC = "demo-technion:1";
+const DAY = 86400;
+const now = () => Math.floor(Date.now() / 1000);
+const fakeKey = (n: number) => n.toString(16).padStart(2, "0").repeat(32);
+
+export const DEMO_COURSES = [
+  { n: 1, code: "02340218", he: "מבני נתונים 1", en: "Data Structures 1", icon: "💻" },
+  { n: 2, code: "00440131", he: "אותות ומערכות", en: "Signals and Systems", icon: "📡" },
+  { n: 3, code: "01040022", he: 'חדו"א 2מ׳', en: "Calculus 2M", icon: "📐" },
+  { n: 4, code: "01140071", he: "פיזיקה 1", en: "Physics 1", icon: "🧲" },
+];
+
+/** Opens the demo vault (creating it and the data the first time). Called before the first render. */
+export async function startDemo(lang: string): Promise<void> {
+  const pin = demoPin();
+  if (await vault.exists()) { await vault.unlock(pin); return; }
+  await vault.create(pin);
+  await seed(lang === "en" ? "en" : "he");
+}
+
+async function seed(lang: "he" | "en") {
+  const t = now();
+  const he = lang === "he";
+  await db.accounts.put({ id: ACC, institutionId: "il-technion", userId: 1, fullname: he ? "סטודנטית לדוגמה" : "Sample Student", siteUrl: "https://moodle.demo.invalid", tokenRef: "demo", createdAt: Date.now(), status: "ok", lastSyncOk: Date.now() });
+  await setKV("settings.displayName", he ? "נועה (הדגמה)" : "Noa (demo)");
+
+  const courses: Course[] = DEMO_COURSES.map((c) => ({
+    id: `${ACC}:${c.n}`, accountId: ACC, moodleId: c.n, shortname: `${c.code}.200`, fullname: he ? c.he : c.en,
+    courseHash: `demo-${c.code}-2026a`, courseKey: `demo-${c.code}`, courseCode: c.code, role: "student", semester: "2026a", lastSync: Date.now(),
+  }));
+  await db.courses.bulkPut(courses);
+  const cid = (n: number) => `${ACC}:${n}`;
+
+  await db.sections.bulkPut(DEMO_COURSES.flatMap((c) => [1, 2, 3].map((w) => ({
+    id: `${cid(c.n)}:${w}`, courseId: cid(c.n), name: he ? `שבוע ${w}` : `Week ${w}`, summary: "",
+    modules: [
+      { id: c.n * 100 + w, name: he ? `הרצאה ${w}` : `Lecture ${w}`, modname: "resource" },
+      { id: c.n * 100 + w + 50, name: he ? `תרגול ${w}` : `Tutorial ${w}`, modname: "resource" },
+    ],
+  }))));
+
+  const a = (n: number, id: number, name: string, inDays: number, status?: string): Assignment =>
+    ({ id: `${cid(n)}:${id}`, courseId: cid(n), assignId: id, cmid: id + 1000, name, intro: "", duedate: t + Math.round(inDays * DAY), submissionStatus: status });
+  const assigns = [
+    a(1, 11, he ? "תרגיל בית 2 – עצי AVL" : "Homework 2 – AVL trees", 2.3),
+    a(1, 12, he ? "תרגיל רטוב 1" : "Programming assignment 1", 9),
+    a(1, 10, he ? "תרגיל בית 1" : "Homework 1", -6, "submitted"),
+    a(2, 21, he ? "גיליון 3 – התמרת פורייה" : "Sheet 3 – Fourier transform", 1.2),
+    a(3, 31, he ? "תרגיל 5 – אינטגרלים כפולים" : "Exercise 5 – double integrals", 4),
+    a(4, 41, he ? "דוח מעבדה 2" : "Lab report 2", 6),
+  ];
+  await db.assignments.bulkPut(assigns);
+  // Moodle's calendar lists every open assignment; the app trusts it to tell what is still due.
+  await db.deadlines.bulkPut(assigns.filter((x) => x.submissionStatus !== "submitted").map((x) => ({
+    id: `${ACC}:event:${x.assignId}`, courseId: x.courseId, name: x.name, due: x.duedate, modulename: "assign", instance: x.assignId,
+  })));
+  // A reserve-duty extension on one assignment: shown with the original date struck through.
+  const moved = assigns[3];
+  await setKV(OVERRIDES_KEY, { [moved.id]: { customDue: moved.duedate + 7 * DAY, originalDue: moved.duedate, reason: "miluim", updatedAt: Date.now() } });
+  await db.deadlines.put({ id: `${ACC}:event:900`, courseId: cid(4), name: he ? "בוחן אמצע" : "Midterm quiz", due: t + 12 * DAY, modulename: "quiz" });
+
+  const g = (n: number, item: number, name: string, raw: number | null, weight: number): Grade =>
+    ({ id: `${cid(n)}:${item}`, courseId: cid(n), itemId: item, name, itemtype: "mod", itemmodule: "assign", weight, raw, min: 0, max: 100 });
+  await db.grades.bulkPut([
+    g(1, 1, he ? "תרגיל בית 1" : "Homework 1", 92, 0.1), g(1, 2, he ? "תרגיל רטוב 1" : "Programming 1", 88, 0.1),
+    g(1, 3, he ? "מבחן" : "Exam", null, 0.8),
+    g(3, 1, he ? "בוחן" : "Quiz", 74, 0.2), g(3, 2, he ? "מבחן" : "Exam", null, 0.8),
+  ]);
+  await setKV("grades.meta", {
+    [cid(1)]: { credits: 3, include: true },
+    [cid(2)]: { credits: 4, include: true },
+    [cid(3)]: { credits: 5, include: true, attempts: [{ id: "a1", term: "a", score: 58 }, { id: "b1", term: "b", score: 81 }], attemptRule: "last" },
+    [cid(4)]: { credits: 3.5, include: true, outcome: "exempt" },
+  });
+
+  const post = (n: number, i: number, p: Partial<Post>): Post => ({
+    id: `demo-post-${n}-${i}`, courseHash: courses[n - 1].courseHash, courseKey: courses[n - 1].courseKey, kind: "question",
+    author: fakeKey(n * 10 + i), body: "", tags: [], createdAt: t - (i + 1) * 3600 * 5, upvotes: 0, voters: [], ...p,
+  });
+  await db.posts.bulkPut([
+    post(1, 1, { kind: "summary", authorName: he ? "יונתן" : "Jonathan", upvotes: 7, title: he ? "סיכום: סיבוכיות של דייקסטרה" : "Summary: Dijkstra's complexity",
+      body: he ? "עם ערימה בינארית הזמן הוא $O((V+E)\\log V)$, ועם ערימת פיבונאצ'י $O(E + V\\log V)$.\n\n```python\nimport heapq\ndef dijkstra(g, s):\n    dist = {s: 0}\n    pq = [(0, s)]\n    while pq:\n        d, u = heapq.heappop(pq)\n        for v, w in g[u]:\n            if d + w < dist.get(v, float('inf')):\n                dist[v] = d + w\n                heapq.heappush(pq, (dist[v], v))\n    return dist\n```"
+        : "With a binary heap the running time is $O((V+E)\\log V)$; with a Fibonacci heap $O(E + V\\log V)$.\n\n```python\nimport heapq\ndef dijkstra(g, s):\n    dist = {s: 0}\n    pq = [(0, s)]\n    while pq:\n        d, u = heapq.heappop(pq)\n        for v, w in g[u]:\n            if d + w < dist.get(v, float('inf')):\n                dist[v] = d + w\n                heapq.heappush(pq, (dist[v], v))\n    return dist\n```" }),
+    post(1, 2, { authorName: he ? "מאיה" : "Maya", upvotes: 3, title: he ? "בשאלה 3 בתרגיל 2, מותר להניח שהעץ מאוזן?" : "Homework 2, question 3: may we assume the tree is balanced?",
+      body: he ? "או שצריך להוכיח שהגובה הוא $O(\\log n)$?" : "Or do we need to prove the height is $O(\\log n)$?" }),
+    post(2, 1, { kind: "summary", authorName: he ? "עומר" : "Omer", upvotes: 5, title: he ? "טבלת התמרות פורייה שימושיות" : "Handy Fourier transform pairs",
+      body: "$$x(t)=e^{-at}u(t) \\;\\Longleftrightarrow\\; X(j\\omega)=\\frac{1}{a+j\\omega}$$" }),
+    post(1, 3, { kind: "past_exam", authorName: he ? "דנה" : "Dana", upvotes: 9, title: he ? "מבחן 2025 חורף מועד א׳ – שחזור" : "Exam 2025 winter, moed A – reconstruction",
+      body: he ? "שחזור של 4 השאלות. שאלה 2 הייתה על ערמות בינומיות." : "Reconstruction of all 4 questions. Question 2 was on binomial heaps.",
+      exam: { year: 2025, semester: "a", moed: "a", examKind: "reconstruction", hasOfficialSolution: false, questions: 4 } }),
+  ]);
+
+  await db.flashcards.bulkPut([
+    newCard({ courseId: cid(1), front: he ? "מה הגובה המקסימלי של עץ AVL עם n צמתים?" : "Max height of an AVL tree with n nodes?", back: "$\\approx 1.44\\log_2 n$", difficulty: "medium" }),
+    newCard({ courseId: cid(1), front: he ? "סיבוכיות בניית ערמה מ-n איברים" : "Building a heap from n items", back: "$O(n)$", difficulty: "easy" }),
+    newCard({ courseId: cid(2), front: he ? "מהי התמרת פורייה של $\\delta(t)$?" : "Fourier transform of $\\delta(t)$?", back: "$1$", difficulty: "easy" }),
+  ]);
+
+  const day = (d: number, start: string, end: string, n: number, kind: "lecture" | "tutorial") =>
+    ({ id: `demo-class-${n}-${d}-${start}`, courseId: cid(n), title: courses[n - 1].fullname, day: d, start, end, kind, source: "manual" as const, updatedAt: Date.now() });
+  await db.classes.bulkPut([day(0, "10:30", "12:30", 1, "lecture"), day(2, "14:30", "16:30", 2, "lecture"), day(3, "08:30", "10:30", 3, "lecture"), day(3, "12:30", "13:30", 1, "tutorial"), day(4, "10:30", "12:30", 4, "lecture")]);
+}

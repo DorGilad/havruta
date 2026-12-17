@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { enterDemo } from "../demo/mode";
 import { useTranslation } from "react-i18next";
 import { AnimatedLogo, HeroBackdrop, RotatingWord, useReveal } from "../components/fx";
 
@@ -39,6 +40,11 @@ export function Welcome({ onStart, started }: { onStart: () => void; started?: b
         <p className="mx-auto mt-5 max-w-2xl animate-fade-up text-lg text-slate-700 [animation-delay:150ms]">{t("welcome.subtitle")}</p>
         <div className="mt-7 flex animate-fade-up flex-wrap items-center justify-center gap-4 [animation-delay:300ms]">
           {cta}
+          {!started && (
+            <button onClick={enterDemo} className="rounded-full border border-brand-600 bg-white/80 px-5 py-3 text-sm font-semibold text-brand-700 shadow-sm backdrop-blur transition hover:-translate-y-0.5 hover:bg-brand-50">
+              🧪 {t("demo.try")}
+            </button>
+          )}
           <a href="#how" onClick={(e) => { e.preventDefault(); document.getElementById("how")?.scrollIntoView({ behavior: "smooth" }); }} className="text-sm font-medium text-brand-700 underline-offset-4 hover:underline">{t("welcome.how")} ↓</a>
         </div>
         <ul className="mt-7 flex flex-wrap justify-center gap-2 text-xs text-slate-700">

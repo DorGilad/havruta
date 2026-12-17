@@ -1,4 +1,5 @@
 import Dexie, { type Table } from "dexie";
+import { dbName } from "../demo/mode";
 
 /** Every Moodle-derived row is namespaced by accountId = `${institutionId}:${userId}`. */
 export interface Account {
@@ -224,7 +225,8 @@ export class HavrutaDB extends Dexie {
   }
 }
 
-export const db = new HavrutaDB();
+/** In demo mode the app opens a separate database, so the real one is never read or written. */
+export const db = new HavrutaDB(dbName());
 
 export async function getKV<T>(key: string, fallback: T): Promise<T> {
   const row = await db.kv.get(key);

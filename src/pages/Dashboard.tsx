@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { isDemo } from "../demo/mode";
 import { useTranslation } from "react-i18next";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, getKV, setKV } from "../db/db";
@@ -24,7 +25,7 @@ export function Dashboard() {
   const newGradeCourses = useLiveQuery(async () => new Set((await db.grades.filter((g) => !!g.isNew && g.itemtype !== "course" && g.itemtype !== "category").toArray()).map((g) => g.courseId)), []) ?? new Set<string>();
   const name = useLiveQuery(() => getKV<string>("settings.displayName", ""), []);
   const collapsed = useLiveQuery(() => getKV<string[]>("dash.collapsed", []), []) ?? [];
-  const recoveryNudge = useLiveQuery(async () => !(await getKV<boolean>("recovery.nudgeDismissed", false)) && !(await (await import("../crypto/vault")).vault.hasRecovery()), []);
+  const recoveryNudge = useLiveQuery(async () => !isDemo() && !(await getKV<boolean>("recovery.nudgeDismissed", false)) && !(await (await import("../crypto/vault")).vault.hasRecovery()), []);
   const toggleCollapsed = (id: string) => setKV("dash.collapsed", collapsed.includes(id) ? collapsed.filter((x) => x !== id) : [...collapsed, id]);
   const [due, setDue] = useState<DueItem[]>([]);
   const [busy, setBusy] = useState(false);

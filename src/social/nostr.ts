@@ -1,4 +1,5 @@
 import { cleanExam, cleanQuestionNo, type ExamMeta } from "./exams";
+import { isDemo } from "../demo/mode";
 import { isSealedRef } from "./sealedFile";
 /**
  * Decentralised course feed over public Nostr relays (Schnorr-signed events).
@@ -26,6 +27,7 @@ export const getPool = () => (pool ??= new SimplePool());
 
 /** The user's own relay list if they changed it, else the current defaults. */
 export async function relays(): Promise<string[]> {
+  if (isDemo()) return []; // demo mode talks to no relay
   const saved = await getKV<string[] | null>("settings.relays", null);
   if (!saved?.length || PAST_DEFAULTS.some((d) => sameList(d, saved))) return DEFAULT_RELAYS;
   return saved;

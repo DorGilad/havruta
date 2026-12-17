@@ -1,3 +1,4 @@
+import { isDemo } from "../demo/mode";
 import { addTombstone, db, type Grade, type Account } from "../db/db";
 import { vault } from "../crypto/vault";
 import { canonicalCode, courseHash, courseKey, semesterFromStart } from "../crypto/hash";
@@ -14,6 +15,7 @@ export async function proxyUrl(): Promise<string | undefined> {
 }
 
 export async function clientFor(account: Account): Promise<MoodleClient> {
+  if (isDemo()) throw new Error("DEMO_MODE");
   const token = await vault.get(account.tokenRef);
   if (!token) throw new Error("NO_TOKEN");
   return new MoodleClient({ siteUrl: account.siteUrl, token, proxyUrl: await proxyUrl() });
@@ -66,6 +68,7 @@ export async function removeAccount(accountId: string) {
 }
 
 export async function syncAccount(account: Account, onProgress?: (msg: string) => void) {
+  if (isDemo()) return 0; // sample data only: never call a Moodle site from the demo
   const client = await clientFor(account);
   onProgress?.("courses");
   let courses;
@@ -140,6 +143,7 @@ export async function syncAccount(account: Account, onProgress?: (msg: string) =
  * The first time a course is read nothing is announced, so connecting does not flood.
  */
 export async function syncGrades(account: Account) {
+  if (isDemo()) return 0;
   const client = await clientFor(account);
   const courses = (await db.courses.where("accountId").equals(account.id).toArray()).filter((c) => c.role !== "staff");
   const announced: { course: string; item: string; courseId: string }[] = [];
@@ -183,6 +187,7 @@ export async function syncGrades(account: Account) {
 }
 
 export async function syncCourseContents(courseId: string) {
+  if (isDemo()) return;
   const course = await db.courses.get(courseId);
   if (!course) return;
   const account = await db.accounts.get(course.accountId);
