@@ -1,3 +1,4 @@
+import { courseName } from "../courses/prefs";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -95,7 +96,7 @@ export function FocusPage() {
   const days = heatmap(sessions, 91);
   const weekFrom = (() => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - d.getDay()); return d.getTime(); })();
   const week = minutesByCourse(sessions, weekFrom, Date.now() + 1);
-  const name = (id: string) => (id ? courses.find((c) => c.id === id)?.fullname ?? "?" : t("focus.general"));
+  const name = (id: string) => (id ? courseName(courses.find((c) => c.id === id)) || "?" : t("focus.general"));
   const fmtH = (m: number) => (m >= 60 ? t("focus.hm", { h: Math.floor(m / 60), m: m % 60 }) : t("focus.m", { count: m }));
   const cells = ["bg-slate-100", "bg-emerald-200", "bg-emerald-400", "bg-emerald-600", "bg-emerald-800"];
 
@@ -143,7 +144,7 @@ export function FocusPage() {
           <Field label={t("focus.course")}>
             <Select value={courseId} onChange={(e) => setCourseId(e.target.value)}>
               <option value="">{t("focus.general")}</option>
-              {courses.map((c) => <option key={c.id} value={c.id}>{c.fullname}</option>)}
+              {courses.map((c) => <option key={c.id} value={c.id}>{courseName(c)}</option>)}
             </Select>
           </Field>
         </Card>

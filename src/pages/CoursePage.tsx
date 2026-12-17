@@ -1,3 +1,5 @@
+import { courseName } from "../courses/prefs";
+import { CourseNameButton } from "../components/CourseNameEdit";
 import { isDone } from "../moodle/submission";
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { SITE_URL, whatsappUrl } from "../social/share";
@@ -92,16 +94,16 @@ export function CoursePage({ courseId }: { courseId: string }) {
         <div className="relative flex flex-wrap items-start gap-4">
           <CourseAvatar course={course} size={48} />
           <div className="min-w-0 flex-1 pe-10 sm:pe-0">
-            <h1 className="flex flex-wrap items-center gap-2 text-xl font-extrabold text-slate-900 sm:text-2xl">{course.fullname} {!local && <RoleBadge role={course.role} names={course.roleNames} />}</h1>
+            <h1 className="flex flex-wrap items-center gap-2 text-xl font-extrabold text-slate-900 sm:text-2xl">{courseName(course)} <CourseNameButton course={course} /> {!local && <RoleBadge role={course.role} names={course.roleNames} />}</h1>
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
               {!local && <span className="rounded-full bg-white/70 px-2 py-0.5 text-slate-700"><bdi>{course.shortname}</bdi></span>}
               {verified && <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-medium text-emerald-800" title={`${t("course.members")}: ${course.courseHash.slice(0, 10)}`}>✓ {t("course.verified")}</span>}
               {nextDue && <span className="rounded-full bg-white/70 px-2 py-0.5 text-slate-700">⏰ {t("course.nextDue", { when: timeLeftText(nextDue.duedate - Date.now() / 1000, i18n.language) })}</span>}
-              {!local && <a href={whatsappUrl(t("share.courseText", { course: course.fullname, url: SITE_URL }))} target="_blank" rel="noopener noreferrer"
+              {!local && <a href={whatsappUrl(t("share.courseText", { course: courseName(course), url: SITE_URL }))} target="_blank" rel="noopener noreferrer"
                 className="rounded-full bg-white/70 px-2 py-0.5 font-medium text-emerald-800 hover:bg-white">💬 {t("share.whatsappCourse")}</a>}
               {isLocalCourse(course) && <span className="rounded-full bg-white/70 px-2 py-0.5 text-slate-700">📒 {t("local.badge")}</span>}
               {isLocalCourse(course) && <button type="button" className="rounded-full bg-white/70 px-2 py-0.5 text-red-700 hover:bg-white" onClick={async () => {
-                if (!confirm(t("local.deleteConfirm", { name: course.fullname }))) return;
+                if (!confirm(t("local.deleteConfirm", { name: courseName(course) }))) return;
                 const { deleteLocalCourse } = await import("../courses/local"); await deleteLocalCourse(course.id); go("");
               }}>🗑 {t("local.delete")}</button>}
             </div>
@@ -142,7 +144,7 @@ export function CoursePage({ courseId }: { courseId: string }) {
       )}
       {tab === "assignments" && (
         !assignments?.length ? <EmptyState icon="🎉" text={t("course.noAssignments")} /> :
-          <div className="space-y-3">{assignments.map((a) => <AssignmentCard key={a.id} a={a} lang={i18n.language} isStaff={isStaff} courseName={course.fullname} files={aiFiles} />)}</div>
+          <div className="space-y-3">{assignments.map((a) => <AssignmentCard key={a.id} a={a} lang={i18n.language} isStaff={isStaff} courseName={courseName(course)} files={aiFiles} />)}</div>
       )}
       {tab === "grades" && course.role !== "staff" && <CourseGrades courseId={courseId} />}
       {tab === "feed" && <CourseGroups course={course} />}
@@ -150,8 +152,8 @@ export function CoursePage({ courseId }: { courseId: string }) {
       {tab === "feed" && <Feed courseHash={course.courseHash} courseKey={course.courseKey} context={`${course.fullname} ${course.shortname}`} staffName={staffName} />}
       {tab === "exams" && <CourseCode courseId={course.id} code={course.courseCode} />}
       {tab === "exams" && <Feed key="exams" exams courseHash={course.courseHash} courseKey={course.courseKey} context={`${course.fullname} ${course.shortname}`} staffName={staffName} showAds={false} />}
-      {tab === "notes" && <Suspense fallback={<MaterialsSkeleton />}><NotesTab courseId={courseId} courseName={course.fullname} open={params.get("note") ?? undefined} /></Suspense>}
-      {tab === "study" && <Suspense fallback={<MaterialsSkeleton />}><StudyTab courseId={courseId} files={studyFiles} courseName={course.fullname} /></Suspense>}
+      {tab === "notes" && <Suspense fallback={<MaterialsSkeleton />}><NotesTab courseId={courseId} courseName={courseName(course)} open={params.get("note") ?? undefined} /></Suspense>}
+      {tab === "study" && <Suspense fallback={<MaterialsSkeleton />}><StudyTab courseId={courseId} files={studyFiles} courseName={courseName(course)} /></Suspense>}
       {tab === "ai" && (
         <AiChat key={`${courseId}:${isStaff}`} scope={`course:${courseId}`} about={`${course.fullname} (${course.shortname})`} who={isStaff ? "staff" : "student"}
           contextLabel={isStaff ? t("chat.courseCtxStaff") : t("chat.courseCtx", { n: sections?.length ?? 0 })}

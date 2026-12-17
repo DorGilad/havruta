@@ -1,3 +1,4 @@
+import { courseName } from "../courses/prefs";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFocusTrap } from "./useFocusTrap";
 import { useTranslation } from "react-i18next";
@@ -41,12 +42,12 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
         db.courses.toArray(), db.assignments.toArray(), db.deadlines.toArray(), db.groups.toArray(),
         db.studyDocs.toArray(), db.flashcards.toArray(), db.notes.filter((n) => !n.deleted).toArray(),
       ]);
-      const cname = new Map(courses.map((c) => [c.id, c.fullname]));
+      const cname = new Map(courses.map((c) => [c.id, courseName(c)]));
       const course = (id: string, tab?: string) => () => openHash(`#/course/${encodeURIComponent(id)}${tab ? `?tab=${tab}` : ""}`);
       const deckCount = new Map<string, number>();
       for (const c of cards) deckCount.set(c.courseId, (deckCount.get(c.courseId) ?? 0) + 1);
       const items: Item[] = [
-        ...courses.map((c) => ({ id: `c:${c.id}`, icon: "📚", kind: t("palette.kind.course"), title: c.fullname, extra: c.shortname, run: course(c.id) })),
+        ...courses.map((c) => ({ id: `c:${c.id}`, icon: "📚", kind: t("palette.kind.course"), title: courseName(c), extra: `${c.shortname} ${c.fullname}`, run: course(c.id) })),
         ...assigns.map((a) => ({ id: `a:${a.id}`, icon: "📝", kind: t("palette.kind.assignment"), title: a.name, extra: cname.get(a.courseId) ?? "", run: course(a.courseId, "assignments") })),
         ...deadlines.filter((d) => d.due * 1000 > Date.now() - 86400e3 * 7).map((d) => ({ id: `d:${d.id}`, icon: "⏰", kind: t("palette.kind.deadline"), title: d.name, extra: cname.get(d.courseId) ?? "", run: () => go("calendar") })),
         ...groups.map((g) => ({ id: `g:${g.id}`, icon: "👥", kind: t("palette.kind.group"), title: g.name, run: () => openHash(`#/groups/${g.id}`) })),

@@ -1,3 +1,4 @@
+import { courseName } from "../courses/prefs";
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { useFocusTrap } from "../components/useFocusTrap";
 import { useTranslation } from "react-i18next";
@@ -253,10 +254,10 @@ function ClassDialog({ draft, courses, onClose }: { draft: Draft; courses: Cours
           <Field label={t("cal.course")}>
             <Select value={d.courseId ?? ""} onChange={(e) => {
               const c = courses.find((x) => x.id === e.target.value);
-              set({ courseId: c?.id, title: c ? c.fullname : d.title });
+              set({ courseId: c?.id, title: c ? courseName(c) : d.title });
             }}>
               <option value="">{t("cal.noCourse")}</option>
-              {courses.map((c) => <option key={c.id} value={c.id}>{c.fullname}</option>)}
+              {courses.map((c) => <option key={c.id} value={c.id}>{courseName(c)}</option>)}
             </Select>
           </Field>
           <Field label={t("cal.name")}><Input required value={d.title} onChange={(e) => set({ title: e.target.value })} placeholder={t("cal.namePh")} /></Field>

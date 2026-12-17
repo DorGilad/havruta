@@ -2315,5 +2315,22 @@
     "files": "{{n}} files",
     "openFolder": "Open folder",
     "closeFolder": "Close folder"
+  },
+  "cprefs": {
+    "title": "My name for this course",
+    "edit": "Rename or hide",
+    "alias": "A short name only you see",
+    "original": "Original Moodle name",
+    "reset": "Reset to Moodle name",
+    "saved": "Name saved",
+    "hide": "Hide course",
+    "unhide": "Show again",
+    "hiddenToast": "Course hidden. You can bring it back from \"Hidden courses\".",
+    "unhidden": "Course shown again",
+    "hiddenCount_one": "1 hidden course",
+    "hiddenCount_other": "Hidden courses ({{count}})",
+    "hiddenTag": "hidden",
+    "settingsTitle": "Course names and hiding",
+    "settingsHint": "Give each course a short name of your own, or hide courses you don't need. Only you see this; Moodle doesn't change."
   }
 }

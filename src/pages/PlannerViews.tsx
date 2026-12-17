@@ -1,3 +1,4 @@
+import { courseName } from "../courses/prefs";
 import { useEffect, useMemo, useState } from "react";
 import { safeHref } from "../lib/safe";
 import { useTranslation } from "react-i18next";
@@ -95,7 +96,7 @@ export function AgendaView({ courses }: { courses: Course[] }) {
   const due = useDue(from, to);
   const classes = useLiveQuery(() => db.classes.toArray(), []) ?? [];
   const blocks = (useLiveQuery(() => db.studyBlocks.where("start").between(from, to).toArray(), [from]) ?? []).filter((b) => !b.deleted);
-  const name = (id?: string) => courses.find((c) => c.id === id)?.fullname ?? "";
+  const name = (id?: string) => courseName(courses.find((c) => c.id === id));
   const days = Array.from({ length: 14 }, (_, i) => shiftDays(from, i));
   const time = (ms: number) => new Date(ms).toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" });
   const cls = expandClasses(classes, from, 14);
@@ -270,7 +271,7 @@ function ExternalForm({ courses }: { courses: Course[] }) {
       <Field label={t("planner.course")}>
         <Select value={courseId} onChange={(e) => setCourseId(e.target.value)}>
           <option value="">{t("planner.noCourse")}</option>
-          {courses.map((c) => <option key={c.id} value={c.id}>{c.fullname}</option>)}
+          {courses.map((c) => <option key={c.id} value={c.id}>{courseName(c)}</option>)}
         </Select>
       </Field>
       <Field label={t("planner.due")}><Input type="datetime-local" required value={due} onChange={(e) => setDue(e.target.value)} /></Field>
@@ -287,7 +288,7 @@ function ExternalRow({ p, courses }: { p: PlannerItem; courses: Course[] }) {
   const [step, setStep] = useState("");
   const save = (patch: Partial<PlannerItem>) => db.plannerItems.put({ ...p, ...patch, updatedAt: Date.now() });
   const doneCount = p.checklist.filter((c) => c.done).length;
-  const course = courses.find((c) => c.id === p.courseId)?.fullname;
+  const course = courseName(courses.find((c) => c.id === p.courseId)) || undefined;
   const late = p.due * 1000 < Date.now() && p.status !== "done";
   return (
     <li className={`space-y-2 rounded-xl border p-3 ${p.status === "done" ? "border-emerald-200 bg-emerald-50/60" : late ? "border-red-200 bg-red-50/50" : "border-slate-200 bg-white"}`}>

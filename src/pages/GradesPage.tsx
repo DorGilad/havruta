@@ -1,3 +1,4 @@
+import { courseName } from "../courses/prefs";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -114,7 +115,7 @@ export function GradesPage() {
               <div className="flex items-start gap-3">
                 <CourseAvatar course={r.c} size={42} />
                 <div className="min-w-0 flex-1">
-                  <a href={`#/course/${encodeURIComponent(r.c.id)}?tab=grades`} className="font-semibold hover:text-brand-700">{r.c.fullname}</a>
+                  <a href={`#/course/${encodeURIComponent(r.c.id)}?tab=grades`} className="font-semibold hover:text-brand-700">{courseName(r.c)}</a>
                   <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
                     {r.c.semester && <span>{semLabel(r.c.semester, t)}</span>}
                     {r.m.outcome && r.m.outcome !== "numeric" && <span className="rounded-full bg-emerald-50 px-2 text-emerald-800">{t(`grades.outcome.${r.m.outcome}`)}</span>}
@@ -162,7 +163,7 @@ export function GradesPage() {
       )}
 
       <GradeInsights blur={blur} onCategory={(id, category) => (id.startsWith("m:") ? setManual(id.slice(2), { category }) : setMeta(id, { category }))} rows={[
-        ...visible.map((r) => ({ id: r.c.id, name: r.c.fullname, semester: r.c.semester, credits: r.m.credits ?? 0, final: r.res, rule: r.m.attemptRule, category: r.m.category, outcome: r.m.outcome })),
+        ...visible.map((r) => ({ id: r.c.id, name: courseName(r.c), semester: r.c.semester, credits: r.m.credits ?? 0, final: r.res, rule: r.m.attemptRule, category: r.m.category, outcome: r.m.outcome })),
         ...visibleManual.map((m) => ({ id: `m:${m.id}`, name: m.name, semester: m.semester, credits: m.credits, final: courseFinal({ manual: m.grade }, null), category: m.category })),
       ]} />
 

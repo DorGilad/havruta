@@ -1,3 +1,5 @@
+import { courseName, isHidden, useCoursePrefs } from "../courses/prefs";
+import { HiddenCourses } from "../components/CourseNameEdit";
 import { useEffect, useRef, useState } from "react";
 import { isDemo } from "../demo/mode";
 import { useTranslation } from "react-i18next";
@@ -23,6 +25,7 @@ export function Dashboard() {
   const lang = i18n.language as "he" | "en";
   const accounts = useLiveQuery(() => db.accounts.toArray(), []);
   const courses = useLiveQuery(() => db.courses.toArray(), []);
+  const prefs = useCoursePrefs();
   const groups = useLiveQuery(() => db.groups.count(), []);
   const newGradeCourses = useLiveQuery(async () => new Set((await db.grades.filter((g) => !!g.isNew && g.itemtype !== "course" && g.itemtype !== "category").toArray()).map((g) => g.courseId)), []) ?? new Set<string>();
   const name = useLiveQuery(() => getKV<string>("settings.displayName", ""), []);
@@ -71,7 +74,8 @@ export function Dashboard() {
   const hello = name ? t(`dash.greeting.${greetingKey()}`, { name }) : t(`dash.greetingNoName.${greetingKey()}`);
   const today = new Intl.DateTimeFormat(lang === "he" ? "he-IL" : "en-GB", { weekday: "long", day: "numeric", month: "long" }).format(new Date());
 
-  const local = (courses ?? []).filter(isLocalCourse);
+  const shown = (courses ?? []).filter((c) => !isHidden(c.id, prefs));
+  const local = shown.filter(isLocalCourse);
   if (accounts.length === 0 && !local.length) {
     return (
       <div className="mx-auto max-w-xl space-y-5 text-center">
@@ -101,7 +105,7 @@ export function Dashboard() {
   const nextFor = (courseId: string) => due.find((d) => d.courseId === courseId);
 
   const stats = [
-    { icon: "📚", value: courses?.length ?? 0, label: t("dash.stats.courses") },
+    { icon: "📚", value: shown.length, label: t("dash.stats.courses") },
     { icon: "⏰", value: thisWeek, label: t("dash.stats.week"), warn: thisWeek > 0 },
     { icon: "👥", value: groups ?? 0, label: t("dash.stats.groups"), href: "#/groups" },
   ];
@@ -119,7 +123,7 @@ export function Dashboard() {
               <CourseAvatar course={c} />
               <div className="min-w-0 flex-1">
                 <div className="flex items-start justify-between gap-2">
-                  <div className="font-semibold leading-snug group-hover:text-brand-700">{c.fullname}</div>
+                  <div className="font-semibold leading-snug group-hover:text-brand-700">{courseName(c)}</div>
                   {!isLocalCourse(c) && <RoleBadge role={c.role} names={c.roleNames} />}
                 </div>
                 {newGradeCourses.has(c.id) && <div className="mt-1 inline-flex animate-pop items-center gap-1 rounded-full bg-amber-400 px-2 py-0.5 text-[11px] font-bold text-brand-800">📊 {t("grades.newOnCard")}</div>}
@@ -192,7 +196,7 @@ export function Dashboard() {
       <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
         <div className="space-y-6">
           {accounts.map((a) => {
-            const list = (courses ?? []).filter((c) => c.accountId === a.id);
+            const list = shown.filter((c) => c.accountId === a.id);
             const teaching = list.filter((c) => c.role === "staff");
             const learning = list.filter((c) => c.role !== "staff");
             return (
@@ -222,6 +226,7 @@ export function Dashboard() {
             <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-600"><span aria-hidden>📒</span>{t("local.title")}<span className="rounded-full bg-slate-100 px-2 text-xs font-normal text-slate-500">{t("dash.courseCount", { count: local.length })}</span></h2>
             {local.length > 0 && grid(local)}
             <div className="flex flex-wrap items-center gap-2"><AddLocalCourse /><ImportFileButton /></div>
+            <HiddenCourses courses={courses ?? []} />
             {accounts.length === 0 && (
               <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">🔗 {t("local.connectLater")} <a href="#/connect" className="font-medium text-brand-700 hover:underline">{t("local.connectLink")}</a></p>
             )}

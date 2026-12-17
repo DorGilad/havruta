@@ -8,6 +8,7 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "../db/db";
+import { courseName } from "../courses/prefs";
 import { useFocusTrap } from "../components/useFocusTrap";
 import { Alert, Button, Input, Select } from "../components/ui";
 import { toast } from "../components/fx";
@@ -77,7 +78,7 @@ export default function ImportDialog({ item: given, onDone }: { item?: SharedIte
             <label className="block text-xs font-medium text-slate-600" htmlFor="import-course">{t("importItem.where")}</label>
             <Select id="import-course" value={target} onChange={(e) => setTarget(e.target.value)}>
               <option value="new">➕ {t("importItem.newCourse")}</option>
-              {mine.map((c) => <option key={c.id} value={c.id}>{isLocalCourse(c) ? "📒 " : ""}{c.fullname}</option>)}
+              {mine.map((c) => <option key={c.id} value={c.id}>{isLocalCourse(c) ? "📒 " : ""}{courseName(c)}</option>)}
             </Select>
             {target === "new" && <Input aria-label={t("importItem.newName")} placeholder={t("importItem.newName")} value={newName} onChange={(e) => setNewName(e.target.value)} dir="auto" />}
           </>

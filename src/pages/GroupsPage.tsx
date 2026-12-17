@@ -1,3 +1,4 @@
+import { courseName } from "../courses/prefs";
 import { useEffect, useState } from "react";
 import { whatsappUrl } from "../social/share";
 import { useTranslation } from "react-i18next";
@@ -28,7 +29,7 @@ export function GroupsPage({ groupId }: { groupId?: string }) {
   const { myLock } = useModeration();
   const current = groups?.find((g) => g.id === groupId);
 
-  if (current) return <GroupView g={current} courseName={courses?.find((c) => c.courseHash === current.courseHash)?.fullname ?? ""} />;
+  if (current) return <GroupView g={current} courseName={courseName(courses?.find((c) => c.courseHash === current.courseHash))} />;
   // (staff features in groups use the same course role; see GroupView)
 
   return (
@@ -52,7 +53,7 @@ export function GroupsPage({ groupId }: { groupId?: string }) {
                   {c ? <CourseAvatar course={c} size={40} /> : <span className="text-3xl" aria-hidden>👥</span>}
                   <div className="min-w-0">
                     <div className="font-semibold">{g.name}</div>
-                    <div className="truncate text-xs text-slate-500">{c?.fullname}</div>
+                    <div className="truncate text-xs text-slate-500">{courseName(c)}</div>
                   </div>
                   <span aria-hidden className="ms-auto text-slate-300"><span className="ltr:hidden">‹</span><span className="rtl:hidden">›</span></span>
                 </a>
@@ -74,7 +75,7 @@ export function GroupsPage({ groupId }: { groupId?: string }) {
           <Field label={t("groups.course")}>
             <Select required value={courseHash} onChange={(e) => setCourseHash(e.target.value)}>
               <option value="" />
-              {courses?.map((c) => <option key={c.id} value={c.courseHash}>{c.fullname}</option>)}
+              {courses?.map((c) => <option key={c.id} value={c.courseHash}>{courseName(c)}</option>)}
             </Select>
           </Field>
           <OpenChoice value={isOpen} onChange={setIsOpen} />

@@ -4,6 +4,7 @@
  *  - for reminders that fire even when Havruta is closed, deadlines export to the user's own calendar
  *    (.ics with alarms, or a Google Calendar link), which does the reminding.
  */
+import { courseName, isHidden } from "../courses/prefs";
 import { isDone } from "../moodle/submission";
 import { db, getKV, setKV, type Assignment, type Course, type Deadline } from "../db/db";
 import { vault } from "../crypto/vault";
@@ -71,7 +72,7 @@ const cmidFromUrl = (url?: string) => /\/mod\/assign\/view\.php\?(?:.*&)?id=(\d+
  */
 export function mergeDeadlines(assignments: Assignment[], events: Deadline[], courses: Course[], fromSec: number, toSec: number, calendarWorks = false): DueItem[] {
   const course = new Map(courses.map((c) => [c.id, c]));
-  const teaching = (id: string) => course.get(id)?.role === "staff";
+  const teaching = (id: string) => course.get(id)?.role === "staff" || isHidden(id); // hidden courses stay out of reminders too
   const route = (courseId: string, tab = "") => `#/course/${encodeURIComponent(courseId)}${tab ? `?tab=${tab}` : ""}`;
   // Every assignment, shown or not (submitted ones too), so its calendar event is recognised and dropped.
   const known = new Set<string>();
@@ -95,7 +96,7 @@ export function mergeDeadlines(assignments: Assignment[], events: Deadline[], co
     if (!a.duedate || a.duedate < fromSec || a.duedate > toSec || teaching(a.courseId)) continue;
     if (isDone(a.submissionStatus)) continue;
     if (calendarWorks && !hasEvent(a)) continue;
-    out.push({ id: a.id, courseId: a.courseId, courseName: course.get(a.courseId)?.fullname ?? "", name: decodeEntities(a.name), due: a.duedate, kind: "assign", url: route(a.courseId, "assignments") });
+    out.push({ id: a.id, courseId: a.courseId, courseName: courseName(course.get(a.courseId)), name: decodeEntities(a.name), due: a.duedate, kind: "assign", url: route(a.courseId, "assignments") });
   }
   const seenEvents = new Set<string>();
   for (const e of events) {
@@ -109,7 +110,7 @@ export function mergeDeadlines(assignments: Assignment[], events: Deadline[], co
     const dupKey = `${e.courseId}:${e.due}:${name}`;
     if (seenEvents.has(dupKey)) continue;
     seenEvents.add(dupKey);
-    out.push({ id: e.id, courseId: e.courseId, courseName: course.get(e.courseId)?.fullname ?? "", name, due: e.due, kind: e.modulename ?? "other", url: route(e.courseId, isAssign ? "assignments" : "") });
+    out.push({ id: e.id, courseId: e.courseId, courseName: courseName(course.get(e.courseId)), name, due: e.due, kind: e.modulename ?? "other", url: route(e.courseId, isAssign ? "assignments" : "") });
   }
   return out.sort((a, b) => a.due - b.due);
 }
@@ -137,7 +138,7 @@ export async function dueBetween(from: number, to: number): Promise<DueItem[]> {
   const calendarWorks = accounts.length > 0 && accounts.every((a) => !!a.lastSyncOk && !a.partial?.includes("calendar"));
   const fromMoodle = mergeDeadlines(assignments, events, courses, qFrom, qTo, calendarWorks);
   // Assignments Moodle does not know about (typed in the planner) count like any other deadline.
-  const name = new Map(courses.map((c) => [c.id, c.fullname]));
+  const name = new Map(courses.map((c) => [c.id, courseName(c)]));
   const external = (await db.plannerItems.where("due").between(qFrom, qTo, true, true).toArray())
     .filter((p) => !p.deleted && p.status !== "done")
     .map((p): DueItem => ({ id: plannerDueId(p.id), courseId: p.courseId ?? "", courseName: name.get(p.courseId ?? "") ?? "", name: p.title, due: p.due, kind: "external", url: "#/calendar?view=planner" }));

@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
+import { useCoursePrefs } from "./courses/prefs";
 import { db } from "./db/db";
 import { useTranslation } from "react-i18next";
 import { LANGUAGES, setLanguage } from "./i18n";
@@ -53,6 +54,7 @@ export default function App() {
   const unlocked = useUnlocked();
   const online = useOnline();
   const queued = useLiveQuery(() => db.outbox.count(), []) ?? 0;
+  useCoursePrefs(); // keeps course names of your own and hidden courses fresh across the app
   const route = useRoute();
   // A shared item waiting to be saved ("Save to my Havruta"): offered once the app is unlocked.
   const [importing, setImporting] = useState(false);

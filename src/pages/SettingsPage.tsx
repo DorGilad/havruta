@@ -1,3 +1,5 @@
+import { useLiveQuery } from "dexie-react-hooks";
+import { CoursePrefsCard, HiddenCourses } from "../components/CourseNameEdit";
 import { StuckHelp } from "../components/StuckHelp";
 import { LocalBackupCard } from "../components/LocalBackup";
 import { OutboxCard } from "../components/OutboxCard";
@@ -27,6 +29,11 @@ const SECTIONS = [
   { id: "profile", icon: "👤" }, { id: "reminders", icon: "🔔" }, { id: "cloud", icon: "☁️" }, { id: "ai", icon: "✨" },
   { id: "checks", icon: "🩺" }, { id: "advanced", icon: "🛠️" }, { id: "outbox", icon: "📤" }, { id: "storage", icon: "🗄️" }, { id: "data", icon: "💾" },
 ] as const;
+
+function CourseSettings() {
+  const courses = useLiveQuery(() => db.courses.toArray(), []) ?? [];
+  return <div className="space-y-3"><CoursePrefsCard courses={courses} /><HiddenCourses courses={courses} /></div>;
+}
 
 export function SettingsPage() {
   const { t, i18n } = useTranslation();
@@ -59,6 +66,7 @@ export function SettingsPage() {
           <LookSettings />
         </Card>
       </div>
+      <div id="set-courses" className="scroll-mt-28"><CourseSettings /></div>
       <div id="set-pair" className="scroll-mt-28"><PairPhoneCard /></div>
       <div id="set-recovery" className="scroll-mt-28"><RecoveryKeyCard /></div>
       <div id="set-reminders" className="scroll-mt-28 space-y-4"><LiveCalendar /><ReminderSettings /></div>
