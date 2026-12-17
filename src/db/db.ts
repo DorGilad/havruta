@@ -241,6 +241,7 @@ export class HavrutaDB extends Dexie {
   plannerItems!: Table<PlannerItem, string>;
   studyBlocks!: Table<StudyBlock, string>;
   studySessions!: Table<StudySession, string>;
+  notes!: Table<import("../notes/notes").Note, string>;
 
   constructor(name = "havruta") {
     super(name);
@@ -263,6 +264,8 @@ export class HavrutaDB extends Dexie {
     this.version(6).stores({ posts: "id, courseHash, courseKey, groupId, createdAt, kind" });
     // New tables only: external assignments and planned study sessions.
     this.version(7).stores({ plannerItems: "id, due, courseId", studyBlocks: "id, start", studySessions: "id, start, courseId" });
+    // New table only: the course notebook.
+    this.version(8).stores({ notes: "id, courseId, updatedAt" });
   }
 }
 
@@ -285,7 +288,7 @@ export async function setKV(key: string, value: unknown) {
 export const isDeviceLocalKey = (k: string) => /^(vault\.|cloud\.|onedrive\.|votes\.parked\.|vote\.|remind\.sent\.|backup\.|pair\.|report\.|moderation\.(event|showHidden)|admin\.)/.test(k);
 
 /** Current Dexie schema version; a backup from a newer app is refused instead of half-applied. */
-export const DB_VERSION = 7;
+export const DB_VERSION = 8;
 
 /* Deletions travel as tombstones (kv "deleted.<table>" = id → time), merged by union, so a
  * disconnected institution or a left group does not come back from another device's backup. */
@@ -324,17 +327,17 @@ export async function validateSnapshot(s: unknown): Promise<Snapshot> {
 export const isGradeKey = (k: string) => k.startsWith("grades.") || k.startsWith("private.");
 
 export async function exportSnapshot() {
-  const [accounts, courses, sections, assignments, posts, groups, allKv, grades, classes, flashcards, plannerItems, studyBlocks, studySessions] = await Promise.all([
+  const [accounts, courses, sections, assignments, posts, groups, allKv, grades, classes, flashcards, plannerItems, studyBlocks, studySessions, notes] = await Promise.all([
     db.accounts.toArray(), db.courses.toArray(), db.sections.toArray(), db.assignments.toArray(),
     db.posts.toArray(), db.groups.toArray(), db.kv.toArray(), db.grades.toArray(), db.classes.toArray(), db.flashcards.toArray(),
-    db.plannerItems.toArray(), db.studyBlocks.toArray(), db.studySessions.toArray(),
+    db.plannerItems.toArray(), db.studyBlocks.toArray(), db.studySessions.toArray(), db.notes.toArray(),
   ]);
   const kv = allKv.filter((r) => !isDeviceLocalKey(r.key) && !isGradeKey(r.key));
   const gradeKv = allKv.filter((r) => isGradeKey(r.key));
   const { vault } = await import("../crypto/vault");
   // Encrypted with the vault key; left out entirely when the vault is locked.
   const sealedGrades = vault.isUnlocked() && (grades.length || gradeKv.length) ? await vault.sealJSON({ grades, kv: gradeKv }) : undefined;
-  const snap = { v: 1, schema: DB_VERSION, exportedAt: Date.now(), accounts, courses, sections, assignments, posts, groups, kv, classes, flashcards, plannerItems, studyBlocks, studySessions, sealedGrades, sha256: "" as string | undefined };
+  const snap = { v: 1, schema: DB_VERSION, exportedAt: Date.now(), accounts, courses, sections, assignments, posts, groups, kv, classes, flashcards, plannerItems, studyBlocks, studySessions, notes, sealedGrades, sha256: "" as string | undefined };
   snap.sha256 = await snapshotHash(snap);
   return snap;
 }
@@ -347,7 +350,7 @@ export async function importSnapshot(raw: Snapshot) {
   // Clock-skew guard: a row stamped more than a day ahead would win every merge forever.
   const future = Date.now() + 24 * 3600_000;
   const sane = <T extends { updatedAt: number }>(r: T) => r.updatedAt <= future;
-  await db.transaction("rw", [db.accounts, db.courses, db.sections, db.assignments, db.posts, db.groups, db.kv, db.classes, db.flashcards, db.plannerItems, db.studyBlocks, db.studySessions], async () => {
+  await db.transaction("rw", [db.accounts, db.courses, db.sections, db.assignments, db.posts, db.groups, db.kv, db.classes, db.flashcards, db.plannerItems, db.studyBlocks, db.studySessions, db.notes], async () => {
     // Tombstones first (union of both sides), so deleted rows are skipped below.
     const deleted: Record<string, Record<string, number>> = {};
     for (const table of ["accounts", "groups"] as const) {
@@ -375,6 +378,11 @@ export async function importSnapshot(raw: Snapshot) {
     for (const b of (s.studyBlocks ?? []).filter(sane)) {
       const cur = await db.studyBlocks.get(b.id);
       if (!cur || cur.updatedAt < b.updatedAt) await db.studyBlocks.put(b);
+    }
+    // Older backups have no notes. Newest edit wins; deletion is an edit. Version lists are kept from the winner.
+    for (const n of (s.notes ?? []).filter(sane)) {
+      const cur = await db.notes.get(n.id);
+      if (!cur || cur.updatedAt < n.updatedAt) await db.notes.put(n);
     }
     // Sessions are only ever added: union by id.
     for (const x of (s.studySessions ?? []).filter(sane)) if (!(await db.studySessions.get(x.id))) await db.studySessions.put(x);

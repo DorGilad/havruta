@@ -1,0 +1,264 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useLiveQuery } from "dexie-react-hooks";
+import { db } from "../db/db";
+import { Markdown, WikiContext } from "../components/Markdown";
+import { Button, Input } from "../components/ui";
+import { backlinks, cheatSheet, findByTitle, lineDiff, wikiQuery, withVersion, type Note } from "../notes/notes";
+import { normalize } from "../search/fuzzy";
+import { toast } from "../components/fx";
+
+const uid = () => crypto.randomUUID();
+const ago = (t: number, lang: string) => new Intl.DateTimeFormat(lang, { dateStyle: "short", timeStyle: "short" }).format(t);
+
+/** Private notebook for one course: Markdown with math and code, [[links]], versions, and a printable formula sheet. */
+export function NotesTab({ courseId, courseName, open: openId }: { courseId: string; courseName: string; open?: string }) {
+  const { t, i18n } = useTranslation();
+  const notes = useLiveQuery(() => db.notes.where("courseId").equals(courseId).filter((n) => !n.deleted).toArray(), [courseId]) ?? [];
+  const [sel, setSel] = useState<string | null>(openId ?? null);
+  const [q, setQ] = useState("");
+  const [sheet, setSheet] = useState(false);
+  const current = notes.find((n) => n.id === sel) ?? null;
+
+  useEffect(() => { if (openId) setSel(openId); }, [openId]);
+  useEffect(() => { if (!sel && notes.length) setSel([...notes].sort((a, b) => b.updatedAt - a.updatedAt)[0].id); }, [sel, notes]);
+
+  async function create(title = t("notes.untitled")) {
+    const now = Date.now();
+    const n: Note = { id: uid(), courseId, title, body: "", tags: [], versions: [], createdAt: now, updatedAt: now };
+    await db.notes.put(n);
+    setSel(n.id);
+    return n;
+  }
+  async function openTitle(title: string) {
+    const hit = findByTitle(notes, title);
+    if (hit) setSel(hit.id); else await create(title);
+  }
+
+  const shown = useMemo(() => {
+    const nq = normalize(q);
+    return [...notes].filter((n) => !nq || normalize(`${n.title} ${n.tags.join(" ")} ${n.unit ?? ""} ${n.body}`).includes(nq)).sort((a, b) => b.updatedAt - a.updatedAt);
+  }, [notes, q]);
+
+  if (sheet) return <CheatSheet notes={notes} courseName={courseName} onClose={() => setSheet(false)} />;
+
+  return (
+    <WikiContext.Provider value={(title) => void openTitle(title)}>
+      <div className="grid gap-4 lg:grid-cols-[15rem_1fr]">
+        <aside className="space-y-2" aria-label={t("notes.list")}>
+          <div className="flex gap-2">
+            <Button className="flex-1" onClick={() => void create()}>＋ {t("notes.new")}</Button>
+            <Button variant="subtle" onClick={() => setSheet(true)} title={t("notes.sheet")}>🖨️</Button>
+          </div>
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`🔎 ${t("notes.search")}`} aria-label={t("notes.search")} />
+          {!notes.length ? <p className="rounded-xl border border-dashed border-slate-300 p-4 text-center text-xs text-slate-500">{t("notes.empty")}</p> : (
+            <ul className="max-h-[60vh] space-y-1 overflow-y-auto">
+              {shown.map((n) => (
+                <li key={n.id}>
+                  <button onClick={() => setSel(n.id)} aria-current={n.id === sel ? "true" : undefined}
+                    className={`w-full rounded-xl px-3 py-2 text-start text-sm ${n.id === sel ? "bg-brand-700 text-white" : "bg-white ring-1 ring-slate-200 hover:bg-slate-50"}`}>
+                    <div className="truncate font-medium">{n.pinToCheatSheet ? "📌 " : ""}{n.title}</div>
+                    <div className={`truncate text-[11px] ${n.id === sel ? "text-white/80" : "text-slate-500"}`}>{n.unit ? `${n.unit} · ` : ""}{ago(n.updatedAt, i18n.language)}</div>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </aside>
+        {current ? <Editor key={current.id} note={current} all={notes} onOpen={setSel} /> : <div className="hidden lg:block" />}
+      </div>
+    </WikiContext.Provider>
+  );
+}
+
+function Editor({ note, all, onOpen }: { note: Note; all: Note[]; onOpen: (id: string) => void }) {
+  const { t, i18n } = useTranslation();
+  const [body, setBody] = useState(note.body);
+  const [title, setTitle] = useState(note.title);
+  const [mode, setMode] = useState<"split" | "edit" | "preview">(() => (matchMedia("(min-width: 1024px)").matches ? "split" : "edit"));
+  const [cursor, setCursor] = useState(0);
+  const [history, setHistory] = useState(false);
+  const ta = useRef<HTMLTextAreaElement>(null);
+  const saved = useRef(note.body);
+
+  // Debounced save; a version of the previous text is kept when the change is real.
+  useEffect(() => {
+    if (body === saved.current && title === note.title) return;
+    const h = setTimeout(async () => {
+      const cur = await db.notes.get(note.id);
+      if (!cur) return;
+      const now = Date.now();
+      await db.notes.put({ ...cur, title: title.trim() || t("notes.untitled"), body, versions: withVersion(cur.versions, saved.current, body, now), updatedAt: now });
+      saved.current = body;
+    }, 700);
+    return () => clearTimeout(h);
+  }, [body, title, note.id, note.title, t]);
+
+  const patch = (p: Partial<Note>) => db.notes.update(note.id, { ...p, updatedAt: Date.now() });
+  const query = wikiQuery(body, cursor);
+  const suggestions = query === null ? [] : all.filter((n) => n.id !== note.id && normalize(n.title).includes(normalize(query))).slice(0, 6);
+  const links = backlinks(all, { id: note.id, title });
+
+  function wrap(before: string, after = before) {
+    const el = ta.current; if (!el) return;
+    const { selectionStart: a, selectionEnd: b } = el;
+    const next = body.slice(0, a) + before + body.slice(a, b) + after + body.slice(b);
+    setBody(next);
+    requestAnimationFrame(() => { el.focus(); el.setSelectionRange(a + before.length, b + before.length); setCursor(b + before.length); });
+  }
+  function pick(title: string) {
+    const start = body.slice(0, cursor).lastIndexOf("[[");
+    const next = `${body.slice(0, start)}[[${title}]]${body.slice(cursor)}`;
+    setBody(next);
+    const at = start + title.length + 4;
+    requestAnimationFrame(() => { ta.current?.focus(); ta.current?.setSelectionRange(at, at); setCursor(at); });
+  }
+  async function remove() {
+    if (!confirm(t("notes.confirmDelete", { title }))) return;
+    await patch({ deleted: true });
+    toast(t("notes.deleted"));
+  }
+
+  return (
+    <section className="min-w-0 space-y-3" aria-label={title}>
+      <div className="flex flex-wrap items-center gap-2">
+        <input value={title} onChange={(e) => setTitle(e.target.value)} aria-label={t("notes.title")} className="min-w-0 flex-1 rounded-lg bg-transparent px-1 text-xl font-bold outline-none focus:ring-2 focus:ring-brand-300" />
+        <div role="group" aria-label={t("notes.view")} className="flex rounded-lg ring-1 ring-slate-200">
+          {(["edit", "split", "preview"] as const).map((m) => <button key={m} onClick={() => setMode(m)} aria-pressed={mode === m} className={`px-2.5 py-1 text-xs ${m === "split" ? "hidden lg:block" : ""} ${mode === m ? "bg-brand-700 text-white" : "bg-white"} first:rounded-s-lg last:rounded-e-lg`}>{t(`notes.mode.${m}`)}</button>)}
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-3 text-xs">
+        <label className="flex items-center gap-1">{t("notes.unit")}<Input defaultValue={note.unit ?? ""} onBlur={(e) => patch({ unit: e.target.value.trim() || undefined })} className="!w-36 !py-1" /></label>
+        <label className="flex items-center gap-1">{t("notes.tags")}<Input defaultValue={note.tags.join(", ")} placeholder={t("notes.tagsHint")} onBlur={(e) => patch({ tags: e.target.value.split(/[,،]/).map((x) => x.trim()).filter(Boolean).slice(0, 10) })} className="!w-40 !py-1" /></label>
+        <label className="flex items-center gap-1.5"><input type="checkbox" checked={!!note.pinToCheatSheet} onChange={(e) => patch({ pinToCheatSheet: e.target.checked })} />📌 {t("notes.pin")}</label>
+      </div>
+
+      <div className={`grid gap-3 ${mode === "split" ? "lg:grid-cols-2" : ""}`}>
+        {mode !== "preview" && (
+          <div className="relative">
+            <div className="mb-1 flex flex-wrap gap-1" role="toolbar" aria-label={t("notes.toolbar")}>
+              {[["**", "**", "B", "bold"], ["*", "*", "I", "italic"], ["`", "`", "</>", "code"], ["$", "$", "∑", "math"], ["\n```\n", "\n```\n", "{ }", "block"], ["[[", "]]", "[[ ]]", "link"]].map(([a, b, l, k]) => (
+                <button key={k} type="button" onClick={() => wrap(a, b)} title={t(`notes.tool.${k}`)} aria-label={t(`notes.tool.${k}`)} className="min-h-8 min-w-8 rounded-md bg-white px-2 font-mono text-xs ring-1 ring-slate-200 hover:bg-slate-50">{l}</button>
+              ))}
+            </div>
+            <textarea ref={ta} value={body} dir="auto" spellCheck aria-label={t("notes.body")}
+              onChange={(e) => { setBody(e.target.value); setCursor(e.target.selectionStart); }}
+              onSelect={(e) => setCursor(e.currentTarget.selectionStart)}
+              onKeyDown={(e) => { if (suggestions.length && e.key === "Enter") { e.preventDefault(); pick(suggestions[0].title); } }}
+              placeholder={t("notes.placeholder")}
+              className="min-h-[50vh] w-full rounded-xl border border-slate-300 bg-white p-3 font-mono text-sm leading-6 outline-none focus:ring-2 focus:ring-brand-300" />
+            {query !== null && (
+              <ul role="listbox" aria-label={t("notes.linkTo")} className="absolute inset-x-3 bottom-3 z-10 max-h-48 overflow-y-auto rounded-xl bg-white p-1 text-sm shadow-lg ring-1 ring-slate-200">
+                {suggestions.map((n) => <li key={n.id}><button type="button" role="option" aria-selected={false} onMouseDown={(e) => { e.preventDefault(); pick(n.title); }} className="w-full rounded-lg px-2 py-1 text-start hover:bg-brand-50">📄 {n.title}</button></li>)}
+                {query.trim() && !findByTitle(all, query) && <li><button type="button" onMouseDown={(e) => { e.preventDefault(); pick(query.trim()); }} className="w-full rounded-lg px-2 py-1 text-start text-brand-700 hover:bg-brand-50">＋ {t("notes.newLink", { title: query.trim() })}</button></li>}
+              </ul>
+            )}
+          </div>
+        )}
+        {mode !== "edit" && (
+          <div className="min-h-[50vh] rounded-xl border border-slate-200 bg-white p-4" dir="auto">
+            {body.trim() ? <Markdown text={body} /> : <p className="text-sm text-slate-400">{t("notes.previewEmpty")}</p>}
+          </div>
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+        <span>{t("notes.savedAt", { at: ago(note.updatedAt, i18n.language) })}</span>
+        <button type="button" onClick={() => setHistory((h) => !h)} className="text-brand-700 hover:underline" aria-expanded={history}>🕓 {t("notes.history", { count: note.versions.length })}</button>
+        <button type="button" onClick={remove} className="ms-auto text-red-700 hover:underline">🗑 {t("notes.delete")}</button>
+      </div>
+      {history && <History note={note} current={body} onRestore={(b) => setBody(b)} />}
+
+      <div className="rounded-xl bg-slate-50 p-3 text-sm">
+        <h3 className="text-xs font-semibold text-slate-600">↩ {t("notes.backlinks")}</h3>
+        {links.length ? <ul className="mt-1 flex flex-wrap gap-1.5">{links.map((n) => <li key={n.id}><button onClick={() => onOpen(n.id)} className="rounded-full bg-white px-2.5 py-0.5 text-xs ring-1 ring-slate-200 hover:bg-brand-50">📄 {n.title}</button></li>)}</ul>
+          : <p className="mt-1 text-xs text-slate-500">{t("notes.noBacklinks", { title })}</p>}
+      </div>
+    </section>
+  );
+}
+
+function History({ note, current, onRestore }: { note: Note; current: string; onRestore: (body: string) => void }) {
+  const { t, i18n } = useTranslation();
+  const [i, setI] = useState(note.versions.length - 1);
+  if (!note.versions.length) return <p className="rounded-xl bg-slate-50 p-3 text-xs text-slate-500">{t("notes.noHistory")}</p>;
+  const v = note.versions[Math.max(0, i)];
+  const diff = lineDiff(v.body, current);
+  return (
+    <div className="space-y-2 rounded-xl bg-slate-50 p-3">
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <select value={i} onChange={(e) => setI(Number(e.target.value))} aria-label={t("notes.version")} className="rounded-md border border-slate-300 bg-white px-1.5 py-1">
+          {note.versions.map((x, k) => <option key={k} value={k}>{ago(x.at, i18n.language)}</option>)}
+        </select>
+        <span className="text-slate-500">{t("notes.diffHint")}</span>
+        <Button variant="subtle" className="ms-auto !py-1 text-xs" onClick={() => { onRestore(v.body); toast(t("notes.restored")); }}>↺ {t("notes.restore")}</Button>
+      </div>
+      <pre dir="auto" className="max-h-72 overflow-auto rounded-lg bg-white p-2 font-mono text-xs leading-5">
+        {diff.map((d, k) => <div key={k} className={d.kind === "add" ? "bg-emerald-50 text-emerald-900" : d.kind === "del" ? "bg-red-50 text-red-900 line-through" : "text-slate-600"}><span aria-hidden className="select-none">{d.kind === "add" ? "+ " : d.kind === "del" ? "− " : "  "}</span><span className="sr-only">{d.kind === "add" ? t("notes.added") : d.kind === "del" ? t("notes.removed") : ""}</span>{d.text || " "}</div>)}
+      </pre>
+    </div>
+  );
+}
+
+/** A dense A4 sheet of pinned notes, set up and previewed here, printed with the browser. */
+function CheatSheet({ notes, courseName, onClose }: { notes: Note[]; courseName: string; onClose: () => void }) {
+  const { t, i18n } = useTranslation();
+  const [cols, setCols] = useState(3);
+  const [pt, setPt] = useState(8);
+  const [margin, setMargin] = useState(8);
+  const [dir, setDir] = useState<"rtl" | "ltr">(i18n.dir() as "rtl" | "ltr");
+  const [unit, setUnit] = useState("");
+  const [titles, setTitles] = useState(true);
+  const units = [...new Set(notes.filter((n) => n.pinToCheatSheet && n.unit).map((n) => n.unit!))];
+  const groups = cheatSheet(notes, unit || undefined);
+
+  useEffect(() => {
+    const style = document.createElement("style");
+    style.textContent = `@media print { @page { size: A4; margin: ${margin}mm; } body * { visibility: hidden !important; } #cheat-sheet, #cheat-sheet * { visibility: visible !important; } #cheat-sheet { position: absolute; inset: 0; width: auto !important; box-shadow: none !important; border: 0 !important; padding: 0 !important; } }`;
+    document.head.appendChild(style);
+    return () => style.remove();
+  }, [margin]);
+
+  return (
+    <div className="space-y-3">
+      <div className="no-print flex flex-wrap items-center gap-2">
+        <h2 className="flex-1 text-lg font-bold">🖨️ {t("notes.sheet")}</h2>
+        <Button variant="subtle" onClick={onClose}>{t("notes.backToNotes")}</Button>
+        <Button onClick={() => window.print()} disabled={!groups.length}>🖨️ {t("notes.printSheet")}</Button>
+      </div>
+      <div className="no-print flex flex-wrap items-center gap-3 rounded-xl bg-slate-50 p-3 text-xs">
+        <label className="flex items-center gap-1">{t("notes.columns")}
+          {[2, 3, 4].map((c) => <button key={c} type="button" onClick={() => setCols(c)} aria-pressed={cols === c} className={`rounded-md px-2 py-0.5 ${cols === c ? "bg-brand-700 text-white" : "bg-white ring-1 ring-slate-200"}`}>{c}</button>)}
+        </label>
+        <label className="flex items-center gap-1">{t("notes.fontSize")}<input type="range" min={7} max={11} step={0.5} value={pt} onChange={(e) => setPt(Number(e.target.value))} /> <span className="tabular-nums">{pt}pt</span></label>
+        <label className="flex items-center gap-1">{t("notes.margins")}<input type="range" min={4} max={20} value={margin} onChange={(e) => setMargin(Number(e.target.value))} /> <span className="tabular-nums">{margin}mm</span></label>
+        <label className="flex items-center gap-1">{t("notes.direction")}
+          <select value={dir} onChange={(e) => setDir(e.target.value as "rtl" | "ltr")} className="rounded-md border border-slate-300 bg-white px-1 py-0.5"><option value="rtl">{t("notes.rtl")}</option><option value="ltr">{t("notes.ltr")}</option></select>
+        </label>
+        {units.length > 0 && <label className="flex items-center gap-1">{t("notes.unit")}
+          <select value={unit} onChange={(e) => setUnit(e.target.value)} className="rounded-md border border-slate-300 bg-white px-1 py-0.5"><option value="">{t("notes.allUnits")}</option>{units.map((u) => <option key={u}>{u}</option>)}</select>
+        </label>}
+        <label className="flex items-center gap-1.5"><input type="checkbox" checked={titles} onChange={(e) => setTitles(e.target.checked)} />{t("notes.showTitles")}</label>
+      </div>
+      {!groups.length ? <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">{t("notes.sheetEmpty")}</p> : (
+        <div className="overflow-x-auto">
+          <div id="cheat-sheet" dir={dir} className="mx-auto bg-white text-black shadow ring-1 ring-slate-200"
+            style={{ width: "210mm", minHeight: "297mm", padding: `${margin}mm`, fontSize: `${pt}pt`, lineHeight: 1.25, columnCount: cols, columnGap: "4mm", columnRule: "0.5px solid #ccc" }}>
+            <div style={{ columnSpan: "all", fontWeight: 700, borderBottom: "1px solid #000", marginBottom: "2mm" }}>{courseName}</div>
+            {groups.map((g) => (
+              <div key={g.unit || "-"}>
+                {g.unit && <div style={{ fontWeight: 700, background: "#eee", padding: "0 1mm", margin: "1mm 0", breakAfter: "avoid" }}>{g.unit}</div>}
+                {g.notes.map((n) => (
+                  <div key={n.id} style={{ breakInside: "avoid-column", marginBottom: "1.5mm" }}>
+                    {titles && <div style={{ fontWeight: 700 }}>{n.title}</div>}
+                    <Markdown text={n.body.replace(/\[\[([^[\]\n]{1,80})\]\]/g, "$1")} className="sheet-md" />
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

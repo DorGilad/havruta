@@ -194,7 +194,8 @@
     "nextDue": "Next deadline {{when}}",
     "grades": "Grades",
     "study": "Study",
-    "exams": "Past exams"
+    "exams": "Past exams",
+    "notes": "Notes"
   },
   "assign": {
     "plan": "Help me plan (AI)",
@@ -1555,7 +1556,8 @@
       "cards_other": "{{count}} cards",
       "page": "Page",
       "setting": "Setting",
-      "action": "Action"
+      "action": "Action",
+      "note": "Note"
     },
     "act": {
       "connect": "Connect an institution",
@@ -1748,5 +1750,64 @@
       "excellent": "Excellent (90+)"
     },
     "semester": "Semester"
+  },
+  "notes": {
+    "untitled": "New note",
+    "list": "Notes in this course",
+    "new": "Note",
+    "sheet": "Exam formula sheet",
+    "search": "Search notes",
+    "empty": "No notes yet. Write a summary, a definition or a formula, and link notes with [[note name]].",
+    "title": "Note title",
+    "view": "View",
+    "mode": {
+      "edit": "Edit",
+      "split": "Split",
+      "preview": "Preview"
+    },
+    "unit": "Unit",
+    "tags": "Tags",
+    "tagsHint": "comma separated",
+    "pin": "On the formula sheet",
+    "toolbar": "Formatting",
+    "tool": {
+      "bold": "Bold",
+      "italic": "Italic",
+      "code": "Inline code",
+      "math": "Formula",
+      "block": "Code block",
+      "link": "Link to a note"
+    },
+    "body": "Note text",
+    "placeholder": "Write here. **bold**, $formula$, ```code```, and [[another note]] to link.",
+    "linkTo": "Link to a note",
+    "newLink": "New note: {{title}}",
+    "previewEmpty": "The preview shows here.",
+    "savedAt": "Saved on this device · {{at}}",
+    "history_one": "1 earlier version",
+    "history_other": "{{count}} earlier versions",
+    "delete": "Delete",
+    "confirmDelete": "Delete \"{{title}}\"?",
+    "deleted": "Note deleted",
+    "backlinks": "Linked from",
+    "noBacklinks": "No note links here yet. Write [[{{title}}]] in another note.",
+    "noHistory": "No earlier versions yet. One is kept after a big change, or after 10 minutes.",
+    "version": "Version",
+    "diffHint": "What changed from this version to now",
+    "restore": "Restore this version",
+    "restored": "The version is back in the editor. It is saved as you continue.",
+    "added": "Added:",
+    "removed": "Removed:",
+    "backToNotes": "Back to notes",
+    "printSheet": "Print / save as PDF",
+    "columns": "Columns",
+    "fontSize": "Font size",
+    "margins": "Margins",
+    "direction": "Direction",
+    "rtl": "Right to left",
+    "ltr": "Left to right",
+    "allUnits": "All units",
+    "showTitles": "Titles",
+    "sheetEmpty": "Mark notes with 📌 \"On the formula sheet\" and they show here, grouped by unit."
   }
 }

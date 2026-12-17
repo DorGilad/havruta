@@ -34,9 +34,9 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
     input.current?.focus();
     let live = true;
     void (async () => {
-      const [courses, assigns, deadlines, groups, docs, cards] = await Promise.all([
+      const [courses, assigns, deadlines, groups, docs, cards, notes] = await Promise.all([
         db.courses.toArray(), db.assignments.toArray(), db.deadlines.toArray(), db.groups.toArray(),
-        db.studyDocs.toArray(), db.flashcards.toArray(),
+        db.studyDocs.toArray(), db.flashcards.toArray(), db.notes.filter((n) => !n.deleted).toArray(),
       ]);
       const cname = new Map(courses.map((c) => [c.id, c.fullname]));
       const course = (id: string, tab?: string) => () => openHash(`#/course/${encodeURIComponent(id)}${tab ? `?tab=${tab}` : ""}`);
@@ -48,6 +48,7 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
         ...deadlines.filter((d) => d.due * 1000 > Date.now() - 86400e3 * 7).map((d) => ({ id: `d:${d.id}`, icon: "⏰", kind: t("palette.kind.deadline"), title: d.name, extra: cname.get(d.courseId) ?? "", run: () => go("calendar") })),
         ...groups.map((g) => ({ id: `g:${g.id}`, icon: "👥", kind: t("palette.kind.group"), title: g.name, run: () => openHash(`#/groups/${g.id}`) })),
         ...docs.map((d) => ({ id: `f:${d.id}`, icon: "📄", kind: t("palette.kind.file"), title: d.title, extra: cname.get(d.courseId) ?? "", run: course(d.courseId, "study") })),
+        ...notes.map((n) => ({ id: `n:${n.id}`, icon: "📓", kind: t("palette.kind.note"), title: n.title, extra: `${cname.get(n.courseId) ?? ""} ${n.unit ?? ""} ${n.tags.join(" ")}`.trim(), run: () => openHash(`#/course/${encodeURIComponent(n.courseId)}?tab=notes&note=${n.id}`) })),
         ...[...deckCount].map(([cid, n]) => ({ id: `k:${cid}`, icon: "🃏", kind: t("palette.kind.cards", { count: n }), title: `${t("palette.cards")} · ${cname.get(cid) ?? ""}`, run: course(cid, "study") })),
         ...(["", "calendar", "grades", "groups", "settings"] as const).map((p) => ({
           id: `p:${p}`, icon: { "": "🏠", calendar: "📅", grades: "📊", groups: "👥", settings: "⚙️" }[p], kind: t("palette.kind.page"),

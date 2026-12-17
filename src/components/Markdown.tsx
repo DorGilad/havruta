@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { createContext, Fragment, useContext, useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 /**
@@ -45,8 +45,8 @@ function CodeBlock({ code, lang }: { code: string; lang: string }) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   return (
-    <div className="overflow-hidden rounded-lg bg-slate-900" dir="ltr" style={ISOLATE}>
-      <div className="flex items-center justify-between bg-slate-800 px-3 py-1 text-[11px] text-slate-300">
+    <div className="md-code overflow-hidden rounded-lg bg-slate-900" dir="ltr" style={ISOLATE}>
+      <div className="md-code-bar flex items-center justify-between bg-slate-800 px-3 py-1 text-[11px] text-slate-300">
         <span>{lang || "code"}</span>
         <button type="button" className="rounded px-1.5 hover:bg-slate-700" onClick={() => {
           void navigator.clipboard?.writeText(code).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); });
@@ -61,7 +61,15 @@ function CodeBlock({ code, lang }: { code: string; lang: string }) {
 
 // Inline tokens. Math is $x$ with no space just inside the dollars and no digit right after the closing one,
 // so "$5 and $10" stays text.
-const INLINE = /(`[^`]+`)|(\*\*[^*]+\*\*)|(__[^_]+__)|(\*[^*\s][^*]*\*)|(\[[^\]]+\]\([^)\s]+\))|(\$[^\s$](?:[^$\n]*[^\s$])?\$(?!\d))/g;
+const INLINE = /(`[^`]+`)|(\*\*[^*]+\*\*)|(__[^_]+__)|(\*[^*\s][^*]*\*)|(\[[^\]]+\]\([^)\s]+\))|(\$[^\s$](?:[^$\n]*[^\s$])?\$(?!\d))|(\[\[[^\[\]\n]{1,80}\]\])/g;
+
+/** Notes pass a handler so [[Title]] opens that note. Elsewhere [[…]] stays text. */
+export const WikiContext = createContext<((title: string) => void) | null>(null);
+function WikiLink({ title }: { title: string }) {
+  const open = useContext(WikiContext);
+  if (!open) return <>{`[[${title}]]`}</>;
+  return <button type="button" onClick={() => open(title)} className="rounded bg-brand-50 px-1 font-medium text-brand-700 underline decoration-dotted hover:bg-brand-100">{title}</button>;
+}
 
 function inline(text: string, key = ""): ReactNode[] {
   const out: ReactNode[] = [];
@@ -72,6 +80,7 @@ function inline(text: string, key = ""): ReactNode[] {
     const tok = m[0], k = `${key}-${i++}`;
     if (m[1]) out.push(<code key={k} className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[0.85em]" dir="ltr" style={ISOLATE}>{tok.slice(1, -1)}</code>);
     else if (m[6]) out.push(<MathTex key={k} tex={tok.slice(1, -1)} />);
+    else if (m[7]) out.push(<WikiLink key={k} title={tok.slice(2, -2).trim()} />);
     else if (m[2] || m[3]) out.push(<strong key={k}>{inline(tok.slice(2, -2), k)}</strong>);
     else if (m[4]) out.push(<em key={k}>{inline(tok.slice(1, -1), k)}</em>);
     else {

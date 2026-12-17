@@ -3,7 +3,7 @@
 <!-- RESUME_HERE -->
 **RESUME_HERE**
 - Phase: 2 (student features)
-- Phase 2 next: 2.2 grades (sensitivity matrix, CSV with BOM + formula guard, what-if, charts)
+- Phase 2 next: 2.4 syllabus tracker, then 2.5 Anki/cloze/cram, 2.6 citation panel
 - Tests: 194 passed (27 files)
 - Initial bundle: JS 453.5 KB raw / 143.2 KB gzip · CSS 74.6 KB raw / 13.9 KB gzip (`npm run check:bundle`)
 - Last commit: 6d00411
@@ -51,8 +51,8 @@ Gaps found:
 ## Phase 2: student power features
 - [x] 2.1 Planner: external assignments, agenda/week/month, workload heatmap, backward scheduler
 - [x] 2.5b Focus timer + study sessions log + weekly summary + 90-day heatmap
-- [ ] 2.2 Exam sensitivity matrix, GPA what-if, CSV (UTF-8 BOM, formula-injection safe), print, SVG charts, degree plan
-- [ ] 2.3 Notebook per course: Markdown/KaTeX, versions (20), `[[wiki]]` links + backlinks, cheat-sheet builder (print)
+- [x] 2.2 Exam sensitivity matrix, GPA what-if, CSV (UTF-8 BOM, formula-injection safe), print, SVG charts, degree plan
+- [x] 2.3 Notebook per course: Markdown/KaTeX, versions (20), `[[wiki]]` links + backlinks, cheat-sheet builder (print)
 - [ ] 2.4 Syllabus mastery tracker
 - [ ] 2.5 Anki import, cloze, cram mode
 - [ ] 2.6 Citation side panel with highlighted chunk

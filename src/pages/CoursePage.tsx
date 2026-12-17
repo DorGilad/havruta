@@ -16,9 +16,10 @@ import { CourseGrades } from "../components/CourseGrades";
 import { syncErrorText } from "../components/syncErrors";
 import { kindOf } from "../study/extract";
 
+const NotesTab = lazy(() => import("./NotesTab").then((m) => ({ default: m.NotesTab })));
 const StudyTab = lazy(() => import("../components/Study").then((m) => ({ default: m.StudyTab })));
 
-type Tab = "materials" | "assignments" | "grades" | "feed" | "exams" | "study" | "ai";
+type Tab = "materials" | "assignments" | "grades" | "feed" | "exams" | "study" | "notes" | "ai";
 
 export function stripHtml(html: string) {
   return new DOMParser().parseFromString(html || "", "text/html").body.textContent?.replace(/\s+\n/g, "\n").trim() ?? "";
@@ -26,7 +27,8 @@ export function stripHtml(html: string) {
 
 export function CoursePage({ courseId }: { courseId: string }) {
   const { t, i18n } = useTranslation();
-  const initialTab = (new URLSearchParams(location.hash.split("?")[1]).get("tab") as Tab) || "materials";
+  const params = new URLSearchParams(location.hash.split("?")[1]);
+  const initialTab = (params.get("tab") as Tab) || "materials";
   const [tab, setTab] = useState<Tab>(initialTab);
   const course = useLiveQuery(() => db.courses.get(courseId), [courseId]);
   const sections = useLiveQuery(() => db.sections.where("courseId").equals(courseId).toArray(), [courseId]);
@@ -98,6 +100,7 @@ export function CoursePage({ courseId }: { courseId: string }) {
         { id: "feed", label: t("course.feed"), icon: "💬" },
         { id: "exams", label: t("course.exams"), icon: "🗂️" },
         { id: "study", label: t("course.study"), icon: "📚" },
+        { id: "notes", label: t("course.notes"), icon: "📓" },
         { id: "ai", label: t("course.ai"), icon: "✨" },
       ]} />
       {tab === "materials" && (
@@ -140,6 +143,7 @@ export function CoursePage({ courseId }: { courseId: string }) {
       {tab === "feed" && <Feed courseHash={course.courseHash} courseKey={course.courseKey} context={`${course.fullname} ${course.shortname}`} staffName={staffName} />}
       {tab === "exams" && <CourseCode courseId={course.id} code={course.courseCode} />}
       {tab === "exams" && <Feed key="exams" exams courseHash={course.courseHash} courseKey={course.courseKey} context={`${course.fullname} ${course.shortname}`} staffName={staffName} showAds={false} />}
+      {tab === "notes" && <Suspense fallback={<MaterialsSkeleton />}><NotesTab courseId={courseId} courseName={course.fullname} open={params.get("note") ?? undefined} /></Suspense>}
       {tab === "study" && <Suspense fallback={<MaterialsSkeleton />}><StudyTab courseId={courseId} files={studyFiles} /></Suspense>}
       {tab === "ai" && (
         <AiChat key={`${courseId}:${isStaff}`} scope={`course:${courseId}`} about={`${course.fullname} (${course.shortname})`} who={isStaff ? "staff" : "student"}

@@ -22,7 +22,7 @@ describe("schema 6 upgrade", () => {
 
     const db = new HavrutaDB(name);
     await db.open();
-    expect(db.verno).toBe(7);
+    expect(db.verno).toBe(8);
     expect(await db.posts.count()).toBe(2);
     expect((await db.posts.get("p1"))?.upvotes).toBe(2);
     expect((await db.courses.get("c1"))?.courseHash).toBe("h1");
@@ -48,13 +48,36 @@ describe("schema 7 upgrade", () => {
 
     const db = new HavrutaDB(name);
     await db.open();
-    expect(db.verno).toBe(7);
+    expect(db.verno).toBe(8);
     expect((await db.assignments.get("a1"))?.name).toBe("HW");
     expect((await db.kv.get("grades.meta"))?.value).toEqual({ c1: { credits: 3 } });
     await db.plannerItems.put({ id: "p1", title: "Lab", due: 200, checklist: [], status: "todo", updatedAt: 1 });
     await db.studyBlocks.put({ id: "b1", start: 1, end: 2, title: "x", updatedAt: 1 });
     expect(await db.plannerItems.where("due").above(100).count()).toBe(1);
     expect(await db.studyBlocks.count()).toBe(1);
+    db.close();
+  });
+});
+
+describe("schema 8 upgrade", () => {
+  it("adds the notes table and keeps planner rows from schema 7", async () => {
+    const name = "havruta-upgrade-8";
+    const old = new Dexie(name);
+    old.version(7).stores({
+      accounts: "id, institutionId", courses: "id, accountId, courseHash", sections: "id, courseId", assignments: "id, courseId, duedate",
+      posts: "id, courseHash, courseKey, groupId, createdAt, kind", groups: "id, courseHash", outbox: "++id, kind, createdAt", kv: "key",
+      deadlines: "id, courseId, due", grades: "id, courseId", classes: "id, courseId, day",
+      studyDocs: "id, courseId", studyChunks: "id, docId, courseId", flashcards: "id, courseId, due",
+      plannerItems: "id, due, courseId", studyBlocks: "id, start", studySessions: "id, start, courseId",
+    });
+    await old.table("plannerItems").put({ id: "p1", title: "Lab", due: 200, checklist: [], status: "todo", updatedAt: 1 });
+    old.close();
+    const db = new HavrutaDB(name);
+    await db.open();
+    expect(db.verno).toBe(8);
+    expect((await db.plannerItems.get("p1"))?.title).toBe("Lab");
+    await db.notes.put({ id: "n1", courseId: "c1", title: "t", body: "b", tags: [], versions: [], createdAt: 1, updatedAt: 1 });
+    expect(await db.notes.where("courseId").equals("c1").count()).toBe(1);
     db.close();
   });
 });

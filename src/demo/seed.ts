@@ -84,6 +84,14 @@ async function seed(lang: "he" | "en") {
     [cid(4)]: { credits: 3.5, include: true, outcome: "exempt", category: "science" },
   });
   await setKV("grades.degreeTarget", 155);
+  const note = (id: string, n: number, title: string, body: string, p: Record<string, unknown> = {}) => ({ id, courseId: cid(n), title, body, tags: [], versions: [], createdAt: t * 1000, updatedAt: t * 1000 - id.length * 60_000, ...p });
+  await db.notes.bulkPut([
+    note("demo-note-1", 1, he ? "דייקסטרה" : "Dijkstra", he
+      ? "## רעיון\nמוציאים מהתור את הקודקוד עם המרחק הקטן ביותר ומרפים את שכניו.\n\nסיבוכיות: $O((V+E)\\log V)$ עם ערימה בינארית.\n\nלא עובד עם משקלים שליליים: ראו [[בלמן-פורד]]. השוואה ל-[[BFS]]."
+      : "## Idea\nPop the vertex with the smallest distance and relax its neighbours.\n\nComplexity: $O((V+E)\\log V)$ with a binary heap.\n\nNo negative weights: see [[Bellman-Ford]]. Compare with [[BFS]].", { unit: he ? "גרפים" : "Graphs", pinToCheatSheet: true, tags: ["exam"] }),
+    note("demo-note-2", 1, "BFS", he ? "מרחקים בגרף לא ממושקל: $O(V+E)$.\n\n```python\nq = deque([s]); dist[s] = 0\n```" : "Distances in an unweighted graph: $O(V+E)$.\n\n```python\nq = deque([s]); dist[s] = 0\n```", { unit: he ? "גרפים" : "Graphs", pinToCheatSheet: true }),
+    note("demo-note-3", 1, he ? "משפט המאסטר" : "Master theorem", "$T(n)=aT(n/b)+f(n)$\n\n$$T(n)=\\Theta(n^{\\log_b a})\\text{ if } f(n)=O(n^{\\log_b a-\\epsilon})$$", { unit: he ? "רקורסיה" : "Recursion", pinToCheatSheet: true }),
+  ]);
   await setKV("grades.manual", [
     { id: "d1", name: he ? "מבוא למדעי המחשב" : "Intro to CS", credits: 4, grade: 86, semester: "2024a", category: "required" },
     { id: "d2", name: he ? "חדו״א 1מ׳" : "Calculus 1", credits: 5, grade: 71, semester: "2024a", category: "science" },
