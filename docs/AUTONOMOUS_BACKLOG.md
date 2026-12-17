@@ -3,7 +3,7 @@
 <!-- RESUME_HERE -->
 **RESUME_HERE**
 - Phase: 3 (collaboration and staff tools)
-- Phase 3 next: 3.1 room notes merge (Lamport, 3-peer test)
+- Phase 3 next: 3.2 group exam kanban
 - Tests: 230 passed (31 files)
 - Initial bundle: JS 453.8 KB raw / 143.2 KB gzip · CSS 78.6 KB raw / 14.7 KB gzip (`npm run check:bundle`)
 - Last commit: 0ceee20
@@ -58,7 +58,7 @@ Gaps found:
 - [x] 2.6 Citation side panel with highlighted chunk (checked through the source list; numbered [n] links in a streamed AI answer need a real API key to see live)
 
 ## Phase 3: collaboration and staff tools
-- [ ] 3.1 Room notes: block-level Lamport merge (3-peer simulation test)
+- [x] 3.1 Room notes: line-level Lamport merge (unit test with 3 peers in 4 merge orders; also run live with 3 browsers over a local relay)
 - [ ] 3.2 Group exam kanban (E2EE, field LWW)
 - [ ] 3.3 Polls (signed / E2EE, one vote per pubkey, change vote, closing time)
 - [ ] 3.4 Outbox inspector (backoff with jitter, retry now, copy, delete)

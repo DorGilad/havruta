@@ -6,6 +6,7 @@
  */
 import { finalizeEvent, generateSecretKey, verifyEvent, type Event } from "nostr-tools";
 import type { Group } from "../db/db";
+import { edit, emptyDoc, merge, sanitizeDoc, toText, type BlockDoc } from "./blockdoc";
 import { addStroke, cleanStroke, clearBoard, emptyBoard, mergeBoard, removeStroke, type Board, type Stroke } from "./board";
 import { vault } from "../crypto/vault";
 import { sha256Hex } from "../crypto/hash";
@@ -86,9 +87,10 @@ export interface NotesState { text: string; ts: number; by: string }
 export interface ChatLine { id: string; from: string; name: string; text: string; ts: number; mine: boolean }
 
 type DataMsg =
-  | { t: "state"; notes: NotesState; timer: WireTimer }
+  | { t: "state"; notes: NotesState; timer: WireTimer; doc?: BlockDoc }
   | { t: "chat"; id: string; name: string; text: string; ts: number }
-  | { t: "notes"; notes: NotesState }
+  /** `doc` is the per-line merge state; `notes` keeps whole text for peers on an older version. */
+  | { t: "notes"; notes: NotesState; doc?: BlockDoc }
   | { t: "timer"; timer: WireTimer }
   | { t: "muteAll"; by: string; ts: number }
   /** I started (on) or stopped presenting my screen. Only one presenter at a time: the newest wins. */
@@ -241,6 +243,8 @@ export class StudyRoom {
   peers = new Map<string, PeerConn>();
   chat: ChatLine[] = [];
   notes: NotesState = { text: "", ts: 0, by: "" };
+  /** Shared notes merged per line, so two people editing different lines do not overwrite each other. */
+  doc: BlockDoc = emptyDoc();
   timer: TimerState = freshTimer();
   localStream?: MediaStream;
   /** Everything I send (microphone, camera or screen), as one stream so peers see one participant. */
@@ -280,7 +284,7 @@ export class StudyRoom {
 
   /** First message on a new data channel: what a late joiner needs to catch up. */
   greet(p: PeerConn) {
-    this.sendTo(p, { t: "state", notes: this.notes, timer: toWire(this.timer) });
+    this.sendTo(p, { t: "state", notes: this.notes, timer: toWire(this.timer), doc: this.doc });
     if (this.presenter?.id === this.me.id) this.sendTo(p, { t: "present", on: true, ts: this.presenter.ts });
     if (this.board.strokes.length || this.board.clearedAt) {
       // In parts, so no single message gets too big for a data channel.
@@ -363,7 +367,16 @@ export class StudyRoom {
     if (m.t === "chat" && typeof m.text === "string") {
       if (!this.chat.some((c) => c.id === m.id)) this.chat = [...this.chat, { id: m.id, from: p.id, name: p.name, text: m.text.slice(0, 2000), ts: m.ts, mine: false }].slice(-300);
     } else if (m.t === "notes" || m.t === "state") {
-      if (m.notes && typeof m.notes.text === "string" && m.notes.ts > this.notes.ts) this.notes = { ...m.notes, text: m.notes.text.slice(0, 100_000) };
+      const incoming = m.doc ? sanitizeDoc(m.doc) : null;
+      if (incoming) {
+        this.doc = merge(this.doc, incoming);
+        const by = m.notes?.ts > this.notes.ts && typeof m.notes.by === "string" ? m.notes.by.slice(0, 60) : this.notes.by;
+        this.notes = { text: toText(this.doc), ts: Math.max(this.notes.ts, m.notes?.ts ?? 0), by };
+      } else if (m.notes && typeof m.notes.text === "string" && m.notes.ts > this.notes.ts) {
+        // A peer on an older version sends whole text: take it as that peer's edit.
+        this.doc = edit(this.doc, m.notes.text.slice(0, 100_000), p.id);
+        this.notes = { text: toText(this.doc), ts: m.notes.ts, by: String(m.notes.by ?? "").slice(0, 60) };
+      }
       if (m.t === "state" && m.timer && m.timer.ts > this.timer.ts) this.timer = fromWire(m.timer);
     } else if (m.t === "timer" && m.timer && m.timer.ts > this.timer.ts) {
       this.timer = fromWire(m.timer);
@@ -401,9 +414,15 @@ export class StudyRoom {
     this.emit();
   }
 
-  setNotes(text: string) {
-    this.notes = { text, ts: Date.now(), by: this.me.name };
-    this.broadcast({ t: "notes", notes: this.notes });
+  /**
+   * `base` is the notes state when the user started typing. The edit is worked out against it and then merged,
+   * so lines that arrived from others meanwhile are kept instead of being read as "deleted by me".
+   */
+  setNotes(text: string, base: BlockDoc = this.doc) {
+    const mine = edit({ ...base, clock: Math.max(base.clock, this.doc.clock) }, text.slice(0, 100_000), this.me.id);
+    this.doc = merge(this.doc, mine);
+    this.notes = { text: toText(this.doc), ts: Date.now(), by: this.me.name };
+    this.broadcast({ t: "notes", notes: this.notes, doc: this.doc });
     this.emit();
   }
 

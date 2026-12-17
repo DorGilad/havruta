@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { Group } from "../db/db";
 import { getKV } from "../db/db";
 import { BREAK_MIN, FOCUS_MIN, MESH_LIMIT, StudyRoom, freshTimer, nostrTransport, timeLeft, watchPresence, type PeerView } from "../social/rtc";
+import type { BlockDoc } from "../social/blockdoc";
 import { saveToCloud } from "../cloud";
 import { Alert, Button, Card, Input, Textarea, errMsg } from "./ui";
 import { toast } from "./fx";
@@ -260,13 +261,21 @@ function Notes({ room, groupName }: { room: StudyRoom; groupName: string }) {
   const [info, setInfo] = useState("");
   const typing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const editing = useRef(false);
+  /** Notes as they were when I started typing; my edit is merged on top of whatever arrived since. */
+  const base = useRef<BlockDoc | null>(null);
   // Take incoming edits unless I am in the middle of typing.
   useEffect(() => { if (!editing.current) setText(room.notes.text); }, [room.notes]);
+  useEffect(() => () => clearTimeout(typing.current), []);
   function change(v: string) {
     setText(v);
+    if (!editing.current) base.current = room.doc;
     editing.current = true;
     clearTimeout(typing.current);
-    typing.current = setTimeout(() => { room.setNotes(v); editing.current = false; }, 400);
+    typing.current = setTimeout(() => {
+      room.setNotes(v, base.current ?? room.doc);
+      editing.current = false; base.current = null;
+      setText(room.notes.text);
+    }, 400);
   }
   return (
     <section className="space-y-2" aria-label={t("room.notes")}>
