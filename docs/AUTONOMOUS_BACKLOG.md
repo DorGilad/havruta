@@ -2,10 +2,10 @@
 
 <!-- RESUME_HERE -->
 **RESUME_HERE**
-- Phase: 2 (student features)
-- Phase 2 next: 2.6 citation side panel
-- Tests: 194 passed (27 files)
-- Initial bundle: JS 453.5 KB raw / 143.2 KB gzip · CSS 74.6 KB raw / 13.9 KB gzip (`npm run check:bundle`)
+- Phase: 3 (collaboration and staff tools)
+- Phase 3 next: 3.1 room notes merge (Lamport, 3-peer test)
+- Tests: 230 passed (33 files)
+- Initial bundle: JS 453.8 KB raw / 143.2 KB gzip · CSS 77.8 KB raw / 14.5 KB gzip (`npm run check:bundle`)
 - Last commit: 6d00411
 - Push policy for this run: commit only, no push (the run's instructions say not to push unless asked)
 <!-- /RESUME_HERE -->
@@ -55,7 +55,7 @@ Gaps found:
 - [x] 2.3 Notebook per course: Markdown/KaTeX, versions (20), `[[wiki]]` links + backlinks, cheat-sheet builder (print)
 - [x] 2.4 Syllabus mastery tracker
 - [x] 2.5 Anki import, cloze, cram mode
-- [ ] 2.6 Citation side panel with highlighted chunk
+- [x] 2.6 Citation side panel with highlighted chunk (checked through the source list; numbered [n] links in a streamed AI answer need a real API key to see live)
 
 ## Phase 3: collaboration and staff tools
 - [ ] 3.1 Room notes: block-level Lamport merge (3-peer simulation test)

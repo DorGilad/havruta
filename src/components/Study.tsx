@@ -11,7 +11,9 @@ import { LlmError, estimateChatCost, streamChat } from "../llm/client";
 import { addDocument, findInCourse, materialFor, removeDocument, sourcesBlock, studyPrompts, toggleHebrewFix, type Hit } from "../study";
 import { kindOf, MAX_FILE_BYTES } from "../study/extract";
 import { ankiTsv, cramNext, cramQueue, newCard, parseAnki, parseJsonArray, review, toCards, validCards, validQuiz, type Card as FlashCard, type CramFilter, type Grade, type ImportedCard, type QuizQ } from "../study/srs";
-import { Markdown } from "./Markdown";
+import { CiteContext, Markdown } from "./Markdown";
+import { CitationPanel, type CiteTarget } from "./CitationPanel";
+import { parseSourceRef } from "../study/cite";
 import { Alert, Button, Card, Input, Select, Tabs, Textarea, errMsg } from "./ui";
 import { toast } from "./fx";
 import type { FileSource } from "./AiChat";
@@ -23,6 +25,21 @@ function useLlmError() {
   return (e: unknown) => (e instanceof LlmError
     ? e.code === "NO_KEY" ? t("ai.noKey") : e.code === "BUDGET" ? t("ai.budget") : e.code === "REFUSAL" ? t("ai.refusal") : e.message
     : errMsg(e));
+}
+
+/** One citation panel per view; `openRef` opens it from a "file, p. N" reference. */
+function useCite(courseId: string) {
+  const [target, setTarget] = useState<CiteTarget | null>(null);
+  const openRef = (ref?: string) => { const p = parseSourceRef(ref); if (p) setTarget({ courseId, ...p }); };
+  const panel = target ? <CitationPanel target={target} onClose={() => setTarget(null)} /> : null;
+  return { panel, open: setTarget, openRef };
+}
+
+/** A source reference that opens the citation panel when it can be found, plain text otherwise. */
+function SourceRef({ text, onOpen }: { text: string; onOpen: (ref: string) => void }) {
+  const { t } = useTranslation();
+  if (!parseSourceRef(text)) return <bdi>{text}</bdi>;
+  return <button type="button" onClick={(e) => { e.stopPropagation(); onOpen(text); }} className="text-brand-700 underline decoration-dotted hover:text-brand-900" title={t("cite.source")}>📄 <bdi>{text}</bdi></button>;
 }
 
 const money = (usd: number) => (usd < 0.01 ? "<$0.01" : `~$${usd.toFixed(2)}`);
@@ -135,6 +152,7 @@ function DocRow({ d }: { d: StudyDoc }) {
 
 function Ask({ courseId }: { courseId: string }) {
   const { t, i18n } = useTranslation();
+  const cite = useCite(courseId);
   const errText = useLlmError();
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<Hit[] | null>(null);
@@ -175,7 +193,7 @@ function Ask({ courseId }: { courseId: string }) {
       {hits && hits.length > 0 && (
         <div className="space-y-2">
           <p className="text-sm text-slate-600">{t("study.ask.found", { count: hits.length })}</p>
-          <SourceList hits={hits} open={open} setOpen={setOpen} />
+          <SourceList hits={hits} open={open} setOpen={setOpen} onPage={(h) => cite.open({ courseId, docId: h.chunk.docId, title: h.chunk.docTitle, page: h.chunk.page, chunkId: h.chunk.id })} />
           {!answer && !busy && (
             <Button onClick={ask}>✨ {t("study.ask.send")}{cost !== null && ` (${money(cost)})`}</Button>
           )}
@@ -183,14 +201,15 @@ function Ask({ courseId }: { courseId: string }) {
         </div>
       )}
       {busy && !answer && <p className="text-sm text-slate-500">{t("common.loading")}</p>}
-      {answer && <div className="rounded-xl bg-brand-50/40 p-3"><Markdown text={answer} /></div>}
+      {answer && <div className="rounded-xl bg-brand-50/40 p-3"><CiteContext.Provider value={(n) => { const h = hits?.[n - 1]; if (h) cite.open({ courseId, docId: h.chunk.docId, title: h.chunk.docTitle, page: h.chunk.page, chunkId: h.chunk.id }); }}><Markdown text={answer} /></CiteContext.Provider></div>}
+      {cite.panel}
       {busy && <Button variant="ghost" onClick={() => abort.current?.abort()}>{t("study.stop")}</Button>}
       {err && <Alert tone="error">{err}</Alert>}
     </Card>
   );
 }
 
-function SourceList({ hits, open, setOpen }: { hits: Hit[]; open: number | null; setOpen: (n: number | null) => void }) {
+function SourceList({ hits, open, setOpen, onPage }: { hits: Hit[]; open: number | null; setOpen: (n: number | null) => void; onPage: (h: Hit) => void }) {
   const { t } = useTranslation();
   return (
     <ol className="space-y-1">
@@ -201,7 +220,7 @@ function SourceList({ hits, open, setOpen }: { hits: Hit[]; open: number | null;
             <bdi className="min-w-0 flex-1 truncate">{h.chunk.docTitle}</bdi>
             <span className="text-xs text-slate-500">{t("study.page", { n: h.chunk.page })}</span>
           </button>
-          {open === i && <p className="whitespace-pre-wrap border-t border-slate-100 p-2 text-xs text-slate-700">{h.chunk.text}</p>}
+          {open === i && <div className="border-t border-slate-100 p-2"><p className="whitespace-pre-wrap text-xs text-slate-700">{h.chunk.text}</p><button type="button" onClick={() => onPage(h)} className="mt-1 text-xs font-medium text-brand-700 hover:underline">📄 {t("study.ask.wholePage")}</button></div>}
         </li>
       ))}
     </ol>
@@ -373,6 +392,7 @@ function Cards({ courseId, docs }: { courseId: string; docs: StudyDoc[] }) {
 
 function StudyCards({ cards, onDone }: { cards: FlashCard[]; onDone: () => void }) {
   const { t } = useTranslation();
+  const cite = useCite(cards[0]?.courseId ?? "");
   const queue = useMemo(() => [...cards].sort((a, b) => a.due - b.due), [cards]);
   const [i, setI] = useState(0);
   const [flipped, setFlipped] = useState(false);
@@ -390,7 +410,7 @@ function StudyCards({ cards, onDone }: { cards: FlashCard[]; onDone: () => void 
       </div>
       <button className="min-h-40 w-full rounded-2xl border border-slate-200 bg-white p-5 text-center shadow-sm transition hover:shadow" onClick={() => setFlipped(!flipped)} aria-label={t("study.cards.flip")}>
         <Markdown text={flipped ? c.back : c.front} className="text-base" />
-        {flipped && c.source && <p className="mt-2 text-xs text-slate-500"><bdi>{c.source}</bdi></p>}
+        {flipped && c.source && <p className="mt-2 text-xs text-slate-500"><SourceRef text={c.source} onOpen={cite.openRef} /></p>}
         {!flipped && <p className="mt-3 text-xs text-slate-400">{t("study.cards.tapToFlip")}</p>}
       </button>
       {flipped && (
@@ -400,6 +420,7 @@ function StudyCards({ cards, onDone }: { cards: FlashCard[]; onDone: () => void 
           ))}
         </div>
       )}
+      {cite.panel}
     </Card>
   );
 }
@@ -444,6 +465,7 @@ interface QuizRun { questions: QuizQ[]; picks: (number | boolean | null)[]; chec
 
 function Quiz({ courseId, docs }: { courseId: string; docs: StudyDoc[] }) {
   const { t, i18n } = useTranslation();
+  const cite = useCite(courseId);
   const [docId, setDocId] = useState("");
   const [n, setN] = useState(8);
   const [est, setEst] = useState<{ usd: number; truncated: boolean } | null>(null);
@@ -513,7 +535,7 @@ function Quiz({ courseId, docs }: { courseId: string; docs: StudyDoc[] }) {
               )}
               {!q.options && !run.checked && <p className="text-xs text-slate-500">{t("study.quiz.openHint")}</p>}
               {run.checked && (q.explain || q.source) && (
-                <div className="text-xs text-slate-600">{q.explain && <Markdown text={q.explain} className="text-xs" />}{q.source && <p className="mt-1 text-slate-500"><bdi>{q.source}</bdi></p>}</div>
+                <div className="text-xs text-slate-600">{q.explain && <Markdown text={q.explain} className="text-xs" />}{q.source && <p className="mt-1 text-slate-500"><SourceRef text={q.source} onOpen={cite.openRef} /></p>}</div>
               )}
             </fieldset>
           ))}
@@ -526,6 +548,7 @@ function Quiz({ courseId, docs }: { courseId: string; docs: StudyDoc[] }) {
           )}
         </div>
       )}
+      {cite.panel}
     </Card>
   );
 }

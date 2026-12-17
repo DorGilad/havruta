@@ -61,10 +61,18 @@ function CodeBlock({ code, lang }: { code: string; lang: string }) {
 
 // Inline tokens. Math is $x$ with no space just inside the dollars and no digit right after the closing one,
 // so "$5 and $10" stays text.
-const INLINE = /(`[^`]+`)|(\*\*[^*]+\*\*)|(__[^_]+__)|(\*[^*\s][^*]*\*)|(\[[^\]]+\]\([^)\s]+\))|(\$[^\s$](?:[^$\n]*[^\s$])?\$(?!\d))|(\[\[[^\[\]\n]{1,80}\]\])/g;
+const INLINE = /(`[^`]+`)|(\*\*[^*]+\*\*)|(__[^_]+__)|(\*[^*\s][^*]*\*)|(\[[^\]]+\]\([^)\s]+\))|(\$[^\s$](?:[^$\n]*[^\s$])?\$(?!\d))|(\[\[[^\[\]\n]{1,80}\]\])|(\[\d{1,2}\](?!\())/g;
 
 /** Notes pass a handler so [[Title]] opens that note. Elsewhere [[…]] stays text. */
 export const WikiContext = createContext<((title: string) => void) | null>(null);
+/** AI answers pass a handler so a source number like [2] opens that source. Elsewhere it stays text. */
+export const CiteContext = createContext<((n: number) => void) | null>(null);
+function CiteLink({ n }: { n: number }) {
+  const open = useContext(CiteContext);
+  const { t } = useTranslation();
+  if (!open) return <>{`[${n}]`}</>;
+  return <button type="button" onClick={() => open(n)} aria-label={t("cite.open", { n })} className="mx-0.5 rounded bg-brand-100 px-1 align-super text-[0.7em] font-semibold text-brand-800 hover:bg-brand-200">{n}</button>;
+}
 function WikiLink({ title }: { title: string }) {
   const open = useContext(WikiContext);
   if (!open) return <>{`[[${title}]]`}</>;
@@ -81,6 +89,7 @@ function inline(text: string, key = ""): ReactNode[] {
     if (m[1]) out.push(<code key={k} className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[0.85em]" dir="ltr" style={ISOLATE}>{tok.slice(1, -1)}</code>);
     else if (m[6]) out.push(<MathTex key={k} tex={tok.slice(1, -1)} />);
     else if (m[7]) out.push(<WikiLink key={k} title={tok.slice(2, -2).trim()} />);
+    else if (m[8]) out.push(<CiteLink key={k} n={Number(tok.slice(1, -1))} />);
     else if (m[2] || m[3]) out.push(<strong key={k}>{inline(tok.slice(2, -2), k)}</strong>);
     else if (m[4]) out.push(<em key={k}>{inline(tok.slice(1, -1), k)}</em>);
     else {
