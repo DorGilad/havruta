@@ -16,6 +16,8 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm test
+      - run: npm run check:i18n
+      - run: npm run validate:ads
       - run: npm run build
         env:
           VITE_MSAL_CLIENT_ID: ${{ vars.MSAL_CLIENT_ID }}
@@ -24,6 +26,7 @@ jobs:
           # Public values only: the owner's Nostr PUBLIC key and the public analytics beacon token.
           VITE_ADMIN_PUBKEY: ${{ vars.VITE_ADMIN_PUBKEY }}
           VITE_CF_ANALYTICS_TOKEN: ${{ vars.VITE_CF_ANALYTICS_TOKEN }}
+      - run: npm run check:bundle
       - uses: actions/upload-pages-artifact@v3
         with: { path: dist }
   deploy:

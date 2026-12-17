@@ -1,0 +1,78 @@
+# Autonomous backlog: v2.x → v3.0
+
+<!-- RESUME_HERE -->
+**RESUME_HERE**
+- Phase: 0 (guardrail scripts)
+- Next task: P0.1 `validate:ads`, `check:i18n`, `check:bundle` scripts
+- Tests: 163 passed (21 files)
+- Initial bundle: JS 458,239 B raw / 144,810 B gzip · CSS 70,070 B raw / 12,870 B gzip
+- Last commit: d13203a
+- Push policy for this run: commit only, no push (the run's instructions say not to push unless asked)
+<!-- /RESUME_HERE -->
+
+Status: `[ ]` todo · `[~]` in progress · `[x]` done · `[BLOCKED]` with reason.
+
+## Baseline (measured 2026-12-17, before this run)
+
+| Check | Result |
+|---|---|
+| `npx tsc --noEmit` | 0 errors |
+| `npm test` | 21 files, 163 tests passed |
+| `npm run build` | OK |
+| Initial JS | 458,239 B raw / 144,810 B gzip (`index-*.js`) |
+| Initial CSS | 70,070 B raw / 12,870 B gzip |
+| Largest lazy chunks | AI SDK 449 KB, pdf.js 444 KB, KaTeX 259 KB, MSAL 252 KB |
+
+## Phase 0: audit of earlier specs
+
+Already in the repo and tested (no action): diagnostics wizard and anonymous log, roles and institutions,
+QR pairing (6-digit code, anti-replay, fragment removal), cloud hardening (tombstones, SHA-256, re-permission,
+Dropbox scope recovery), key-bound staff badge, course id across semesters (v1 hashes kept), signed owner
+moderation (seq anti-rollback, app_lock keeps export), encrypted reports, analytics guard, E2EE group files,
+Israeli grades (moed A/B/C, pass/exempt, reserve-duty overrides, protective exam, minimum exam mark),
+Markdown + KaTeX + code with BiDi isolation, RFC 5545 `.ics` (CRLF, 75-octet folding, stable UID, VALARM),
+past exams, local RAG with page citations, SM-2 flashcards, practice quiz, rooms (TURN test, screen share,
+whiteboard, one presenter).
+
+Gaps found:
+- [ ] P0.1 No `validate:ads`, `check:i18n`, `check:bundle` scripts in `package.json`.
+- [ ] P0.2 Firefox package of the extension (only the Chromium zip is built).
+- [ ] P0.3 Room shared notes are last-whole-document-wins (see 3.1).
+- Ads manifest stays v1 house tips: affiliate campaigns are a content decision for the owner; the validator already rejects non-https links and HTML.
+
+## Phase 1: UX, cold start, free extension distribution
+- [ ] 1.4 Light / dark / system theme (no flash), density, reduced motion
+- [ ] 1.1 Command palette (Ctrl/Cmd+K), bilingual fuzzy search, quick actions
+- [ ] 1.2 Demo mode in a separate database
+- [ ] 1.3 WhatsApp share (course + group with warning), Open Graph tags, better empty states
+- [ ] 1.4b Mobile bottom navigation counters, safe area
+- [ ] 1.5 Load-unpacked guide with live detection; Firefox zip; `docs/free-extension-stores.md`
+
+## Phase 2: student power features
+- [ ] 2.1 Planner: external assignments, agenda/week/month, workload heatmap, backward scheduler
+- [ ] 2.5b Focus timer + study sessions log + weekly summary + 90-day heatmap
+- [ ] 2.2 Exam sensitivity matrix, GPA what-if, CSV (UTF-8 BOM, formula-injection safe), print, SVG charts, degree plan
+- [ ] 2.3 Notebook per course: Markdown/KaTeX, versions (20), `[[wiki]]` links + backlinks, cheat-sheet builder (print)
+- [ ] 2.4 Syllabus mastery tracker
+- [ ] 2.5 Anki import, cloze, cram mode
+- [ ] 2.6 Citation side panel with highlighted chunk
+
+## Phase 3: collaboration and staff tools
+- [ ] 3.1 Room notes: block-level Lamport merge (3-peer simulation test)
+- [ ] 3.2 Group exam kanban (E2EE, field LWW)
+- [ ] 3.3 Polls (signed / E2EE, one vote per pubkey, change vote, closing time)
+- [ ] 3.4 Outbox inspector (backoff with jitter, retry now, copy, delete)
+- [ ] 3.5 Staff: FAQ clustering with local PII scrub, office hours generator, course health snapshot
+
+## Phase 4: hardening
+- [ ] 4.1 Multi-tab: BroadcastChannel lock/settings sync, Web Locks for cloud sync
+- [ ] 4.2 Error boundaries, storage meter + safe cache clean, PWA update prompt
+- [ ] 4.3 Logical CSS properties sweep
+- [ ] 4.4 Security sweep (href validation, postMessage, JSON.parse), npm audit
+- [ ] 4.5 Accessibility: skip link, landmarks, focus traps, live regions
+- [ ] 4.6 Long-list paging
+
+## Phase 5: public pages and docs
+- [ ] Terms and academic disclaimer, contact page; README, `docs/architecture.md`, security model, checklist
+
+## Log

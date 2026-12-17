@@ -9,7 +9,10 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "ext:zip": "node tools/pack-extension.mjs"
+    "ext:zip": "node tools/pack-extension.mjs",
+    "validate:ads": "node tools/validate-ads.mjs",
+    "check:i18n": "node tools/check-i18n.mjs",
+    "check:bundle": "node tools/check-bundle.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",
