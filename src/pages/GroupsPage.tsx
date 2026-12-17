@@ -7,11 +7,12 @@ import { db, type Group } from "../db/db";
 import { createGroup, inviteLink, leaveGroup } from "../social/groups";
 import { useModeration } from "../components/ModerationUI";
 import { Feed } from "../components/Feed";
+import { GroupBoard } from "../components/GroupBoard";
 import { CourseAvatar } from "../components/look";
 import { StudyRoomCard } from "../components/StudyRoom";
 import { AiChat, type AiPreset } from "../components/AiChat";
 import { groupContext } from "../components/aiContext";
-import { Alert, Button, Card, Field, Input, Select } from "../components/ui";
+import { Alert, Button, Card, Field, Input, Select, Tabs } from "../components/ui";
 import { go } from "../components/hooks";
 
 export function GroupsPage({ groupId }: { groupId?: string }) {
@@ -92,6 +93,7 @@ function GroupView({ g, courseName }: { g: Group; courseName: string }) {
   const course = useLiveQuery(() => db.courses.where("courseHash").equals(g.courseHash).first(), [g.courseHash]);
   useEffect(() => { QRCode.toDataURL(link, { margin: 1, width: 440, color: { dark: "#1e3a5f", light: "#ffffff" } }).then(setQr); }, [link]);
   const canShare = typeof navigator !== "undefined" && !!navigator.share;
+  const [view, setView] = useState<"feed" | "board">(() => (new URLSearchParams(location.hash.split("?")[1] ?? "").get("tab") === "board" ? "board" : "feed"));
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
@@ -110,7 +112,8 @@ function GroupView({ g, courseName }: { g: Group; courseName: string }) {
         </div>
         <StudyRoomCard group={g} staffName={staffName} />
         <GroupAi g={g} courseName={courseName} />
-        <Feed courseHash={g.courseHash} groupId={g.id} context={courseName} showAds={false} staffName={staffName} />
+        <Tabs value={view} onChange={setView} items={[{ id: "feed", icon: "💬", label: t("kanban.feedTab") }, { id: "board", icon: "🗂️", label: t("kanban.title") }]} />
+        {view === "board" ? <GroupBoard g={g} /> : <Feed courseHash={g.courseHash} groupId={g.id} context={courseName} showAds={false} staffName={staffName} />}
       </div>
       <div id="invite" className="scroll-mt-20"><Card className="h-fit space-y-3 lg:sticky lg:top-20">
         <h2 className="font-semibold">📨 {t("groups.invite")}</h2>

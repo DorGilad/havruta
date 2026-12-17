@@ -11,6 +11,7 @@ import { SimplePool, finalizeEvent, generateSecretKey, getPublicKey, verifyEvent
 import { db, getKV, setKV, type Attachment, type Post, type PostKind } from "../db/db";
 import { b64, vault } from "../crypto/vault";
 import { enqueue, registerOutboxHandler } from "../sync/outbox";
+import { cleanCard, mergeBoard, type KBoard, type KCard } from "./kanban";
 
 export const DEFAULT_RELAYS = ["wss://nos.lol", "wss://relay.primal.net", "wss://relay.damus.io", "wss://nostr.mom", "wss://relay.snort.social"];
 /** Lists that earlier versions saved as-is; a user holding one of these gets the current defaults. */
@@ -111,8 +112,37 @@ export async function upvote(post: Post) {
   await enqueue("nostr-publish", ev);
 }
 
+/** Send board cards to the group, encrypted with the group key; the local board is updated first. */
+export async function publishKanban(groupId: string, cards: KCard[]) {
+  const g = await db.groups.get(groupId);
+  if (!g || !cards.length) return;
+  await saveKanban(groupId, cards);
+  const { sk } = await identity();
+  const content = await encryptForGroup(g.key, JSON.stringify({ cards }));
+  const ev = finalizeEvent({ kind: KIND, created_at: Math.floor(Date.now() / 1000), tags: [["t", APP_TAG], ["r", g.courseHash], ["g", groupId], ["k", "kanban"]], content }, sk);
+  await enqueue("nostr-publish", ev);
+}
+
+async function saveKanban(groupId: string, cards: KCard[]) {
+  await db.transaction("rw", db.kv, async () => {
+    const board = await getKV<KBoard>(`kanban.${groupId}`, {});
+    await setKV(`kanban.${groupId}`, mergeBoard(board, cards));
+  });
+}
+
 async function ingest(ev: Event, myPk: string) {
   if (!verifyEvent(ev)) return;
+  if (ev.tags.some((t) => t[0] === "k" && t[1] === "kanban")) {
+    const gid = ev.tags.find((t) => t[0] === "g")?.[1];
+    const g = gid ? await db.groups.get(gid) : undefined;
+    if (!g) return;
+    try {
+      const parsed = JSON.parse(await decryptForGroup(g.key, ev.content)) as { cards?: unknown };
+      const cards = Array.isArray(parsed.cards) ? parsed.cards.slice(0, 50).map(cleanCard).filter((c): c is KCard => !!c) : [];
+      if (cards.length) await saveKanban(g.id, cards);
+    } catch { /* not readable with this key */ }
+    return;
+  }
   // A post can carry two room ids: the semester's (courseHash) and the course's across semesters ("ck").
   const ck = ev.tags.find((t) => t[0] === "ck")?.[1];
   const rooms = ev.tags.filter((t) => t[0] === "r").map((t) => t[1]);

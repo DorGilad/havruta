@@ -1896,5 +1896,33 @@
     "cardBack": "The back is the highlighted passage, with the page reference.",
     "makeCard": "Create",
     "cardMade": "Card added"
+  },
+  "kanban": {
+    "title": "Exam prep board",
+    "feedTab": "Chat",
+    "private": "Encrypted, only group members see it",
+    "count_one": "1 task",
+    "count_other": "{{count}} tasks",
+    "add": "Add",
+    "addPh": "e.g. Reconstruct 2025 Moed A, questions 1–2",
+    "col": {
+      "todo": "To do",
+      "writing": "Writing",
+      "review": "Review",
+      "done": "Done"
+    },
+    "link": "Link",
+    "linkLabel": "Link (https)",
+    "cardTitle": "Title",
+    "who": "Who's on it",
+    "whoPh": "Name",
+    "due": "Due",
+    "takeIt": "I'll take it",
+    "delete": "Delete",
+    "deleteConfirm": "Delete this task from the whole group's board?",
+    "back": "Previous column",
+    "up": "Move up",
+    "down": "Move down",
+    "emptyCol": "No tasks here"
   }
 }
