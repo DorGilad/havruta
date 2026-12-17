@@ -1,8 +1,9 @@
 import { createPortal } from "react-dom";
+import { useFocusTrap } from "../components/useFocusTrap";
 import { ExtensionGuide } from "../components/ExtensionGuide";
 import { storePairLink } from "../moodle/pairing";
 import { AddressCheck } from "../components/AddressCheck";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { INSTITUTIONS, resolveBaseUrl } from "../moodle/institutions";
 import { connectAccount, syncAccount } from "../moodle/sync";
@@ -242,9 +243,11 @@ type Stage = (typeof STAGES)[number];
 function ConnectProgress({ stage, site }: { stage: Stage; site: string }) {
   const { t } = useTranslation();
   const at = STAGES.indexOf(stage);
+  const box = useRef<HTMLDivElement>(null);
+  useFocusTrap(box, true);
   // Portal to <body>: the page wrapper animates with a transform, which would anchor "fixed" to it.
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-live="polite" aria-label={t("connect.progress.title")}
+    <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-live="polite" aria-label={t("connect.progress.title")}
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm">
       <div className="w-full max-w-sm animate-fade-up rounded-2xl bg-white p-6 shadow-xl">
         <div className="flex items-center gap-3">

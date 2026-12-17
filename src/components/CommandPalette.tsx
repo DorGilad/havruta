@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useFocusTrap } from "./useFocusTrap";
 import { useTranslation } from "react-i18next";
 import { db } from "../db/db";
 import { vault } from "../crypto/vault";
@@ -29,6 +30,8 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
   const [data, setData] = useState<Item[]>([]);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  useFocusTrap(box, true);
 
   useEffect(() => {
     input.current?.focus();
@@ -92,7 +95,7 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/40 p-4 pt-[12vh] backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label={t("palette.title")} className="w-full max-w-xl animate-pop overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-slate-200 [animation-duration:.2s]" onKeyDown={onKey}>
+      <div ref={box} role="dialog" aria-modal="true" aria-label={t("palette.title")} className="w-full max-w-xl animate-pop overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-slate-200 [animation-duration:.2s]" onKeyDown={onKey}>
         <div className="flex items-center gap-2 border-b border-slate-100 px-4">
           <span aria-hidden className="text-slate-400">🔎</span>
           <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("palette.placeholder")}

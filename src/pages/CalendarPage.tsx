@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+import { useFocusTrap } from "../components/useFocusTrap";
 import { useTranslation } from "react-i18next";
 import { useOverrides } from "../components/Reminders";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -220,6 +221,8 @@ export function CalendarPage() {
 }
 
 function ClassDialog({ draft, courses, onClose }: { draft: Draft; courses: Course[]; onClose: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  useFocusTrap(box, true, onClose);
   const { t, i18n } = useTranslation();
   const [d, setD] = useState<Draft>(draft);
   const editing = !!draft.id;
@@ -243,7 +246,7 @@ function ClassDialog({ draft, courses, onClose }: { draft: Draft; courses: Cours
 
   return (
     <div className="fixed inset-0 z-40 flex items-end justify-center bg-slate-900/40 p-0 backdrop-blur-sm sm:items-center sm:p-4" onClick={onClose}>
-      <div role="dialog" aria-modal aria-label={editing ? t("cal.edit") : t("cal.add")} onClick={(e) => e.stopPropagation()}
+      <div ref={box} role="dialog" aria-modal="true" aria-label={editing ? t("cal.edit") : t("cal.add")} onClick={(e) => e.stopPropagation()}
         className="max-h-[92dvh] w-full max-w-md animate-fade-up overflow-y-auto rounded-t-2xl bg-white p-5 shadow-xl sm:rounded-2xl">
         <h2 className="mb-4 text-lg font-semibold">{editing ? t("cal.edit") : t("cal.add")}</h2>
         <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (valid) void save(); }}>

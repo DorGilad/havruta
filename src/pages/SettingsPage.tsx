@@ -41,7 +41,7 @@ export function SettingsPage() {
       <nav aria-label={t("settings.jump")} className="sticky top-14 z-10 -mx-4 flex gap-1.5 overflow-x-auto bg-slate-50/90 px-4 py-2 backdrop-blur [scrollbar-width:none] sm:mx-0 sm:rounded-full sm:px-2">
         {SECTIONS.map((x) => (
           <a key={x.id} href={`#/settings`} onClick={(e) => { e.preventDefault(); document.getElementById(`set-${x.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }); }}
-            className="whitespace-nowrap rounded-full bg-white px-3 py-1 text-xs font-medium text-slate-700 shadow-sm ring-1 ring-slate-200 transition hover:text-brand-700 hover:ring-brand-600">
+            className="inline-flex min-h-9 items-center whitespace-nowrap rounded-full bg-white px-3 py-1 text-xs font-medium text-slate-700 shadow-sm ring-1 ring-slate-200 transition hover:text-brand-700 hover:ring-brand-600">
             <span aria-hidden>{x.icon}</span> {t(`settings.sections.${x.id}`)}
           </a>
         ))}

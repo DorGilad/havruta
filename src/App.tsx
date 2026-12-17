@@ -140,9 +140,10 @@ export default function App() {
 
   return (
     <div className="min-h-dvh">
+      <a href="#main" onClick={(e) => { e.preventDefault(); document.getElementById("main")?.focus(); }} className="sr-only focus:not-sr-only focus:fixed focus:start-2 focus:top-2 focus:z-50 focus:rounded-lg focus:bg-brand-700 focus:px-4 focus:py-2 focus:text-white">{t("a11y.skip")}</a>
       <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/85 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl items-center gap-2 px-4 py-2.5 sm:gap-3">
-          <a href="#/" className="group flex items-center gap-2 font-bold text-brand-700">
+          <a href="#/" className="group flex min-h-11 items-center gap-2 font-bold text-brand-700">
             <AnimatedLogo size={30} animate={false} className="transition group-hover:scale-110 group-hover:-rotate-6" />
             <span className="text-lg">{t("app.name")}</span>
           </a>
@@ -188,7 +189,7 @@ export default function App() {
       <UpdateBanner />
       {unlocked && <AnnouncementBanner />}
       {unlocked && <LockNotice />}
-      <main className="mx-auto max-w-6xl px-4 py-6">
+      <main id="main" tabIndex={-1} className="mx-auto max-w-6xl px-4 py-6 outline-none">
         <ErrorBoundary resetKey={route.join("/")}>
           <Suspense fallback={<PageSkeleton />}>
             <div key={route.join("/")} className="animate-fade-up [animation-duration:.35s]">{page}</div>

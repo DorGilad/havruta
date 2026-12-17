@@ -2080,5 +2080,8 @@
     "confirmWord": "delete",
     "cacheCleared": "Cache cleared.",
     "ragCleared": "Text from files deleted."
+  },
+  "a11y": {
+    "skip": "Skip to content"
   }
 }

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useFocusTrap } from "./useFocusTrap";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -34,6 +35,7 @@ export function CitationPanel({ target, onClose }: { target: CiteTarget; onClose
   const pageLabel = t("study.page", { n: target.page });
 
   useEffect(() => { panel.current?.focus(); }, []);
+  useFocusTrap(panel, true);
   useEffect(() => { mark.current?.scrollIntoView({ block: "center" }); }, [span?.[0], chunks?.length]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
