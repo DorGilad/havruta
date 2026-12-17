@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useOverrides } from "../components/Reminders";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, type Account, type Assignment, type CourseSection } from "../db/db";
 import { clientFor, refreshStaffRoster, syncCourseContents, verifyMembership } from "../moodle/sync";
@@ -47,11 +48,13 @@ export function CoursePage({ courseId }: { courseId: string }) {
     try { await syncCourseContents(courseId); } catch (e) { setErr(syncErrorText(e, t)); } finally { setBusy(false); }
   }
 
+  const overrides = useOverrides();
   if (!course) return null;
   const look = courseLook(course);
   const nowSec = Date.now() / 1000;
-  const nextDue = course.role !== "staff" ? assignments?.find((a) => a.duedate > nowSec && a.submissionStatus !== "submitted") : undefined;
-  const openAssignments = course.role !== "staff" ? assignments?.filter((a) => a.duedate > nowSec && a.submissionStatus !== "submitted").length : 0;
+  const effective = (assignments ?? []).map((a) => ({ ...a, duedate: overrides[a.id]?.customDue ?? a.duedate })).sort((x, y) => x.duedate - y.duedate);
+  const nextDue = course.role !== "staff" ? effective.find((a) => a.duedate > nowSec && a.submissionStatus !== "submitted") : undefined;
+  const openAssignments = course.role !== "staff" ? effective.filter((a) => a.duedate > nowSec && a.submissionStatus !== "submitted").length : 0;
   const isStaff = course.role === "staff";
   const newGrades = grades?.filter((g) => g.isNew && g.itemtype !== "course" && g.itemtype !== "category").length ?? 0;
   const staffName = isStaff ? account?.fullname : undefined;

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useOverrides } from "../components/Reminders";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, type ClassSlot, type Course } from "../db/db";
 import { dueBetween, type DueItem } from "../reminders";
@@ -32,8 +33,9 @@ export function CalendarPage() {
   const courses = useLiveQuery(() => db.courses.toArray(), []) ?? [];
   const stamp = useLiveQuery(async () => `${await db.deadlines.count()}:${await db.assignments.count()}`, []);
   const [due, setDue] = useState<DueItem[]>([]);
+  const overrides = useOverrides();
   const weekEnd = addDays(anchor, 7);
-  useEffect(() => { void dueBetween(anchor.getTime() / 1000, weekEnd.getTime() / 1000).then(setDue); }, [anchor.getTime(), stamp]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void dueBetween(anchor.getTime() / 1000, weekEnd.getTime() / 1000).then(setDue); }, [anchor.getTime(), stamp, JSON.stringify(overrides)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const dueByDay = (d: number) => due.filter((x) => new Date(x.due * 1000).getDay() === d).sort((a, b) => a.due - b.due);
   const classesByDay = (d: number) => classes.filter((c) => c.day === d);
@@ -64,7 +66,7 @@ export function CalendarPage() {
     return (
       <a href={x.url} title={`${x.courseName} · ${x.name} · ${timeOf(x.due)}`}
         className={`block truncate rounded-md border px-1.5 py-0.5 text-[11px] leading-tight transition hover:shadow ${late ? "border-slate-200 bg-slate-50 text-slate-400 line-through" : "border-amber-300 bg-amber-50 text-amber-900"}`}>
-        <span aria-hidden>{MODULE_ICON[x.kind] ?? "📝"}</span> {timeOf(x.due)} · {x.name}
+        <span aria-hidden>{MODULE_ICON[x.kind] ?? "📝"}</span> {x.overrideReason && <span aria-label={t(`extend.tag.${x.overrideReason}`)}>⏳</span>} {timeOf(x.due)} · {x.name}
       </a>
     );
   };

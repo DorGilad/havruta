@@ -5,7 +5,7 @@ import { db, getKV, setKV, type Account } from "../db/db";
 import { INSTITUTIONS } from "../moodle/institutions";
 import {
   DEFAULT_OFFSETS, OFFSET_CHOICES, buildIcs, checkReminders, downloadIcs, googleCalendarUrl, notificationsSupported,
-  reminderSettings, siteUrl, timeLeftText, upcoming, type DueItem,
+  reminderSettings, setOverride, siteUrl, timeLeftText, upcoming, OVERRIDES_KEY, type DueItem, type OverrideReason,
 } from "../reminders";
 import { Alert, Button, Card, formatDate } from "./ui";
 
@@ -24,13 +24,56 @@ async function enable(): Promise<"granted" | "denied" | "unsupported"> {
   return "granted";
 }
 
+const REASONS: OverrideReason[] = ["miluim", "extension", "medical", "personal"];
+const toLocalInput = (sec: number) => { const d = new Date(sec * 1000); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+
+/** The personal dates, live: lists that show deadlines re-read when one changes. */
+export function useOverrides() {
+  return useLiveQuery(() => getKV<Record<string, import("../reminders").DueOverride>>(OVERRIDES_KEY, {}), []) ?? {};
+}
+
+/** Personal extension / miluim: a date only for me. Stays on this device, sealed in backups, never posted. */
+export function ExtendDeadline({ item, onClose }: { item: DueItem; onClose: () => void }) {
+  const { t, i18n } = useTranslation();
+  const original = item.originalDue ?? item.due;
+  const [when, setWhen] = useState(toLocalInput(item.due === original ? item.due + 7 * 86400 : item.due));
+  const [reason, setReason] = useState<OverrideReason>(item.overrideReason ?? "miluim");
+  const [note, setNote] = useState("");
+  const sec = Math.floor(new Date(when).getTime() / 1000);
+  return (
+    <div className="mt-1 space-y-2 rounded-lg border border-violet-200 bg-violet-50 p-2 text-xs">
+      <div className="text-slate-600">{t("extend.original")}: {formatDate(original * 1000, i18n.language)}</div>
+      <label className="block">{t("extend.newDate")}
+        <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} className="mt-0.5 block w-full rounded border border-slate-300 bg-white px-2 py-1" />
+      </label>
+      <div className="flex flex-wrap gap-1" role="radiogroup" aria-label={t("extend.reason")}>
+        {REASONS.map((r) => (
+          <button key={r} type="button" role="radio" aria-checked={reason === r} onClick={() => setReason(r)}
+            className={`rounded-full px-2 py-0.5 ${reason === r ? "bg-violet-700 text-white" : "bg-white text-slate-700"}`}>{t(`extend.r.${r}`)}</button>
+        ))}
+      </div>
+      <input value={note} onChange={(e) => setNote(e.target.value.slice(0, 200))} placeholder={t("extend.note")} className="block w-full rounded border border-slate-300 bg-white px-2 py-1" />
+      <p className="text-slate-500">🔒 {t("extend.private")}</p>
+      <div className="flex gap-1">
+        <Button className="!px-2 !py-1 text-xs" disabled={!Number.isFinite(sec)} onClick={async () => {
+          await setOverride(item.id, { customDue: sec, originalDue: original, reason, note: note || undefined, updatedAt: Date.now() });
+          onClose();
+        }}>{t("extend.save")}</Button>
+        {item.originalDue !== undefined && <Button variant="ghost" className="!px-2 !py-1 text-xs" onClick={async () => { await setOverride(item.id, null); onClose(); }}>{t("extend.reset")}</Button>}
+        <Button variant="ghost" className="!px-2 !py-1 text-xs" onClick={onClose}>{t("extend.cancel")}</Button>
+      </div>
+    </div>
+  );
+}
+
 /** Dashboard card: what is due in the next two weeks, with reminders and calendar export. */
 export function UpcomingCard() {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const s = useSettings();
   // Re-read when Moodle data changes.
-  const stamp = useLiveQuery(async () => `${await db.deadlines.count()}:${await db.assignments.count()}:${(await db.courses.toArray()).map((c) => c.lastSync).join()}`, []);
+  const stamp = useLiveQuery(async () => `${await db.deadlines.count()}:${await db.assignments.count()}:${(await db.courses.toArray()).map((c) => c.lastSync).join()}:${JSON.stringify(await getKV(OVERRIDES_KEY, {}))}`, []);
+  const [extending, setExtending] = useState<string | null>(null);
   const [all, setAll] = useState<DueItem[]>([]);
   const [msg, setMsg] = useState<{ tone: "error" | "info"; text: string } | null>(null);
   useEffect(() => { void upcoming(14).then(setAll); }, [stamp]);
@@ -79,22 +122,26 @@ export function UpcomingCard() {
             {items.map((i) => {
               const left = i.due - nowSec;
               return (
-                <li key={i.id} className="group flex items-start gap-1 rounded-lg p-2 hover:bg-slate-50">
+                <li key={i.id} className="group flex flex-wrap items-start gap-1 rounded-lg p-2 hover:bg-slate-50">
                   <a href={i.url} className="min-w-0 flex-1">
                     <div className="text-sm font-medium">{KIND_ICON[i.kind] ?? "📌"} {i.name}</div>
                     <div className="truncate text-xs text-slate-500">{i.courseName}</div>
                     <div className={`text-xs ${left < 86400 ? "font-semibold text-red-700" : left < 3 * 86400 ? "text-amber-700" : "text-slate-600"}`}>
-                      {formatDate(i.due * 1000, lang)} · {timeLeftText(left, lang)}
+                      <bdi>{formatDate(i.due * 1000, lang)}</bdi> · {timeLeftText(left, lang)}
+                      {i.overrideReason && <span className="ms-1 whitespace-nowrap rounded-full bg-violet-100 px-1.5 text-violet-800">{t(`extend.tag.${i.overrideReason}`)}</span>}
+                      {i.originalDue !== undefined && <div className="font-normal text-slate-400">{t("extend.original")}: <s><bdi>{formatDate(i.originalDue * 1000, lang)}</bdi></s></div>}
                     </div>
                   </a>
+                  <button type="button" onClick={() => setExtending(extending === i.id ? null : i.id)} className="rounded p-1 text-xs text-slate-500 hover:bg-slate-200" title={t("extend.button")} aria-label={t("extend.button")} aria-expanded={extending === i.id}>⏳</button>
                   <a href={googleCalendarUrl(i, siteUrl(), prefix)} target="_blank" rel="noopener noreferrer" className="rounded p-1 text-xs text-slate-500 hover:bg-slate-200" title={t("remind.addGoogle")} aria-label={t("remind.addGoogle")}>📅</a>
+                  {extending === i.id && <div className="basis-full"><ExtendDeadline item={i} onClose={() => setExtending(null)} /></div>}
                 </li>
               );
             })}
           </ul>
           <div className="mt-2 grid gap-1">
             <a href="#/settings" onClick={() => sessionStorage.setItem("havruta.scrollTo", "set-reminders")} className="rounded-lg bg-brand-50 px-3 py-2 text-center text-xs font-semibold text-brand-700 transition hover:bg-brand-100">📅 {t("livecal.cta")}</a>
-            <Button variant="ghost" className="w-full !py-1 text-xs" onClick={() => downloadIcs(buildIcs(items, s.offsets, siteUrl(), { prefix }))}>
+            <Button variant="ghost" className="w-full !py-1 text-xs" onClick={() => downloadIcs(buildIcs(items, s.offsets, siteUrl(), { prefix, moved: t("extend.original") }))}>
               📥 {t("remind.exportAll")}
             </Button>
           </div>

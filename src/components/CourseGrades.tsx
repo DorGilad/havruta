@@ -142,19 +142,21 @@ function ExamCalculator({ courseId, items }: { courseId: string; items: Grade[] 
   const [target, setTarget] = useState(55);
   const [assume, setAssume] = useState(Math.round(st.soFar ?? 80));
   const [magen, setMagen] = useState(false);
+  const [minExam, setMinExam] = useState(0);
   const [tryExam, setTryExam] = useState(80);
 
   useEffect(() => {
-    void getKV<{ target?: number; magen?: boolean; manualWeight?: number } | null>(`grades.calc.${courseId}`, null).then((s) => {
+    void getKV<{ target?: number; magen?: boolean; manualWeight?: number; minExam?: number } | null>(`grades.calc.${courseId}`, null).then((s) => {
       if (!s) return;
       if (s.target !== undefined) setTarget(s.target);
       if (s.magen !== undefined) setMagen(s.magen);
       if (s.manualWeight !== undefined) setManualWeight(s.manualWeight);
+      if (s.minExam !== undefined) setMinExam(s.minExam);
     });
   }, [courseId]);
-  useEffect(() => { void setKV(`grades.calc.${courseId}`, { target, magen, manualWeight }); }, [courseId, target, magen, manualWeight]);
+  useEffect(() => { void setKV(`grades.calc.${courseId}`, { target, magen, manualWeight, minExam }); }, [courseId, target, magen, manualWeight, minExam]);
 
-  const r = needOnExam({ items, examItemId: exam === "manual" ? undefined : Number(exam), examWeight: exam === "manual" ? manualWeight / 100 : undefined, target, assumeOthers: assume, magen });
+  const r = needOnExam({ items, examItemId: exam === "manual" ? undefined : Number(exam), examWeight: exam === "manual" ? manualWeight / 100 : undefined, target, assumeOthers: assume, magen, minExam });
   const otherPending = items.some((g) => isLeaf(g) && pct(g) === null && String(g.itemId) !== exam && (w.get(g.itemId) ?? 0) > 0);
 
   return (
@@ -195,6 +197,11 @@ function ExamCalculator({ courseId, items }: { courseId: string; items: Grade[] 
         <input type="checkbox" className="mt-1" checked={magen} onChange={(e) => setMagen(e.target.checked)} />
         <span><span className="font-medium">{t("grades.magen")}</span> <span className="text-slate-500">{t("grades.magenHint")}</span></span>
       </label>
+      <label className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="font-medium">{t("grades.minExam")}</span>
+        <Input type="number" min={0} max={100} value={minExam || ""} placeholder="–" onChange={(e) => setMinExam(Math.max(0, Math.min(100, Number(e.target.value) || 0)))} className="!w-20 text-center" />
+        <span className="text-xs text-slate-500">{t("grades.minExamHint")}</span>
+      </label>
 
       {!r ? <Alert tone="warn">{t("grades.noWeight")}</Alert> : (
         <>
@@ -205,6 +212,7 @@ function ExamCalculator({ courseId, items }: { courseId: string; items: Grade[] 
                   <p className="text-sm text-slate-600">{t("grades.youNeed", { target })}</p>
                   <p className="text-5xl font-extrabold tabular-nums text-brand-800">{fmt(Math.ceil(r.required * 10) / 10, 1)}</p>
                   <p className="text-xs text-slate-500">{t("grades.examShare", { w: fmt(r.examWeight * 100) })}</p>
+                  {r.byMinExam && <p className="mt-1 text-xs font-medium text-amber-800">{t("grades.byMinExam", { min: minExam })}</p>}
                 </>}
           </div>
           <div className="space-y-1">
@@ -213,6 +221,7 @@ function ExamCalculator({ courseId, items }: { courseId: string; items: Grade[] 
               <span>{t("grades.finalWouldBe")} <b className={`tabular-nums ${r.finalFor(tryExam) >= target ? "text-emerald-700" : "text-red-700"}`}>{fmt(r.finalFor(tryExam), 1)}</b></span>
             </label>
             <input type="range" min={0} max={100} value={tryExam} onChange={(e) => setTryExam(Number(e.target.value))} className="w-full accent-brand-700" aria-label={t("grades.ifIGet")} />
+            {minExam > 0 && tryExam < minExam && <p className="text-xs font-medium text-red-700">{t("grades.belowMin")}</p>}
           </div>
           <p className="text-xs text-slate-500">{t("grades.calcNote")}</p>
         </>

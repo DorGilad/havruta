@@ -247,7 +247,8 @@ export async function validateSnapshot(s: unknown): Promise<Snapshot> {
 
 /** Export everything except secrets and device-local state. */
 /** Grades and what the user typed about them (credits, manual finals) are never written in plain text. */
-export const isGradeKey = (k: string) => k.startsWith("grades.");
+/** Sealed in backups (never plain text): grades and private notes such as personal deadline extensions. */
+export const isGradeKey = (k: string) => k.startsWith("grades.") || k.startsWith("private.");
 
 export async function exportSnapshot() {
   const [accounts, courses, sections, assignments, posts, groups, allKv, grades, classes] = await Promise.all([

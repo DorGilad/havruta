@@ -55,3 +55,59 @@ describe("grades", () => {
     expect(a.average).toBeCloseTo((360 + 140) / 6);
   });
 });
+
+import { countingAttempt, courseFinal, transcript } from "../src/grades/calc";
+
+describe("Israeli grades: sittings, pass/exempt, credits", () => {
+  const att = [
+    { id: "a", term: "a" as const, score: 80, date: 100 },
+    { id: "b", term: "b" as const, score: 62, date: 200 },
+  ];
+  it("the last sitting counts by default, the best one when asked", () => {
+    expect(countingAttempt(att)?.id).toBe("b");
+    expect(countingAttempt(att, "best")?.id).toBe("a");
+    expect(countingAttempt([{ id: "x", term: "a" }])).toBeNull();
+  });
+  it("without dates, the later term counts", () => {
+    expect(countingAttempt([{ id: "b", term: "b", score: 50 }, { id: "a", term: "a", score: 90 }])?.id).toBe("b");
+  });
+  it("a course's final uses the counting sitting, then the typed grade, then Moodle", () => {
+    expect(courseFinal({ attempts: att }, 70).grade).toBe(62);
+    expect(courseFinal({ manual: 88 }, 70).grade).toBe(88);
+    expect(courseFinal({}, 70).grade).toBe(70);
+    expect(courseFinal({ manual: 130 }, null).grade).toBe(100);
+  });
+  it("pass and exempt earn credits but stay out of the average; fail and pending do neither", () => {
+    const rows = [
+      { final: courseFinal({}, 90), credits: 4 },
+      { final: courseFinal({ outcome: "pass" }, null), credits: 2 },
+      { final: courseFinal({ outcome: "exempt" }, null), credits: 3 },
+      { final: courseFinal({ outcome: "fail" }, null), credits: 5 },
+      { final: courseFinal({ outcome: "pending" }, null), credits: 1 },
+      { final: courseFinal({}, 40), credits: 2 },
+    ];
+    const t = transcript(rows);
+    expect(t.averageCredits).toBe(6);
+    expect(t.average).toBeCloseTo((90 * 4 + 40 * 2) / 6);
+    expect(t.earnedCredits).toBe(4 + 2 + 3);
+  });
+  it("an excluded course stays out of the average but still earns its credits", () => {
+    const t = transcript([{ final: courseFinal({ include: false }, 85), credits: 3 }]);
+    expect(t.average).toBeNull();
+    expect(t.earnedCredits).toBe(3);
+  });
+});
+
+describe("exam calculator: minimum exam grade and edge cases", () => {
+  it("raises the requirement to the minimum exam grade", () => {
+    const r = needOnExam({ items, examItemId: 6, target: 55, assumeOthers: 0, minExam: 55 })!;
+    expect(r.required).toBe(55);
+    expect(r.byMinExam).toBe(true);
+  });
+  it("says done when the target is already reached, and never returns NaN", () => {
+    const r = needOnExam({ items, examItemId: 6, target: 0, assumeOthers: 0 })!;
+    expect(r.status).toBe("done");
+    expect(Number.isNaN(r.required)).toBe(false);
+    expect(needOnExam({ items, examItemId: 6, target: Number.NaN, assumeOthers: 0 })).toBeNull();
+  });
+});

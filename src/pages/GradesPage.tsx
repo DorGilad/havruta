@@ -4,14 +4,16 @@ import type { TFunction } from "i18next";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, getKV, setKV, type Course } from "../db/db";
 import { syncGrades } from "../moodle/sync";
-import { standing, weightedAverage } from "../grades/calc";
+import { courseFinal, standing, transcript, type Attempt, type CourseMeta, type Outcome, type Term } from "../grades/calc";
 import { CourseAvatar } from "../components/look";
 import { gradeColor } from "../components/CourseGrades";
 import { syncErrorText } from "../components/syncErrors";
 import { Alert, Button, Card, Input } from "../components/ui";
 import { toast } from "../components/fx";
 
-interface Meta { credits?: number; manual?: number | null; include?: boolean }
+type Meta = CourseMeta;
+const OUTCOMES: Outcome[] = ["numeric", "pass", "exempt", "fail", "pending"];
+const TERMS: Term[] = ["a", "b", "c", "special"];
 interface ManualCourse { id: string; name: string; credits: number; grade: number | null; semester: string }
 
 const fmt = (n: number | null | undefined, d = 1) => (n === null || n === undefined ? "–" : n.toFixed(d).replace(/\.0$/, ""));
@@ -34,18 +36,19 @@ export function GradesPage() {
     const st = standing(items);
     const m = meta[c.id] ?? {};
     const moodle = st.moodleTotal;
-    return { c, st, m, moodle, final: m.manual ?? moodle, isNew: items.some((g) => g.isNew), hasItems: items.length > 0 };
+    const res = courseFinal(m, moodle);
+    return { c, st, m, moodle, res, final: res.grade, isNew: items.some((g) => g.isNew), hasItems: items.length > 0 };
   }), [courses, grades, meta]);
 
   const semesters = [...new Set([...(courses ?? []).map((c) => c.semester ?? ""), ...manual.map((m) => m.semester)].filter(Boolean))].sort().reverse();
   const inSem = (s?: string) => sem === "all" || s === sem;
   const visible = rows.filter((r) => inSem(r.c.semester));
   const visibleManual = manual.filter((m) => inSem(m.semester));
-  const avg = weightedAverage([
-    ...visible.map((r) => ({ grade: r.final ?? null, credits: r.m.credits ?? 0, include: r.m.include !== false })),
-    ...visibleManual.map((m) => ({ grade: m.grade, credits: m.credits, include: true })),
+  const avg = transcript([
+    ...visible.map((r) => ({ final: r.res, credits: r.m.credits ?? 0 })),
+    ...visibleManual.map((m) => ({ final: courseFinal({ manual: m.grade }, null), credits: m.credits })),
   ]);
-  const missingCredits = visible.filter((r) => r.final !== null && r.final !== undefined && !(r.m.credits! > 0) && r.m.include !== false).length;
+  const missingCredits = visible.filter((r) => (r.res.inAverage || r.res.earnsCredits) && !(r.m.credits! > 0)).length;
 
   const setMeta = async (id: string, patch: Meta) => {
     const all = await getKV<Record<string, Meta>>("grades.meta", {});
@@ -87,7 +90,8 @@ export function GradesPage() {
       <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-800 via-brand-700 to-brand-600 p-6 text-white shadow-lg">
         <div className="text-sm text-white/80">{t("grades.weightedAvg")}</div>
         <div key={fmt(avg.average, 2)} className={`animate-pop text-6xl font-extrabold tabular-nums ${blur}`}>{fmt(avg.average, 2)}</div>
-        <div className="mt-1 text-sm text-white/80">{t("grades.creditsCounted", { credits: fmt(avg.credits) })}</div>
+        <div className="mt-1 text-sm text-white/80">{t("grades.creditsCounted", { credits: fmt(avg.averageCredits) })}</div>
+        <div className="mt-3 inline-flex items-baseline gap-2 rounded-xl bg-white/10 px-3 py-1.5 text-sm"><span className="text-white/80">{t("grades.earnedCredits")}</span><span className="text-xl font-bold tabular-nums">{fmt(avg.earnedCredits)}</span></div>
         {missingCredits > 0 && <p className="mt-3 rounded-xl bg-white/10 px-3 py-2 text-xs">💡 {t("grades.missingCredits", { count: missingCredits })}</p>}
       </section>
 
@@ -106,8 +110,10 @@ export function GradesPage() {
                   <a href={`#/course/${encodeURIComponent(r.c.id)}?tab=grades`} className="font-semibold hover:text-brand-700">{r.c.fullname}</a>
                   <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
                     {r.c.semester && <span>{semLabel(r.c.semester, t)}</span>}
+                    {r.m.outcome && r.m.outcome !== "numeric" && <span className="rounded-full bg-emerald-50 px-2 text-emerald-800">{t(`grades.outcome.${r.m.outcome}`)}</span>}
+                    {r.res.attemptId && <span className="rounded-full bg-amber-50 px-2 text-amber-800">{t("grades.countsTag", { term: t(`grades.term.${r.m.attempts?.find((a) => a.id === r.res.attemptId)?.term ?? "a"}`) })}</span>}
                     {r.isNew && <span className="animate-pop rounded-full bg-amber-400 px-2 font-bold text-brand-800">{t("grades.new")}</span>}
-                    {r.m.manual != null ? <span className="rounded-full bg-violet-50 px-2 text-violet-800">✍️ {t("grades.manualTag")}</span>
+                    {r.res.attemptId ? null : r.m.manual != null ? <span className="rounded-full bg-violet-50 px-2 text-violet-800">✍️ {t("grades.manualTag")}</span>
                       : r.moodle !== null ? <span className="rounded-full bg-sky-50 px-2 text-sky-800">{t("grades.fromMoodle")}</span>
                       : r.st.soFar !== null ? <span className={blur}>{t("grades.soFarShort", { v: fmt(r.st.soFar), share: fmt(r.st.gradedShare * 100, 0) })}</span>
                       : <span>{t("grades.noGradeYet")}</span>}
@@ -130,9 +136,16 @@ export function GradesPage() {
                     onBlur={(e) => setMeta(r.c.id, { manual: e.target.value === "" ? null : Number(e.target.value) })} />
                 </label>
                 <label className="flex items-center gap-1.5">
+                  {t("grades.outcomeLabel")}
+                  <select value={r.m.outcome ?? "numeric"} onChange={(e) => setMeta(r.c.id, { outcome: e.target.value as Outcome })} className="rounded-lg border border-slate-300 bg-white px-1.5 py-1">
+                    {OUTCOMES.map((o) => <option key={o} value={o}>{t(`grades.outcome.${o}`)}</option>)}
+                  </select>
+                </label>
+                <label className="flex items-center gap-1.5">
                   <input type="checkbox" checked={r.m.include !== false} onChange={(e) => setMeta(r.c.id, { include: e.target.checked })} />
                   {t("grades.include")}
                 </label>
+                {(r.m.outcome ?? "numeric") === "numeric" && <Sittings id={r.c.id} m={r.m} blur={blur} onChange={(patch) => setMeta(r.c.id, patch)} />}
                 <a href={`#/course/${encodeURIComponent(r.c.id)}?tab=grades`} className="ms-auto font-medium text-brand-700 hover:underline">{t("grades.details")} <span className="ltr:hidden">←</span><span className="rtl:hidden">→</span></a>
               </div>
             </li>
@@ -144,6 +157,42 @@ export function GradesPage() {
       <AddManualCourse defaultSemester={sem !== "all" ? sem : semesters[0] ?? ""} />
       <NotifySetting />
     </div>
+  );
+}
+
+/** Exam sittings (מועד א׳/ב׳/ג׳): which one counts is chosen per course. */
+function Sittings({ m, blur, onChange }: { id: string; m: Meta; blur: string; onChange: (p: Meta) => void }) {
+  const { t } = useTranslation();
+  const list = m.attempts ?? [];
+  const save = (attempts: Attempt[]) => onChange({ attempts });
+  return (
+    <details className="w-full rounded-xl bg-slate-50 px-3 py-2" open={list.length > 0 || undefined}>
+      <summary className="cursor-pointer font-medium text-slate-700">📝 {t("grades.sittings")}{list.length ? ` (${list.length})` : ""}</summary>
+      <div className="mt-2 space-y-2">
+        {list.map((a) => (
+          <div key={a.id} className="flex flex-wrap items-center gap-2">
+            <select aria-label={t("grades.sittingTerm")} value={a.term} onChange={(e) => save(list.map((x) => (x.id === a.id ? { ...x, term: e.target.value as Term } : x)))} className="rounded-lg border border-slate-300 bg-white px-1.5 py-1">
+              {TERMS.map((x) => <option key={x} value={x}>{t(`grades.term.${x}`)}</option>)}
+            </select>
+            <Input type="number" min={0} max={100} aria-label={t("grades.grade")} defaultValue={a.score ?? ""} placeholder={t("grades.grade")} className={`!w-20 !py-1 text-center ${blur}`}
+              onBlur={(e) => save(list.map((x) => (x.id === a.id ? { ...x, score: e.target.value === "" ? null : Number(e.target.value) } : x)))} />
+            <Input type="date" aria-label={t("grades.sittingDate")} defaultValue={a.date ? new Date(a.date).toISOString().slice(0, 10) : ""} className="!w-36 !py-1"
+              onBlur={(e) => save(list.map((x) => (x.id === a.id ? { ...x, date: e.target.value ? new Date(e.target.value).getTime() : undefined } : x)))} />
+            <button type="button" onClick={() => save(list.filter((x) => x.id !== a.id))} className="rounded px-1.5 text-red-600 hover:bg-red-50" aria-label={t("grades.remove")}>✕</button>
+          </div>
+        ))}
+        <div className="flex flex-wrap items-center gap-3">
+          <Button variant="ghost" className="!px-2 !py-1 text-xs" onClick={() => save([...list, { id: crypto.randomUUID(), term: TERMS[Math.min(list.length, 2)] }])}>＋ {t("grades.addSitting")}</Button>
+          {list.length > 1 && (
+            <label className="flex items-center gap-1.5">
+              <input type="checkbox" checked={m.attemptRule === "best"} onChange={(e) => onChange({ attemptRule: e.target.checked ? "best" : "last" })} />
+              {t("grades.bestCounts")}
+            </label>
+          )}
+        </div>
+        <p className="text-slate-500">{m.attemptRule === "best" ? t("grades.ruleBest") : t("grades.ruleLast")}</p>
+      </div>
+    </details>
   );
 }
 

@@ -15,6 +15,32 @@ export interface DueItem {
   due: number; // unix seconds
   kind: string; // assign, quiz, forum…
   url: string; // in-app route
+  /** Moodle's own date, when a personal extension moved this item (unix seconds). */
+  originalDue?: number;
+  overrideReason?: OverrideReason;
+}
+
+export type OverrideReason = "miluim" | "medical" | "extension" | "personal";
+/** A personal deadline change. Kept on the device and sealed in backups; never posted anywhere. */
+export interface DueOverride { customDue: number; originalDue: number; reason: OverrideReason; note?: string; updatedAt: number }
+export const OVERRIDES_KEY = "private.dueOverrides";
+
+export async function getOverrides() { return getKV<Record<string, DueOverride>>(OVERRIDES_KEY, {}); }
+export async function setOverride(id: string, o: DueOverride | null) {
+  const all = await getOverrides();
+  if (o) all[id] = o; else delete all[id];
+  await setKV(OVERRIDES_KEY, all);
+}
+
+/** effectiveDue = personal date ?? Moodle's date. Every list, reminder and export goes through here. */
+export function applyOverrides(items: DueItem[], overrides: Record<string, DueOverride>, from = -Infinity, to = Infinity): DueItem[] {
+  return items
+    .map((it) => {
+      const o = overrides[it.id];
+      return o ? { ...it, due: o.customDue, originalDue: it.due, overrideReason: o.reason } : it;
+    })
+    .filter((it) => it.due >= from && it.due <= to)
+    .sort((a, b) => a.due - b.due);
 }
 
 export const OFFSET_CHOICES = [168, 72, 24, 6, 1] as const; // hours before the deadline
@@ -94,15 +120,19 @@ export async function upcoming(days = 14, now = Date.now()): Promise<DueItem[]> 
 
 /** Every deadline between two times (unix seconds), past ones included: the calendar shows whole weeks. */
 export async function dueBetween(from: number, to: number): Promise<DueItem[]> {
+  // Read a window wide enough to catch items whose personal date moved them into [from, to].
+  const overrides = await getOverrides();
+  let qFrom = from, qTo = to;
+  for (const o of Object.values(overrides)) if (o.customDue >= from && o.customDue <= to) { qFrom = Math.min(qFrom, o.originalDue); qTo = Math.max(qTo, o.originalDue); }
   const [assignments, events, courses] = await Promise.all([
-    db.assignments.where("duedate").between(from, to, true, true).toArray(),
-    db.deadlines.where("due").between(from, to, true, true).toArray(),
+    db.assignments.where("duedate").between(qFrom, qTo, true, true).toArray(),
+    db.deadlines.where("due").between(qFrom, qTo, true, true).toArray(),
     db.courses.toArray(),
   ]);
   // Trust the calendar only when every account's last sync read it successfully.
   const accounts = await db.accounts.toArray();
   const calendarWorks = accounts.length > 0 && accounts.every((a) => !!a.lastSyncOk && !a.partial?.includes("calendar"));
-  return mergeDeadlines(assignments, events, courses, from, to, calendarWorks);
+  return applyOverrides(mergeDeadlines(assignments, events, courses, qFrom, qTo, calendarWorks), overrides, from, to);
 }
 
 /**
@@ -196,17 +226,17 @@ export function foldLine(line: string): string {
   return parts.join("\r\n ");
 }
 
-export function buildIcs(items: DueItem[], offsets: number[], siteUrl: string, labels: { prefix: string }, nowSec = Math.floor(Date.now() / 1000)): string {
+export function buildIcs(items: DueItem[], offsets: number[], siteUrl: string, labels: { prefix: string; moved?: string }, nowSec = Math.floor(Date.now() / 1000)): string {
   const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Havruta//Deadlines//HE", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "X-WR-CALNAME:Havruta"];
   for (const i of items) {
     lines.push(
       "BEGIN:VEVENT",
-      `UID:${i.id.replace(/[^\w.-]/g, "_")}@havruta`,
+      `UID:havruta-${i.id.replace(/[^\w.-]/g, "_")}@havruta-app.github.io`,
       `DTSTAMP:${icsDate(nowSec)}`,
       `DTSTART:${icsDate(i.due - 1800)}`,
       `DTEND:${icsDate(i.due)}`,
       `SUMMARY:${icsText(`${labels.prefix} ${i.name}`)}`,
-      `DESCRIPTION:${icsText(`${i.courseName}\n${siteUrl}${i.url}`)}`,
+      `DESCRIPTION:${icsText(`${i.courseName}${i.originalDue ? `\n${labels.moved ?? "Moodle"}: ${new Date(i.originalDue * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC` : ""}\n${siteUrl}${i.url}`)}`,
       `URL:${siteUrl}${i.url}`,
     );
     for (const h of offsets) lines.push("BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${icsText(i.name)}`, `TRIGGER:-PT${h}H`, "END:VALARM");

@@ -7,7 +7,7 @@ import { removeAccount, syncAccount } from "../moodle/sync";
 import { Alert, Button, Card, formatDate } from "../components/ui";
 import { go } from "../components/hooks";
 import { RoleBadge } from "../components/RoleBadge";
-import { UpcomingCard } from "../components/Reminders";
+import { UpcomingCard, useOverrides } from "../components/Reminders";
 import { CourseAvatar, courseLook, greetingKey } from "../components/look";
 import { toast } from "../components/fx";
 import { AuthExpiredError } from "../moodle/client";
@@ -29,7 +29,8 @@ export function Dashboard() {
   const [due, setDue] = useState<DueItem[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const stamp = courses?.map((c) => c.lastSync).join();
+  const overrides = useOverrides();
+  const stamp = `${courses?.map((c) => c.lastSync).join()}:${JSON.stringify(overrides)}`;
   useEffect(() => { void upcoming(30).then(setDue); }, [stamp]);
 
   async function syncAll(quiet = false) {

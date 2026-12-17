@@ -65,11 +65,15 @@ export interface NeedInput {
   assumeOthers: number;
   /** Protective grade: the final is the better of the weighted grade and the exam alone. */
   magen?: boolean;
+  /** Minimum exam grade to pass the course at all (often 55 or 60), whatever the weighted grade. */
+  minExam?: number;
 }
 
 export interface NeedResult {
   required: number; // exam grade needed, may be ≤0 or >100
   status: "done" | "ok" | "impossible";
+  /** The minimum exam grade, not the target, decided the answer. */
+  byMinExam?: boolean;
   finalFor: (exam: number) => number;
   examWeight: number;
 }
@@ -94,7 +98,11 @@ export function needOnExam(i: NeedInput): NeedResult | null {
   };
   let required = (i.target * total - known) / examW;
   if (i.magen) required = Math.min(required, i.target);
-  return { required, examWeight: examW / total, finalFor, status: required <= 0 ? "done" : required > 100 ? "impossible" : "ok" };
+  if (!Number.isFinite(required)) return null;
+  const min = i.minExam && i.minExam > 0 ? Math.min(i.minExam, 100) : 0;
+  const byMinExam = min > 0 && required < min;
+  if (byMinExam) required = min;
+  return { required, examWeight: examW / total, finalFor, byMinExam, status: required > 100 ? "impossible" : required <= 0 ? "done" : "ok" };
 }
 
 /** Weighted average by credits (נקודות זכות). Courses without a grade or credits are left out. */
@@ -105,4 +113,67 @@ export function weightedAverage(rows: { grade: number | null; credits: number; i
     sum += r.grade * r.credits; credits += r.credits;
   }
   return { average: credits ? sum / credits : null, credits };
+}
+
+/* ---------- Israeli academic reality: exam sittings (מועדים), pass/exempt, credits earned ---------- */
+
+export type Term = "a" | "b" | "c" | "special";
+export interface Attempt { id: string; term: Term; score?: number | null; date?: number; notes?: string }
+export type Outcome = "numeric" | "pass" | "fail" | "exempt" | "pending";
+export interface CourseMeta {
+  credits?: number;
+  manual?: number | null;
+  include?: boolean;
+  outcome?: Outcome;
+  attempts?: Attempt[];
+  /** Which sitting counts: the last one taken (default, most Israeli universities) or the best. */
+  attemptRule?: "last" | "best";
+}
+
+const TERM_ORDER: Record<Term, number> = { a: 0, b: 1, c: 2, special: 3 };
+
+/** The sitting that counts, or null when none has a score. */
+export function countingAttempt(attempts: Attempt[] = [], rule: "last" | "best" = "last"): Attempt | null {
+  const scored = attempts.filter((a) => typeof a.score === "number" && Number.isFinite(a.score));
+  if (!scored.length) return null;
+  if (rule === "best") return scored.reduce((b, a) => (a.score! > b.score! ? a : b));
+  return scored.reduce((l, a) => {
+    const byDate = a.date && l.date ? a.date - l.date : 0;
+    return byDate > 0 || (byDate === 0 && TERM_ORDER[a.term] >= TERM_ORDER[l.term]) ? a : l;
+  });
+}
+
+export interface CourseFinal {
+  /** Number that goes into the weighted average, or null. */
+  grade: number | null;
+  /** Counted in the average's denominator. */
+  inAverage: boolean;
+  /** Counted in credits earned towards the degree. */
+  earnsCredits: boolean;
+  attemptId?: string;
+}
+
+/**
+ * Final result of one course. Pass and exempt earn credits but stay out of the average; fail and
+ * pending do neither. A numeric course uses, in order: the counting sitting, the typed final, Moodle's total.
+ */
+export function courseFinal(m: CourseMeta, moodleTotal: number | null, passMark = 55): CourseFinal {
+  const outcome = m.outcome ?? "numeric";
+  if (outcome === "pass" || outcome === "exempt") return { grade: null, inAverage: false, earnsCredits: true };
+  if (outcome === "fail" || outcome === "pending") return { grade: null, inAverage: false, earnsCredits: false };
+  const att = countingAttempt(m.attempts, m.attemptRule);
+  const raw = att?.score ?? m.manual ?? moodleTotal;
+  const grade = typeof raw === "number" && Number.isFinite(raw) ? Math.max(0, Math.min(100, raw)) : null;
+  return { grade, inAverage: grade !== null && m.include !== false, earnsCredits: grade !== null && grade >= passMark, attemptId: att?.id };
+}
+
+/** Weighted average and total credits: two separate numbers, as transcripts show them. */
+export function transcript(rows: { final: CourseFinal; credits: number }[]) {
+  let sum = 0, avgCredits = 0, earned = 0;
+  for (const r of rows) {
+    if (!(r.credits > 0)) continue;
+    if (r.final.inAverage && r.final.grade !== null) { sum += r.final.grade * r.credits; avgCredits += r.credits; }
+    if (r.final.earnsCredits) earned += r.credits;
+  }
+  return { average: avgCredits ? sum / avgCredits : null, averageCredits: avgCredits, earnedCredits: earned };
 }

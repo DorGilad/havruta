@@ -104,3 +104,29 @@ describe("live calendar subscription", () => {
     expect(googleSubscribeUrl(feed)).toContain("cid=webcal%3A%2F%2Fmoodle26.technion.ac.il");
   });
 });
+
+import { applyOverrides } from "../src/reminders";
+
+describe("personal extensions and miluim", () => {
+  const base: DueItem[] = [
+    { id: "x1", courseId: "c", courseName: "C", name: "תרגיל 1", due: 1000, kind: "assign", url: "#" },
+    { id: "x2", courseId: "c", courseName: "C", name: "תרגיל 2", due: 2000, kind: "assign", url: "#" },
+  ];
+  it("uses the personal date everywhere: order, window, and the original date kept", () => {
+    const out = applyOverrides(base, { x1: { customDue: 5000, originalDue: 1000, reason: "miluim", updatedAt: 1 } }, 0, 10_000);
+    expect(out.map((i) => i.id)).toEqual(["x2", "x1"]);
+    expect(out[1].originalDue).toBe(1000);
+    expect(out[1].overrideReason).toBe("miluim");
+  });
+  it("moves an item into or out of the window", () => {
+    expect(applyOverrides(base, { x2: { customDue: 50_000, originalDue: 2000, reason: "extension", updatedAt: 1 } }, 0, 10_000).map((i) => i.id)).toEqual(["x1"]);
+  });
+  it("the calendar file uses the personal date, a stable ID, and mentions the original date", () => {
+    const [moved] = applyOverrides([base[0]], { x1: { customDue: 1_800_000_000, originalDue: 1_799_000_000, reason: "miluim", updatedAt: 1 } });
+    const ics = buildIcs([moved], [24], "https://x.test/", { prefix: "📌", moved: "Moodle" }, 1_700_000_000);
+    expect(ics).toContain("DTEND:20270115T080000Z");
+    expect(ics).toContain("UID:havruta-x1@havruta-app.github.io");
+    expect(ics.replace(/\r\n /g, "")).toMatch(/Moodle: 1970-01-01 00:16 UTC/);
+    for (const line of ics.split("\r\n")) expect(new TextEncoder().encode(line).length).toBeLessThanOrEqual(75);
+  });
+});

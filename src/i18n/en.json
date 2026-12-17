@@ -729,7 +729,34 @@
     "notifyTitle": "📊 New grade published",
     "notifyOne": "{{item}} · {{course}}",
     "notifyMany": "{{count}} new grades published",
-    "newOnCard": "New grade"
+    "newOnCard": "New grade",
+    "earnedCredits": "Total credits earned",
+    "outcomeLabel": "Type",
+    "outcome": {
+      "numeric": "Grade",
+      "pass": "Pass",
+      "exempt": "Exempt",
+      "fail": "Fail",
+      "pending": "Not published"
+    },
+    "term": {
+      "a": "Moed A",
+      "b": "Moed B",
+      "c": "Moed C",
+      "special": "Special sitting"
+    },
+    "countsTag": "Counts: {{term}}",
+    "sittings": "Exam sittings",
+    "sittingTerm": "Sitting",
+    "sittingDate": "Date",
+    "addSitting": "Add a sitting",
+    "bestCounts": "Best grade counts",
+    "ruleLast": "The last sitting counts, even if its grade is lower (the rule at most institutions). Check your own regulations.",
+    "ruleBest": "The best grade of all sittings goes into the average.",
+    "minExam": "Minimum exam grade",
+    "minExamHint": "Many courses have one (e.g. 55): below it you fail the course whatever your average.",
+    "byMinExam": "Raised to {{min}} because of the minimum exam grade.",
+    "belowMin": "Below the minimum exam grade: the course is not passed."
   },
   "sync": {
     "expired": "Your Moodle connection expired. Your data is safe; just reconnect.",
@@ -1173,6 +1200,29 @@
       "BAD_PASSWORD": "Wrong password, or the file is damaged.",
       "BACKUP_CORRUPT": "The file is damaged. Nothing on this device was changed.",
       "BACKUP_NEWER": "The file was made by a newer version of Havruta. Refresh the site and try again."
+    }
+  },
+  "extend": {
+    "button": "Personal extension / reserve duty",
+    "original": "Moodle date",
+    "newDate": "My date",
+    "reason": "Reason",
+    "note": "Private note (optional)",
+    "private": "Kept only on your device and in your encrypted backup. Not sent to anyone, and nothing changes in Moodle.",
+    "save": "Save",
+    "reset": "Back to the original date",
+    "cancel": "Cancel",
+    "r": {
+      "miluim": "Reserve duty",
+      "extension": "Extension",
+      "medical": "Medical",
+      "personal": "Personal"
+    },
+    "tag": {
+      "miluim": "Reserve-duty extension",
+      "extension": "Personal extension",
+      "medical": "Medical extension",
+      "personal": "My date"
     }
   }
 }
